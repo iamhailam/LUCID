@@ -1,0 +1,303 @@
+import { pool, withTransaction } from '../../config/db.js';
+import { AppError } from '../../utils/errors.js';
+import { formatPaginated } from '../../utils/pagination.js';
+import { toVndString } from '../../utils/money.js';
+
+function validatePromotionBusinessRules(input) {
+  if (new Date(input.startAt) >= new Date(input.endAt)) {
+    throw AppError.badRequest('INVALID_TIME_WINDOW', 'Thời gian bắt đầu phải nhỏ hơn thời gian kết thúc.');
+  }
+  if (input.discountType === 'PERCENT' && (Number(input.discountValue) <= 0 || Number(input.discountValue) > 100)) {
+    throw AppError.badRequest('INVALID_DISCOUNT_VALUE', 'Phần trăm giảm giá phải nằm trong khoảng (0, 100].');
+  }
+  if (input.type === 'BUY_X_GET_Y' && (!input.gifts || input.gifts.length === 0)) {
+    throw AppError.badRequest('GIFTS_REQUIRED', 'Chương trình Mua X tặng Y phải cấu hình ít nhất 1 cặp quà tặng.');
+  }
+  if (['PERCENTAGE', 'FLASH_SALE'].includes(input.type) && (!input.products || input.products.length === 0)) {
+    throw AppError.badRequest('PRODUCTS_REQUIRED', 'Chương trình giảm giá trực tiếp/Flash Sale phải chọn ít nhất 1 SKU.');
+  }
+}
+
+export async function listPromotions({ type, status, page, limit, offset }) {
+  const params = [];
+  const conds = [];
+  if (type) {
+    params.push(type);
+    conds.push(`pr.type = $${params.length}`);
+  }
+  if (status) {
+    params.push(status);
+    conds.push(`pr.status = $${params.length}`);
+  }
+  const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  const cnt = await pool.query(`SELECT COUNT(*)::int AS total FROM promotions pr ${where}`, params);
+  params.push(limit, offset);
+  const res = await pool.query(
+    `SELECT pr.*,
+            (SELECT COUNT(*)::int FROM promotion_products pp WHERE pp.promotion_id = pr.promotion_id) AS sku_count,
+            (SELECT COUNT(*)::int FROM vouchers v WHERE v.promotion_id = pr.promotion_id) AS voucher_count
+     FROM promotions pr ${where}
+     ORDER BY pr.promotion_id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
+  );
+  return formatPaginated(
+    res.rows.map((r) => ({
+      promotionId: r.promotion_id,
+      name: r.name,
+      description: r.description,
+      type: r.type,
+      discountType: r.discount_type,
+      discountValue: r.discount_value,
+      minOrderValue: r.min_order_value,
+      maxDiscount: r.max_discount,
+      startAt: r.start_at,
+      endAt: r.end_at,
+      usageLimit: r.usage_limit,
+      usageCount: r.usage_count,
+      perUserLimit: r.per_user_limit,
+      priority: r.priority,
+      status: r.status,
+      skuCount: r.sku_count,
+      voucherCount: r.voucher_count,
+      createdAt: r.created_at,
+    })),
+    cnt.rows[0].total,
+    page,
+    limit
+  );
+}
+
+export async function getPromotionDetail(promotionId) {
+  const pRes = await pool.query('SELECT * FROM promotions WHERE promotion_id = $1', [promotionId]);
+  if (pRes.rowCount === 0) throw AppError.notFound('PROMOTION_NOT_FOUND', 'Chương trình khuyến mãi không tồn tại.');
+  const r = pRes.rows[0];
+  const [prodRes, giftRes, vouchRes] = await Promise.all([
+    pool.query(
+      `SELECT pp.*, pv.sku, p.name AS product_name
+       FROM promotion_products pp
+       JOIN product_variants pv ON pv.variant_id = pp.variant_id
+       JOIN products p ON p.product_id = pv.product_id
+       WHERE pp.promotion_id = $1 ORDER BY pp.variant_id ASC`,
+      [promotionId]
+    ),
+    pool.query(
+      `SELECT pg.*, b.sku AS buy_sku, g.sku AS gift_sku
+       FROM promotion_gifts pg
+       JOIN product_variants b ON b.variant_id = pg.buy_variant_id
+       JOIN product_variants g ON g.variant_id = pg.gift_variant_id
+       WHERE pg.promotion_id = $1 ORDER BY pg.gift_id ASC`,
+      [promotionId]
+    ),
+    pool.query('SELECT * FROM vouchers WHERE promotion_id = $1 ORDER BY voucher_id ASC', [promotionId]),
+  ]);
+
+  return {
+    promotionId: r.promotion_id,
+    name: r.name,
+    description: r.description,
+    type: r.type,
+    discountType: r.discount_type,
+    discountValue: r.discount_value,
+    minOrderValue: r.min_order_value,
+    maxDiscount: r.max_discount,
+    startAt: r.start_at,
+    endAt: r.end_at,
+    usageLimit: r.usage_limit,
+    usageCount: r.usage_count,
+    perUserLimit: r.per_user_limit,
+    priority: r.priority,
+    status: r.status,
+    products: prodRes.rows.map((x) => ({
+      variantId: x.variant_id,
+      sku: x.sku,
+      productName: x.product_name,
+      quantityLimit: x.quantity_limit,
+      quantityUsed: x.quantity_used,
+    })),
+    gifts: giftRes.rows.map((x) => ({
+      giftId: x.gift_id,
+      buyVariantId: x.buy_variant_id,
+      buySku: x.buy_sku,
+      giftVariantId: x.gift_variant_id,
+      giftSku: x.gift_sku,
+      buyQty: x.buy_qty,
+      giftQty: x.gift_qty,
+      maxGiftPerOrder: x.max_gift_per_order,
+    })),
+    vouchers: vouchRes.rows.map((v) => ({
+      voucherId: v.voucher_id,
+      code: v.code,
+      status: v.status,
+      usageLimit: v.usage_limit,
+      usageCount: v.usage_count,
+    })),
+  };
+}
+
+export async function createPromotion(actorId, input) {
+  validatePromotionBusinessRules(input);
+  const promotionId = await withTransaction(async (client) => {
+    const pRes = await client.query(
+      `INSERT INTO promotions (
+         name, description, type, discount_type, discount_value,
+         min_order_value, max_discount, start_at, end_at,
+         usage_limit, per_user_limit, priority, status, created_by
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       RETURNING promotion_id`,
+      [
+        input.name.trim(),
+        input.description ?? null,
+        input.type,
+        input.discountType,
+        toVndString(input.discountValue),
+        toVndString(input.minOrderValue ?? 0),
+        input.maxDiscount != null ? toVndString(input.maxDiscount) : null,
+        input.startAt,
+        input.endAt,
+        input.usageLimit ?? null,
+        input.perUserLimit ?? null,
+        input.priority ?? 100,
+        input.status ?? 'ACTIVE',
+        actorId,
+      ]
+    );
+    const id = pRes.rows[0].promotion_id;
+
+    if (input.products?.length) {
+      for (const p of input.products) {
+        await client.query(
+          `INSERT INTO promotion_products (promotion_id, variant_id, quantity_limit)
+           VALUES ($1, $2, $3) ON CONFLICT (promotion_id, variant_id) DO UPDATE SET quantity_limit = EXCLUDED.quantity_limit`,
+          [id, p.variantId, p.quantityLimit ?? null]
+        );
+      }
+    }
+    if (input.gifts?.length) {
+      for (const g of input.gifts) {
+        await client.query(
+          `INSERT INTO promotion_gifts (promotion_id, buy_variant_id, gift_variant_id, buy_qty, gift_qty, max_gift_per_order)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [id, g.buyVariantId, g.giftVariantId, g.buyQty, g.giftQty, g.maxGiftPerOrder ?? null]
+        );
+      }
+    }
+    if (input.voucherCode && input.type === 'VOUCHER') {
+      await client.query(
+        `INSERT INTO vouchers (promotion_id, code, status, usage_limit)
+         VALUES ($1, $2, 'ACTIVE', $3)`,
+        [id, input.voucherCode.trim().toUpperCase(), input.usageLimit ?? null]
+      );
+    }
+    return id;
+  });
+  return getPromotionDetail(promotionId);
+}
+
+export async function updatePromotion(promotionId, input) {
+  await withTransaction(async (client) => {
+    const ex = await client.query('SELECT * FROM promotions WHERE promotion_id = $1 FOR UPDATE', [promotionId]);
+    if (ex.rowCount === 0) throw AppError.notFound('PROMOTION_NOT_FOUND', 'Chương trình không tồn tại.');
+    const cur = ex.rows[0];
+    const startAt = input.startAt ?? cur.start_at;
+    const endAt = input.endAt ?? cur.end_at;
+    if (new Date(startAt) >= new Date(endAt)) {
+      throw AppError.badRequest('INVALID_TIME_WINDOW', 'Thời gian bắt đầu phải nhỏ hơn kết thúc.');
+    }
+
+    await client.query(
+      `UPDATE promotions
+       SET name = COALESCE($1, name),
+           description = COALESCE($2, description),
+           discount_value = COALESCE($3, discount_value),
+           min_order_value = COALESCE($4, min_order_value),
+           max_discount = CASE WHEN $5::boolean THEN $6 ELSE max_discount END,
+           start_at = $7,
+           end_at = $8,
+           usage_limit = CASE WHEN $9::boolean THEN $10 ELSE usage_limit END,
+           per_user_limit = CASE WHEN $11::boolean THEN $12 ELSE per_user_limit END,
+           priority = COALESCE($13, priority),
+           status = COALESCE($14, status)
+       WHERE promotion_id = $15`,
+      [
+        input.name?.trim() ?? null,
+        input.description ?? null,
+        input.discountValue !== undefined ? toVndString(input.discountValue) : null,
+        input.minOrderValue !== undefined ? toVndString(input.minOrderValue) : null,
+        input.maxDiscount !== undefined,
+        input.maxDiscount != null ? toVndString(input.maxDiscount) : null,
+        startAt,
+        endAt,
+        input.usageLimit !== undefined,
+        input.usageLimit ?? null,
+        input.perUserLimit !== undefined,
+        input.perUserLimit ?? null,
+        input.priority ?? null,
+        input.status ?? null,
+        promotionId,
+      ]
+    );
+  });
+  return getPromotionDetail(promotionId);
+}
+
+export async function updatePromotionStatus(promotionId, status) {
+  const res = await pool.query('UPDATE promotions SET status = $1 WHERE promotion_id = $2 RETURNING promotion_id, status', [
+    status,
+    promotionId,
+  ]);
+  if (res.rowCount === 0) throw AppError.notFound('PROMOTION_NOT_FOUND', 'Chương trình không tồn tại.');
+  return { promotionId: res.rows[0].promotion_id, status: res.rows[0].status };
+}
+
+export async function listVouchers() {
+  const res = await pool.query(
+    `SELECT v.*, p.name AS promotion_name, p.discount_type, p.discount_value, p.min_order_value, p.max_discount, p.start_at, p.end_at, p.status AS promotion_status
+     FROM vouchers v
+     JOIN promotions p ON p.promotion_id = v.promotion_id
+     ORDER BY v.voucher_id DESC`
+  );
+  return res.rows.map((v) => ({
+    voucherId: v.voucher_id,
+    promotionId: v.promotion_id,
+    promotionName: v.promotion_name,
+    code: v.code,
+    status: v.status,
+    promotionStatus: v.promotion_status,
+    discountType: v.discount_type,
+    discountValue: v.discount_value,
+    minOrderValue: v.min_order_value,
+    maxDiscount: v.max_discount,
+    startAt: v.start_at,
+    endAt: v.end_at,
+    usageLimit: v.usage_limit,
+    usageCount: v.usage_count,
+  }));
+}
+
+export async function createVoucher({ promotionId, code, usageLimit = null }) {
+  const pRes = await pool.query('SELECT type FROM promotions WHERE promotion_id = $1', [promotionId]);
+  if (pRes.rowCount === 0) throw AppError.notFound('PROMOTION_NOT_FOUND', 'Chương trình không tồn tại.');
+  if (pRes.rows[0].type !== 'VOUCHER') {
+    throw AppError.badRequest('INVALID_PROMOTION_TYPE', 'Chỉ được gán mã voucher cho chương trình loại VOUCHER.');
+  }
+  const res = await pool.query(
+    `INSERT INTO vouchers (promotion_id, code, status, usage_limit)
+     VALUES ($1, $2, 'ACTIVE', $3) RETURNING *`,
+    [promotionId, code.trim().toUpperCase(), usageLimit]
+  );
+  const v = res.rows[0];
+  return { voucherId: v.voucher_id, promotionId: v.promotion_id, code: v.code, status: v.status, usageLimit: v.usage_limit, usageCount: v.usage_count };
+}
+
+export async function updateVoucher(voucherId, { status, usageLimit }) {
+  const res = await pool.query(
+    `UPDATE vouchers
+     SET status = COALESCE($1, status),
+         usage_limit = CASE WHEN $2::boolean THEN $3 ELSE usage_limit END
+     WHERE voucher_id = $4 RETURNING *`,
+    [status ?? null, usageLimit !== undefined, usageLimit ?? null, voucherId]
+  );
+  if (res.rowCount === 0) throw AppError.notFound('VOUCHER_NOT_FOUND', 'Voucher không tồn tại.');
+  const v = res.rows[0];
+  return { voucherId: v.voucher_id, promotionId: v.promotion_id, code: v.code, status: v.status, usageLimit: v.usage_limit, usageCount: v.usage_count };
+}

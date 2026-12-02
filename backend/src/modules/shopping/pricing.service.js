@@ -1,0 +1,359 @@
+import { Decimal, allocateVoucherLargestRemainder, roundVnd, toVndString } from '../../utils/money.js';
+import { AppError } from '../../utils/errors.js';
+
+export const DEFAULT_SHIPPING_FEE = new Decimal('30000');
+
+function computeUnitDiscount(baseDecimal, discountType, discountValue, maxDiscount) {
+  let d = new Decimal(0);
+  if (discountType === 'PERCENT') {
+    d = roundVnd(baseDecimal.times(discountValue).div(100));
+  } else if (discountType === 'FIXED_AMOUNT') {
+    d = roundVnd(discountValue);
+  }
+  if (maxDiscount != null) {
+    d = Decimal.min(d, roundVnd(maxDiscount));
+  }
+  return Decimal.max(0, Decimal.min(d, baseDecimal));
+}
+
+/**
+ * Server-side Pricing Engine (T12, DEC-09 → DEC-13).
+ * Chạy được trên cả pool (read-only preview) lẫn transaction client (createOrder).
+ */
+export async function calculateCartPricing(client, { userId, voucherCode = null, now = new Date() }) {
+  // 1. Lấy giỏ hàng ACTIVE của user
+  const cartRes = await client.query(
+    `SELECT ci.cart_item_id, ci.variant_id, ci.quantity,
+            pv.sku, pv.selling_price, pv.status AS variant_status,
+            p.product_id, p.name AS product_name, p.status AS product_status,
+            co.name AS color_name, sz.size_code,
+            inv.quantity_available
+     FROM carts c
+     JOIN cart_items ci ON ci.cart_id = c.cart_id
+     JOIN product_variants pv ON pv.variant_id = ci.variant_id
+     JOIN products p ON p.product_id = pv.product_id
+     JOIN colors co ON co.color_id = pv.color_id
+     JOIN sizes sz ON sz.size_id = pv.size_id
+     JOIN inventory inv ON inv.variant_id = pv.variant_id
+     WHERE c.user_id = $1 AND c.status = 'ACTIVE'
+     ORDER BY ci.variant_id ASC`,
+    [userId]
+  );
+
+  if (cartRes.rowCount === 0) {
+    throw AppError.badRequest('CART_EMPTY', 'Giỏ hàng của bạn đang trống.');
+  }
+
+  const cartLines = cartRes.rows;
+  const warnings = [];
+
+  // Kiểm tra trạng thái ACTIVE & tồn khả dụng cho từng dòng hàng mua
+  for (const line of cartLines) {
+    if (line.product_status !== 'ACTIVE' || line.variant_status !== 'ACTIVE') {
+      throw AppError.conflict('PRODUCT_INACTIVE', `Sản phẩm ${line.product_name} (${line.sku}) đã ngừng kinh doanh.`);
+    }
+    if (line.quantity > line.quantity_available) {
+      throw AppError.conflict(
+        'INSUFFICIENT_STOCK',
+        `SKU ${line.sku} chỉ còn ${line.quantity_available} sản phẩm khả dụng.`
+      );
+    }
+  }
+
+  const variantIds = cartLines.map((l) => l.variant_id);
+
+  // 2. Lấy toàn bộ ưu đãi trực tiếp đang hiệu lực (tuần tự để an toàn trên cùng 1 pg.Client trong transaction)
+  const directProdRes = await client.query(
+    `SELECT pr.promotion_id, pr.name, pr.type, pr.discount_type, pr.discount_value, pr.max_discount,
+            pr.usage_limit, pr.usage_count, pr.per_user_limit, pr.priority,
+            pp.variant_id, pp.quantity_limit, pp.quantity_used
+     FROM promotions pr
+     JOIN promotion_products pp ON pp.promotion_id = pr.promotion_id
+     WHERE pr.status = 'ACTIVE'
+       AND pr.type IN ('PERCENTAGE', 'FLASH_SALE')
+       AND $1::timestamptz BETWEEN pr.start_at AND pr.end_at
+       AND pp.variant_id = ANY($2::bigint[])`,
+    [now.toISOString(), variantIds]
+  );
+  const giftRulesRes = await client.query(
+    `SELECT pr.promotion_id, pr.name, pr.type, pr.usage_limit, pr.usage_count, pr.per_user_limit, pr.priority,
+            pg.buy_variant_id, pg.gift_variant_id, pg.buy_qty, pg.gift_qty, pg.max_gift_per_order,
+            gpv.sku AS gift_sku, gpv.selling_price AS gift_price, gpv.status AS gift_variant_status,
+            gp.name AS gift_product_name, gp.status AS gift_product_status,
+            gco.name AS gift_color_name, gsz.size_code AS gift_size_code,
+            ginv.quantity_available AS gift_available
+     FROM promotions pr
+     JOIN promotion_gifts pg ON pg.promotion_id = pr.promotion_id
+     JOIN product_variants gpv ON gpv.variant_id = pg.gift_variant_id
+     JOIN products gp ON gp.product_id = gpv.product_id
+     JOIN colors gco ON gco.color_id = gpv.color_id
+     JOIN sizes gsz ON gsz.size_id = gpv.size_id
+     JOIN inventory ginv ON ginv.variant_id = gpv.variant_id
+     WHERE pr.status = 'ACTIVE'
+       AND pr.type = 'BUY_X_GET_Y'
+       AND $1::timestamptz BETWEEN pr.start_at AND pr.end_at
+       AND pg.buy_variant_id = ANY($2::bigint[])`,
+    [now.toISOString(), variantIds]
+  );
+  const userUsageRes = await client.query(
+    `SELECT promotion_id, COUNT(*)::int AS cnt
+     FROM promotion_usages
+     WHERE user_id = $1 AND status = 'APPLIED'
+     GROUP BY promotion_id`,
+    [userId]
+  );
+
+  const userUsedMap = new Map(userUsageRes.rows.map((r) => [r.promotion_id, r.cnt]));
+  const qtyByVariant = new Map(cartLines.map((l) => [l.variant_id, l.quantity]));
+  const plannedGiftUsageByVariant = new Map();
+
+  const pricedItems = [];
+  const gifts = [];
+  const directPromotionTotals = new Map(); // promotionId -> Decimal discount
+
+  // 3. Đánh giá từng dòng: chọn tối đa 1 ưu đãi trực tiếp theo DEC-09 (priority ASC -> savings DESC -> promotion_id ASC)
+  for (const line of cartLines) {
+    const unitPrice = new Decimal(line.selling_price);
+    const lineGross = unitPrice.times(line.quantity);
+    const candidates = [];
+
+    // Ứng viên PERCENTAGE / FLASH_SALE
+    for (const pr of directProdRes.rows) {
+      if (pr.variant_id !== line.variant_id) continue;
+      if (pr.usage_limit != null && pr.usage_count >= pr.usage_limit) continue;
+      if (pr.per_user_limit != null && (userUsedMap.get(pr.promotion_id) || 0) >= pr.per_user_limit) continue;
+
+      if (pr.type === 'FLASH_SALE' && pr.quantity_limit != null) {
+        const remaining = pr.quantity_limit - pr.quantity_used;
+        if (line.quantity > remaining) {
+          warnings.push({
+            code: 'FLASH_SALE_QUOTA_EXCEEDED',
+            message: `SKU ${line.sku} vượt suất Flash Sale còn lại (${Math.max(0, remaining)} sản phẩm), không áp dụng Flash Sale cho dòng này.`,
+          });
+          continue;
+        }
+      }
+
+      const discount = computeUnitDiscount(lineGross, pr.discount_type, pr.discount_value, pr.max_discount);
+      candidates.push({
+        promotionId: pr.promotion_id,
+        name: pr.name,
+        type: pr.type,
+        priority: pr.priority,
+        savingsValue: discount,
+        monetaryDiscount: discount,
+        gift: null,
+      });
+    }
+
+    // Ứng viên BUY_X_GET_Y
+    for (const gr of giftRulesRes.rows) {
+      if (gr.buy_variant_id !== line.variant_id) continue;
+      if (gr.usage_limit != null && gr.usage_count >= gr.usage_limit) continue;
+      if (gr.per_user_limit != null && (userUsedMap.get(gr.promotion_id) || 0) >= gr.per_user_limit) continue;
+      if (line.quantity < gr.buy_qty) continue;
+
+      let totalGiftQty = Math.floor(line.quantity / gr.buy_qty) * gr.gift_qty;
+      if (gr.max_gift_per_order != null) {
+        totalGiftQty = Math.min(totalGiftQty, gr.max_gift_per_order);
+      }
+      if (totalGiftQty <= 0) continue;
+
+      const alreadyNeeded =
+        (qtyByVariant.get(gr.gift_variant_id) || 0) + (plannedGiftUsageByVariant.get(gr.gift_variant_id) || 0);
+      const giftActive = gr.gift_variant_status === 'ACTIVE' && gr.gift_product_status === 'ACTIVE';
+      if (!giftActive || alreadyNeeded + totalGiftQty > gr.gift_available) {
+        warnings.push({
+          code: 'GIFT_OUT_OF_STOCK',
+          message: `Quà tặng ${gr.gift_product_name} (${gr.gift_sku}) đã hết tồn kho nên chương trình "${gr.name}" không được áp dụng.`,
+        });
+        continue;
+      }
+
+      const refPrice = new Decimal(gr.gift_price);
+      candidates.push({
+        promotionId: gr.promotion_id,
+        name: gr.name,
+        type: 'BUY_X_GET_Y',
+        priority: gr.priority,
+        savingsValue: refPrice.times(totalGiftQty),
+        monetaryDiscount: new Decimal(0),
+        gift: {
+          variantId: gr.gift_variant_id,
+          sku: gr.gift_sku,
+          productName: gr.gift_product_name,
+          colorName: gr.gift_color_name,
+          sizeCode: gr.gift_size_code,
+          quantity: totalGiftQty,
+          giftReferencePrice: refPrice,
+          sourcePromotionId: gr.promotion_id,
+        },
+      });
+    }
+
+    // Chọn 1 ưu đãi thắng cuộc theo DEC-09
+    candidates.sort((a, b) => {
+      if (a.priority !== b.priority) return a.priority - b.priority;
+      const savCmp = b.savingsValue.comparedTo(a.savingsValue);
+      if (savCmp !== 0) return savCmp;
+      return Number(a.promotionId) - Number(b.promotionId);
+    });
+
+    const winner = candidates[0] || null;
+    const directDiscount = winner ? winner.monetaryDiscount : new Decimal(0);
+
+    if (winner) {
+      const prev = directPromotionTotals.get(winner.promotionId) || new Decimal(0);
+      directPromotionTotals.set(winner.promotionId, prev.plus(directDiscount));
+      if (winner.gift) {
+        gifts.push(winner.gift);
+        plannedGiftUsageByVariant.set(
+          winner.gift.variantId,
+          (plannedGiftUsageByVariant.get(winner.gift.variantId) || 0) + winner.gift.quantity
+        );
+      }
+    }
+
+    pricedItems.push({
+      variantId: line.variant_id,
+      sku: line.sku,
+      productName: line.product_name,
+      colorName: line.color_name,
+      sizeCode: line.size_code,
+      quantity: line.quantity,
+      unitPrice,
+      lineGross,
+      directDiscount,
+      netBeforeVoucher: lineGross.minus(directDiscount),
+      voucherDiscount: new Decimal(0),
+      appliedPromotionId: winner ? winner.promotionId : null,
+      appliedPromotionType: winner ? winner.type : null,
+    });
+  }
+
+  const subtotal = pricedItems.reduce((acc, it) => acc.plus(it.lineGross), new Decimal(0));
+  const directDiscountTotal = pricedItems.reduce((acc, it) => acc.plus(it.directDiscount), new Decimal(0));
+  const subtotalAfterDirect = subtotal.minus(directDiscountTotal);
+
+  // 4. Đánh giá tối đa 1 VOUCHER trên subtotalAfterDirect (DEC-10) bằng fn_validate_voucher
+  let voucherDiscountTotal = new Decimal(0);
+  let appliedVoucher = null;
+  let voucherStatus = null;
+
+  if (voucherCode && voucherCode.trim()) {
+    const cleanCode = voucherCode.trim().toUpperCase();
+    const vRes = await client.query(
+      'SELECT * FROM fn_validate_voucher($1, $2, $3, $4)',
+      [cleanCode, userId, toVndString(subtotalAfterDirect), now.toISOString()]
+    );
+    const v = vRes.rows[0];
+    if (v?.is_valid) {
+      const calcRes = await client.query(
+        'SELECT fn_calculate_discount($1, $2, $3, $4) AS disc',
+        [toVndString(subtotalAfterDirect), v.discount_type, v.discount_value, v.max_discount]
+      );
+      voucherDiscountTotal = new Decimal(calcRes.rows[0].disc);
+      appliedVoucher = {
+        promotionId: v.promotion_id,
+        voucherId: v.voucher_id,
+        code: cleanCode,
+        discountAmount: voucherDiscountTotal,
+      };
+      voucherStatus = { applied: true, code: cleanCode, reason: null };
+    } else {
+      voucherStatus = {
+        applied: false,
+        code: cleanCode,
+        reason: v?.error_code || 'VOUCHER_INVALID',
+      };
+    }
+  }
+
+  // Phân bổ voucher xuống từng dòng bằng Largest Remainder (DEC-13)
+  const allocations = allocateVoucherLargestRemainder(
+    pricedItems.map((it) => ({ key: it.variantId, eligibleAmount: it.netBeforeVoucher })),
+    voucherDiscountTotal
+  );
+  for (const it of pricedItems) {
+    it.voucherDiscount = allocations.get(it.variantId) || new Decimal(0);
+    it.lineTotal = it.lineGross.minus(it.directDiscount).minus(it.voucherDiscount);
+  }
+
+  // 5. Phí ship 30.000 VND & tự động chọn 1 FREE_SHIPPING trên merchandiseNetBeforeShip (DEC-10)
+  const merchandiseNetBeforeShip = subtotalAfterDirect.minus(voucherDiscountTotal);
+  const shippingFee = DEFAULT_SHIPPING_FEE;
+  let shippingDiscount = new Decimal(0);
+  let appliedFreeShip = null;
+
+  const fsRes = await client.query(
+    `SELECT pr.promotion_id, pr.name, pr.min_order_value, pr.usage_limit, pr.usage_count, pr.per_user_limit, pr.priority
+     FROM promotions pr
+     WHERE pr.type = 'FREE_SHIPPING'
+       AND pr.status = 'ACTIVE'
+       AND $1::timestamptz BETWEEN pr.start_at AND pr.end_at
+       AND pr.min_order_value <= $2
+     ORDER BY pr.priority ASC, pr.promotion_id ASC`,
+    [now.toISOString(), toVndString(merchandiseNetBeforeShip)]
+  );
+  for (const fs of fsRes.rows) {
+    if (fs.usage_limit != null && fs.usage_count >= fs.usage_limit) continue;
+    if (fs.per_user_limit != null && (userUsedMap.get(fs.promotion_id) || 0) >= fs.per_user_limit) continue;
+    shippingDiscount = shippingFee;
+    appliedFreeShip = { promotionId: fs.promotion_id, name: fs.name, discountAmount: shippingDiscount };
+    break;
+  }
+
+  // 6. Tính tổng cuối cùng bằng SQL fn_calculate_order_total (khớp 100% thứ tự SRS)
+  const totalRes = await client.query(
+    'SELECT fn_calculate_order_total($1, $2, $3, $4, $5) AS total',
+    [
+      toVndString(subtotal),
+      toVndString(directDiscountTotal),
+      toVndString(voucherDiscountTotal),
+      toVndString(shippingFee),
+      toVndString(shippingDiscount),
+    ]
+  );
+  const totalAmount = new Decimal(totalRes.rows[0].total);
+
+  return {
+    items: pricedItems.map((it) => ({
+      variantId: it.variantId,
+      sku: it.sku,
+      productName: it.productName,
+      colorName: it.colorName,
+      sizeCode: it.sizeCode,
+      quantity: it.quantity,
+      unitPrice: toVndString(it.unitPrice),
+      directDiscountAmount: toVndString(it.directDiscount),
+      voucherDiscountAmount: toVndString(it.voucherDiscount),
+      lineTotal: toVndString(it.lineTotal),
+      appliedPromotionId: it.appliedPromotionId,
+      appliedPromotionType: it.appliedPromotionType,
+    })),
+    gifts: gifts.map((g) => ({
+      variantId: g.variantId,
+      sku: g.sku,
+      productName: g.productName,
+      colorName: g.colorName,
+      sizeCode: g.sizeCode,
+      quantity: g.quantity,
+      giftReferencePrice: toVndString(g.giftReferencePrice),
+      sourcePromotionId: g.sourcePromotionId,
+    })),
+    subtotal: toVndString(subtotal),
+    directDiscountAmount: toVndString(directDiscountTotal),
+    voucherDiscountAmount: toVndString(voucherDiscountTotal),
+    shippingFee: toVndString(shippingFee),
+    shippingDiscount: toVndString(shippingDiscount),
+    totalAmount: toVndString(totalAmount),
+    voucherStatus,
+    warnings,
+    // Metadata nội bộ để orderService ghi promotion_usages trong transaction
+    _meta: {
+      directPromotionTotals,
+      appliedVoucher,
+      appliedFreeShip,
+    },
+  };
+}

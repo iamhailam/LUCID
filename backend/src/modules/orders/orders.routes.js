@@ -1,0 +1,218 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
+import { bigIntIdSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
+import { parsePagination } from '../../utils/pagination.js';
+import * as ordersService from './orders.service.js';
+
+const ORDER_READ_ROLES = ['ORDER_STAFF', 'WAREHOUSE_STAFF', 'ADMIN'];
+const ORDER_MANAGE_ROLES = ['ORDER_STAFF', 'ADMIN'];
+const WH_ROLES = ['WAREHOUSE_STAFF', 'ADMIN'];
+
+export function createOrdersRouter() {
+  const router = Router();
+
+  // ======================== CUSTOMER ORDERS (T13) ========================
+
+  router.post(
+    '/orders',
+    authenticate,
+    requireRoles('CUSTOMER'),
+    validate({
+      body: z.object({
+        addressId: bigIntIdSchema,
+        voucherCode: z.string().trim().max(50).nullable().optional(),
+        expectedTotal: moneyInputSchema.nullable().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const idempotencyKey = req.headers['idempotency-key'];
+      const result = await ordersService.createOrder(req.user.userId, {
+        ...req.validatedBody,
+        idempotencyKey,
+      });
+      res.status(result.idempotentReplay ? 200 : 201).json(result.order);
+    }
+  );
+
+  router.get('/orders', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
+    const pg = parsePagination(req.query);
+    res.status(200).json(
+      await ordersService.listCustomerOrders(req.user.userId, {
+        status: req.query.status,
+        ...pg,
+      })
+    );
+  });
+
+  router.get(
+    '/orders/:orderId',
+    authenticate,
+    requireRoles('CUSTOMER'),
+    validate({ params: z.object({ orderId: bigIntIdSchema }) }),
+    async (req, res) => {
+      res.status(200).json(
+        await ordersService.getCustomerOrderDetail(req.user.userId, req.validatedParams.orderId)
+      );
+    }
+  );
+
+  router.post(
+    '/orders/:orderId/cancel',
+    authenticate,
+    requireRoles('CUSTOMER'),
+    validate({
+      params: z.object({ orderId: bigIntIdSchema }),
+      body: z.object({ reason: z.string().trim().max(500).optional() }),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await ordersService.cancelCustomerOrder(
+          req.user.userId,
+          req.validatedParams.orderId,
+          req.validatedBody
+        )
+      );
+    }
+  );
+
+  // ======================== ADMIN / STAFF ORDERS (T14) ========================
+
+  router.get('/admin/orders', authenticate, requireRoles(...ORDER_READ_ROLES), async (req, res) => {
+    const pg = parsePagination(req.query);
+    res.status(200).json(
+      await ordersService.listAdminOrders({
+        status: req.query.status,
+        search: req.query.search,
+        from: req.query.from,
+        to: req.query.to,
+        ...pg,
+      })
+    );
+  });
+
+  router.get(
+    '/admin/orders/:orderId',
+    authenticate,
+    requireRoles(...ORDER_READ_ROLES),
+    validate({ params: z.object({ orderId: bigIntIdSchema }) }),
+    async (req, res) => {
+      res.status(200).json(
+        await ordersService.getAdminOrderDetail(req.validatedParams.orderId, req.user.roles)
+      );
+    }
+  );
+
+  router.patch(
+    '/admin/orders/:orderId/status',
+    authenticate,
+    requireRoles(...ORDER_MANAGE_ROLES),
+    validate({
+      params: z.object({ orderId: bigIntIdSchema }),
+      body: z.object({
+        status: z.enum(['CONFIRMED', 'PACKING', 'SHIPPING', 'DELIVERED', 'DELIVERY_FAILED']),
+        reason: z.string().trim().max(500).optional(),
+      }),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await ordersService.updateAdminOrderStatus(
+          req.validatedParams.orderId,
+          req.user.userId,
+          req.user.roles,
+          req.validatedBody
+        )
+      );
+    }
+  );
+
+  router.post(
+    '/admin/orders/:orderId/issue-stock',
+    authenticate,
+    requireRoles(...WH_ROLES),
+    validate({
+      params: z.object({ orderId: bigIntIdSchema }),
+      body: z.object({ note: z.string().trim().max(500).nullable().optional() }).optional(),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await ordersService.issueStockForOrder(
+          req.validatedParams.orderId,
+          req.user.userId,
+          req.user.roles,
+          req.validatedBody || {}
+        )
+      );
+    }
+  );
+
+  router.post(
+    '/admin/orders/:orderId/confirm-cod',
+    authenticate,
+    requireRoles(...ORDER_MANAGE_ROLES),
+    validate({ params: z.object({ orderId: bigIntIdSchema }) }),
+    async (req, res) => {
+      res.status(200).json(
+        await ordersService.confirmCodPayment(
+          req.validatedParams.orderId,
+          req.user.userId,
+          req.user.roles
+        )
+      );
+    }
+  );
+
+  router.post(
+    '/admin/orders/:orderId/reconcile-return',
+    authenticate,
+    requireRoles(...WH_ROLES),
+    validate({
+      params: z.object({ orderId: bigIntIdSchema }),
+      body: z
+        .object({
+          note: z.string().trim().max(500).nullable().optional(),
+          items: z
+            .array(
+              z.object({
+                orderItemId: bigIntIdSchema,
+                restockQty: z.number().int().min(0),
+              })
+            )
+            .optional(),
+        })
+        .optional(),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await ordersService.reconcileFailedDeliveryReturn(
+          req.validatedParams.orderId,
+          req.user.userId,
+          req.user.roles,
+          req.validatedBody || {}
+        )
+      );
+    }
+  );
+
+  router.post(
+    '/admin/orders/:orderId/cancel',
+    authenticate,
+    requireRoles(...ORDER_MANAGE_ROLES),
+    validate({
+      params: z.object({ orderId: bigIntIdSchema }),
+      body: z.object({ reason: z.string().trim().min(3).max(500) }),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await ordersService.cancelAdminOrder(
+          req.validatedParams.orderId,
+          req.user.userId,
+          req.user.roles,
+          req.validatedBody
+        )
+      );
+    }
+  );
+
+  return router;
+}

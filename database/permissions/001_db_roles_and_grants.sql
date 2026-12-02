@@ -56,3 +56,21 @@ TO lucid_report_reader;
 
 -- Đặc biệt cấm đọc users (chứa password_hash & token_version)
 REVOKE SELECT ON users FROM lucid_report_reader;
+
+-- Cấp SELECT trên các Views báo cáo (nếu đã tồn tại) cho lucid_app và lucid_report_reader
+DO $$
+DECLARE
+  v TEXT;
+  views_list TEXT[] := ARRAY[
+    'vw_product_catalog', 'vw_inventory_summary', 'vw_low_stock', 'vw_order_details',
+    'vw_daily_revenue', 'vw_monthly_revenue', 'vw_monthly_profit',
+    'vw_best_selling_products', 'vw_customer_statistics', 'vw_promotion_performance'
+  ];
+BEGIN
+  FOREACH v IN ARRAY views_list LOOP
+    IF EXISTS (SELECT 1 FROM pg_views WHERE schemaname = 'public' AND viewname = v) THEN
+      EXECUTE format('GRANT SELECT ON %I TO lucid_app, lucid_report_reader;', v);
+    END IF;
+  END LOOP;
+END;
+$$;

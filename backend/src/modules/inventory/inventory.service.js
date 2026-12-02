@@ -1,0 +1,498 @@
+import { pool, withTransaction } from '../../config/db.js';
+import { AppError } from '../../utils/errors.js';
+import { formatPaginated } from '../../utils/pagination.js';
+import { toCostString } from '../../utils/money.js';
+
+function genDocCode(prefix) {
+  const d = new Date();
+  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const rnd = String(Math.floor(100000 + Math.random() * 900000));
+  return `${prefix}-${ymd}-${rnd}`;
+}
+
+// ==================== SUPPLIERS ====================
+export async function listSuppliers() {
+  const res = await pool.query('SELECT * FROM suppliers ORDER BY supplier_id DESC');
+  return res.rows.map((r) => ({
+    supplierId: r.supplier_id,
+    name: r.name,
+    phone: r.phone,
+    email: r.email,
+    address: r.address,
+    status: r.status,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function createSupplier({ name, phone = null, email = null, address = null }) {
+  const res = await pool.query(
+    `INSERT INTO suppliers (name, phone, email, address, status)
+     VALUES ($1, $2, $3, $4, 'ACTIVE') RETURNING *`,
+    [name.trim(), phone, email, address]
+  );
+  const r = res.rows[0];
+  return { supplierId: r.supplier_id, name: r.name, phone: r.phone, email: r.email, address: r.address, status: r.status };
+}
+
+export async function updateSupplier(supplierId, input) {
+  const res = await pool.query(
+    `UPDATE suppliers
+     SET name = COALESCE($1, name),
+         phone = COALESCE($2, phone),
+         email = COALESCE($3, email),
+         address = COALESCE($4, address),
+         status = COALESCE($5, status)
+     WHERE supplier_id = $6 RETURNING *`,
+    [input.name?.trim() ?? null, input.phone ?? null, input.email ?? null, input.address ?? null, input.status ?? null, supplierId]
+  );
+  if (res.rowCount === 0) throw AppError.notFound('SUPPLIER_NOT_FOUND', 'Nhà cung cấp không tồn tại.');
+  const r = res.rows[0];
+  return { supplierId: r.supplier_id, name: r.name, phone: r.phone, email: r.email, address: r.address, status: r.status };
+}
+
+// ==================== INVENTORY SUMMARY, THRESHOLD, LOW STOCK & MOVEMENTS ====================
+function formatInventoryRow(r) {
+  return {
+    variantId: r.variant_id,
+    sku: r.sku,
+    productId: r.product_id,
+    productName: r.product_name,
+    productSlug: r.product_slug,
+    categoryName: r.category_name,
+    brandName: r.brand_name,
+    colorName: r.color_name,
+    sizeCode: r.size_code,
+    sellingPrice: r.selling_price,
+    variantStatus: r.variant_status,
+    quantityOnHand: r.quantity_on_hand,
+    quantityReserved: r.quantity_reserved,
+    quantityAvailable: r.quantity_available,
+    averageCost: r.average_cost,
+    inventoryValue: r.inventory_value,
+    lowStockThreshold: r.low_stock_threshold,
+    isLowStock: r.is_low_stock,
+    updatedAt: r.updated_at,
+  };
+}
+
+export async function listInventory({ search, lowStockOnly, page, limit, offset }) {
+  const params = [];
+  const conds = [];
+  if (search) {
+    params.push(`%${search.trim().toLowerCase()}%`);
+    conds.push(`(LOWER(sku) LIKE $${params.length} OR LOWER(product_name) LIKE $${params.length})`);
+  }
+  if (lowStockOnly) {
+    conds.push(`is_low_stock = TRUE`);
+  }
+  const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  const cnt = await pool.query(`SELECT COUNT(*)::int AS total FROM vw_inventory_summary ${where}`, params);
+  params.push(limit, offset);
+  const res = await pool.query(
+    `SELECT * FROM vw_inventory_summary ${where} ORDER BY variant_id ASC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
+  );
+  return formatPaginated(res.rows.map(formatInventoryRow), cnt.rows[0].total, page, limit);
+}
+
+export async function listLowStock() {
+  const res = await pool.query('SELECT * FROM vw_low_stock');
+  return res.rows.map(formatInventoryRow);
+}
+
+export async function updateLowStockThreshold(variantId, lowStockThreshold) {
+  const res = await pool.query(
+    `UPDATE inventory SET low_stock_threshold = $1 WHERE variant_id = $2 RETURNING *`,
+    [lowStockThreshold, variantId]
+  );
+  if (res.rowCount === 0) throw AppError.notFound('INVENTORY_NOT_FOUND', 'Không tìm thấy tồn kho SKU.');
+  const r = res.rows[0];
+  return {
+    variantId: r.variant_id,
+    quantityOnHand: r.quantity_on_hand,
+    quantityReserved: r.quantity_reserved,
+    quantityAvailable: r.quantity_available,
+    lowStockThreshold: r.low_stock_threshold,
+  };
+}
+
+export async function listMovements({ variantId, movementType, page, limit, offset }) {
+  const params = [];
+  const conds = [];
+  if (variantId) {
+    params.push(variantId);
+    conds.push(`m.variant_id = $${params.length}`);
+  }
+  if (movementType) {
+    params.push(movementType);
+    conds.push(`m.movement_type = $${params.length}`);
+  }
+  const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  const cnt = await pool.query(`SELECT COUNT(*)::int AS total FROM stock_movements m ${where}`, params);
+  params.push(limit, offset);
+  const res = await pool.query(
+    `SELECT m.*, pv.sku, p.name AS product_name, u.full_name AS actor_name
+     FROM stock_movements m
+     JOIN product_variants pv ON pv.variant_id = m.variant_id
+     JOIN products p ON p.product_id = pv.product_id
+     JOIN users u ON u.user_id = m.actor_id
+     ${where}
+     ORDER BY m.movement_id DESC
+     LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
+  );
+  return formatPaginated(
+    res.rows.map((r) => ({
+      movementId: r.movement_id,
+      variantId: r.variant_id,
+      sku: r.sku,
+      productName: r.product_name,
+      movementType: r.movement_type,
+      deltaOnHand: r.delta_on_hand,
+      deltaReserved: r.delta_reserved,
+      balanceOnHandAfter: r.balance_on_hand_after,
+      balanceReservedAfter: r.balance_reserved_after,
+      unitCost: r.unit_cost,
+      sourceType: r.source_type,
+      receiptId: r.receipt_id,
+      issueId: r.issue_id,
+      checkId: r.check_id,
+      orderId: r.order_id,
+      returnId: r.return_id,
+      actorId: r.actor_id,
+      actorName: r.actor_name,
+      note: r.note,
+      createdAt: r.created_at,
+    })),
+    cnt.rows[0].total,
+    page,
+    limit
+  );
+}
+
+// ==================== STOCK RECEIPTS (T09) ====================
+export async function listStockReceipts({ page, limit, offset }) {
+  const cnt = await pool.query('SELECT COUNT(*)::int AS total FROM stock_receipts');
+  const res = await pool.query(
+    `SELECT sr.*, s.name AS supplier_name, u.full_name AS created_by_name,
+            (SELECT COUNT(*)::int FROM stock_receipt_items sri WHERE sri.receipt_id = sr.receipt_id) AS item_count,
+            (SELECT COALESCE(SUM(sri.quantity * sri.unit_cost), 0)::NUMERIC(15,2) FROM stock_receipt_items sri WHERE sri.receipt_id = sr.receipt_id) AS total_cost
+     FROM stock_receipts sr
+     JOIN suppliers s ON s.supplier_id = sr.supplier_id
+     JOIN users u ON u.user_id = sr.created_by
+     ORDER BY sr.receipt_id DESC LIMIT $1 OFFSET $2`,
+    [limit, offset]
+  );
+  return formatPaginated(
+    res.rows.map((r) => ({
+      receiptId: r.receipt_id,
+      receiptCode: r.receipt_code,
+      supplierId: r.supplier_id,
+      supplierName: r.supplier_name,
+      status: r.status,
+      note: r.note,
+      itemCount: r.item_count,
+      totalCost: r.total_cost,
+      createdByName: r.created_by_name,
+      postedAt: r.posted_at,
+      createdAt: r.created_at,
+    })),
+    cnt.rows[0].total,
+    page,
+    limit
+  );
+}
+
+export async function getStockReceiptDetail(receiptId) {
+  const hRes = await pool.query(
+    `SELECT sr.*, s.name AS supplier_name, u.full_name AS created_by_name
+     FROM stock_receipts sr
+     JOIN suppliers s ON s.supplier_id = sr.supplier_id
+     JOIN users u ON u.user_id = sr.created_by
+     WHERE sr.receipt_id = $1`,
+    [receiptId]
+  );
+  if (hRes.rowCount === 0) throw AppError.notFound('RECEIPT_NOT_FOUND', 'Phiếu nhập kho không tồn tại.');
+  const itemsRes = await pool.query(
+    `SELECT sri.*, pv.sku, p.name AS product_name, co.name AS color_name, sz.size_code
+     FROM stock_receipt_items sri
+     JOIN product_variants pv ON pv.variant_id = sri.variant_id
+     JOIN products p ON p.product_id = pv.product_id
+     JOIN colors co ON co.color_id = pv.color_id
+     JOIN sizes sz ON sz.size_id = pv.size_id
+     WHERE sri.receipt_id = $1 ORDER BY sri.receipt_item_id ASC`,
+    [receiptId]
+  );
+  const r = hRes.rows[0];
+  return {
+    receiptId: r.receipt_id,
+    receiptCode: r.receipt_code,
+    supplierId: r.supplier_id,
+    supplierName: r.supplier_name,
+    status: r.status,
+    note: r.note,
+    createdByName: r.created_by_name,
+    postedAt: r.posted_at,
+    createdAt: r.created_at,
+    items: itemsRes.rows.map((it) => ({
+      receiptItemId: it.receipt_item_id,
+      variantId: it.variant_id,
+      sku: it.sku,
+      productName: it.product_name,
+      colorName: it.color_name,
+      sizeCode: it.size_code,
+      quantity: it.quantity,
+      unitCost: it.unit_cost,
+    })),
+  };
+}
+
+export async function createStockReceipt(actorId, { supplierId, note = null, items }) {
+  const receiptId = await withTransaction(async (client) => {
+    const code = genDocCode('PN');
+    const hRes = await client.query(
+      `INSERT INTO stock_receipts (supplier_id, created_by, receipt_code, status, note)
+       VALUES ($1, $2, $3, 'DRAFT', $4) RETURNING receipt_id`,
+      [supplierId, actorId, code, note]
+    );
+    const id = hRes.rows[0].receipt_id;
+    for (const item of items) {
+      await client.query(
+        `INSERT INTO stock_receipt_items (receipt_id, variant_id, quantity, unit_cost)
+         VALUES ($1, $2, $3, $4)`,
+        [id, item.variantId, item.quantity, toCostString(item.unitCost)]
+      );
+    }
+    return id;
+  });
+  return getStockReceiptDetail(receiptId);
+}
+
+export async function updateStockReceipt(receiptId, { supplierId, note, items }) {
+  await withTransaction(async (client) => {
+    const cur = await client.query('SELECT status FROM stock_receipts WHERE receipt_id = $1 FOR UPDATE', [receiptId]);
+    if (cur.rowCount === 0) throw AppError.notFound('RECEIPT_NOT_FOUND', 'Phiếu nhập kho không tồn tại.');
+    if (cur.rows[0].status !== 'DRAFT') {
+      throw AppError.conflict('RECEIPT_IMMUTABLE', 'Phiếu nhập kho đã chốt hoặc đã hủy không thể chỉnh sửa.');
+    }
+    await client.query(
+      `UPDATE stock_receipts SET supplier_id = COALESCE($1, supplier_id), note = COALESCE($2, note) WHERE receipt_id = $3`,
+      [supplierId ?? null, note ?? null, receiptId]
+    );
+    if (items) {
+      await client.query('DELETE FROM stock_receipt_items WHERE receipt_id = $1', [receiptId]);
+      for (const item of items) {
+        await client.query(
+          `INSERT INTO stock_receipt_items (receipt_id, variant_id, quantity, unit_cost) VALUES ($1, $2, $3, $4)`,
+          [receiptId, item.variantId, item.quantity, toCostString(item.unitCost)]
+        );
+      }
+    }
+  });
+  return getStockReceiptDetail(receiptId);
+}
+
+export async function postStockReceipt(receiptId, actorId) {
+  await withTransaction(
+    async (client) => {
+      await client.query('CALL sp_receive_stock($1, $2)', [receiptId, actorId]);
+    },
+    { actorId, allowInventoryMutation: true }
+  );
+  return getStockReceiptDetail(receiptId);
+}
+
+// ==================== STOCK ISSUES (T10 — MANUAL_OUT) ====================
+export async function listStockIssues({ page, limit, offset }) {
+  const cnt = await pool.query('SELECT COUNT(*)::int AS total FROM stock_issues');
+  const res = await pool.query(
+    `SELECT si.*, u.full_name AS created_by_name, o.order_code,
+            (SELECT COUNT(*)::int FROM stock_issue_items sii WHERE sii.issue_id = si.issue_id) AS item_count
+     FROM stock_issues si
+     JOIN users u ON u.user_id = si.created_by
+     LEFT JOIN orders o ON o.order_id = si.order_id
+     ORDER BY si.issue_id DESC LIMIT $1 OFFSET $2`,
+    [limit, offset]
+  );
+  return formatPaginated(
+    res.rows.map((r) => ({
+      issueId: r.issue_id,
+      issueCode: r.issue_code,
+      issueType: r.issue_type,
+      orderId: r.order_id,
+      orderCode: r.order_code,
+      status: r.status,
+      reason: r.reason,
+      itemCount: r.item_count,
+      createdByName: r.created_by_name,
+      postedAt: r.posted_at,
+      createdAt: r.created_at,
+    })),
+    cnt.rows[0].total,
+    page,
+    limit
+  );
+}
+
+export async function getStockIssueDetail(issueId) {
+  const hRes = await pool.query('SELECT * FROM stock_issues WHERE issue_id = $1', [issueId]);
+  if (hRes.rowCount === 0) throw AppError.notFound('ISSUE_NOT_FOUND', 'Phiếu xuất kho không tồn tại.');
+  const iRes = await pool.query(
+    `SELECT sii.*, pv.sku, p.name AS product_name
+     FROM stock_issue_items sii
+     JOIN product_variants pv ON pv.variant_id = sii.variant_id
+     JOIN products p ON p.product_id = pv.product_id
+     WHERE sii.issue_id = $1 ORDER BY sii.issue_item_id ASC`,
+    [issueId]
+  );
+  const r = hRes.rows[0];
+  return {
+    issueId: r.issue_id,
+    issueCode: r.issue_code,
+    issueType: r.issue_type,
+    orderId: r.order_id,
+    status: r.status,
+    reason: r.reason,
+    postedAt: r.posted_at,
+    createdAt: r.created_at,
+    items: iRes.rows.map((it) => ({
+      issueItemId: it.issue_item_id,
+      variantId: it.variant_id,
+      sku: it.sku,
+      productName: it.product_name,
+      orderItemId: it.order_item_id,
+      quantity: it.quantity,
+      unitCost: it.unit_cost,
+    })),
+  };
+}
+
+export async function createManualStockIssue(actorId, { reason, items }) {
+  const issueId = await withTransaction(async (client) => {
+    const code = genDocCode('PX');
+    const hRes = await client.query(
+      `INSERT INTO stock_issues (order_id, created_by, issue_code, issue_type, status, reason)
+       VALUES (NULL, $1, $2, 'MANUAL_OUT', 'DRAFT', $3) RETURNING issue_id`,
+      [actorId, code, reason.trim()]
+    );
+    const id = hRes.rows[0].issue_id;
+    for (const item of items) {
+      await client.query(
+        `INSERT INTO stock_issue_items (issue_id, variant_id, quantity, unit_cost)
+         VALUES ($1, $2, $3, 0.0000)`,
+        [id, item.variantId, item.quantity]
+      );
+    }
+    return id;
+  });
+  return getStockIssueDetail(issueId);
+}
+
+export async function postStockIssue(issueId, actorId) {
+  await withTransaction(
+    async (client) => {
+      await client.query('CALL sp_issue_stock($1, $2)', [issueId, actorId]);
+    },
+    { actorId, allowInventoryMutation: true }
+  );
+  return getStockIssueDetail(issueId);
+}
+
+// ==================== STOCK CHECKS (T10) ====================
+export async function listStockChecks({ page, limit, offset }) {
+  const cnt = await pool.query('SELECT COUNT(*)::int AS total FROM stock_checks');
+  const res = await pool.query(
+    `SELECT sc.*, u.full_name AS created_by_name, u2.full_name AS approved_by_name,
+            (SELECT COUNT(*)::int FROM stock_check_items sci WHERE sci.check_id = sc.check_id) AS item_count
+     FROM stock_checks sc
+     JOIN users u ON u.user_id = sc.created_by
+     LEFT JOIN users u2 ON u2.user_id = sc.approved_by
+     ORDER BY sc.check_id DESC LIMIT $1 OFFSET $2`,
+    [limit, offset]
+  );
+  return formatPaginated(
+    res.rows.map((r) => ({
+      checkId: r.check_id,
+      checkCode: r.check_code,
+      status: r.status,
+      reason: r.reason,
+      itemCount: r.item_count,
+      createdByName: r.created_by_name,
+      approvedByName: r.approved_by_name,
+      checkedAt: r.checked_at,
+      approvedAt: r.approved_at,
+    })),
+    cnt.rows[0].total,
+    page,
+    limit
+  );
+}
+
+export async function getStockCheckDetail(checkId) {
+  const hRes = await pool.query('SELECT * FROM stock_checks WHERE check_id = $1', [checkId]);
+  if (hRes.rowCount === 0) throw AppError.notFound('STOCK_CHECK_NOT_FOUND', 'Phiếu kiểm kê không tồn tại.');
+  const iRes = await pool.query(
+    `SELECT sci.*, pv.sku, p.name AS product_name
+     FROM stock_check_items sci
+     JOIN product_variants pv ON pv.variant_id = sci.variant_id
+     JOIN products p ON p.product_id = pv.product_id
+     WHERE sci.check_id = $1 ORDER BY sci.check_item_id ASC`,
+    [checkId]
+  );
+  const r = hRes.rows[0];
+  return {
+    checkId: r.check_id,
+    checkCode: r.check_code,
+    status: r.status,
+    reason: r.reason,
+    checkedAt: r.checked_at,
+    approvedAt: r.approved_at,
+    items: iRes.rows.map((it) => ({
+      checkItemId: it.check_item_id,
+      variantId: it.variant_id,
+      sku: it.sku,
+      productName: it.product_name,
+      expectedQty: it.expected_qty,
+      countedQty: it.counted_qty,
+      adjustmentQty: it.adjustment_qty,
+      note: it.note,
+    })),
+  };
+}
+
+export async function createStockCheck(actorId, { reason, items }) {
+  const checkId = await withTransaction(async (client) => {
+    const code = genDocCode('KK');
+    const hRes = await client.query(
+      `INSERT INTO stock_checks (check_code, created_by, status, reason)
+       VALUES ($1, $2, 'DRAFT', $3) RETURNING check_id`,
+      [code, actorId, reason.trim()]
+    );
+    const id = hRes.rows[0].check_id;
+    for (const item of items) {
+      const invRes = await client.query('SELECT quantity_on_hand FROM inventory WHERE variant_id = $1', [
+        item.variantId,
+      ]);
+      if (invRes.rowCount === 0) {
+        throw AppError.notFound('INVENTORY_NOT_FOUND', `Không tìm thấy tồn kho SKU ${item.variantId}.`);
+      }
+      await client.query(
+        `INSERT INTO stock_check_items (check_id, variant_id, expected_qty, counted_qty, note)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [id, item.variantId, invRes.rows[0].quantity_on_hand, item.countedQty, item.note || null]
+      );
+    }
+    return id;
+  });
+  return getStockCheckDetail(checkId);
+}
+
+export async function approveStockCheck(checkId, actorId) {
+  await withTransaction(
+    async (client) => {
+      await client.query('CALL sp_adjust_inventory($1, $2)', [checkId, actorId]);
+    },
+    { actorId, allowInventoryMutation: true }
+  );
+  return getStockCheckDetail(checkId);
+}

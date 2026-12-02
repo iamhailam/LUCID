@@ -52,6 +52,14 @@ export function createCatalogRouter() {
     res.status(200).json({ data: await catalogService.listActiveFlashSales() });
   });
 
+  router.get('/colors', async (_req, res) => {
+    res.status(200).json({ data: await catalogService.listColors() });
+  });
+
+  router.get('/sizes', async (_req, res) => {
+    res.status(200).json({ data: await catalogService.listSizes() });
+  });
+
   // ==================== ADMIN CATALOG ====================
   router.get('/admin/categories', authenticate, requireRoles(...STAFF_READ_ROLES), async (_req, res) => {
     res.status(200).json({ data: await catalogService.listAdminCategories() });
