@@ -1,0 +1,25 @@
+{
+  "name": "lucid-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LUCID Luxury & Minimalism E-Commerce Modular Monolith (React + Vite + Express + PostgreSQL)",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "pg:start": "powershell -ExecutionPolicy Bypass -File ./scripts/pg-local.ps1 start",
+    "pg:stop": "powershell -ExecutionPolicy Bypass -File ./scripts/pg-local.ps1 stop",
+    "pg:status": "powershell -ExecutionPolicy Bypass -File ./scripts/pg-local.ps1 status",
+    "db:migrate:dev": "node backend/src/db/migrate.js --target=dev",
+    "db:migrate:test": "node backend/src/db/migrate.js --target=test",
+    "db:roles:dev": "node backend/src/db/setupRoles.js --target=dev",
+    "db:roles:test": "node backend/src/db/setupRoles.js --target=test",
+    "db:seed:dev": "node backend/src/db/seed.js --target=dev",
+    "db:seed:test": "node backend/src/db/seed.js --target=test"
+  }
+}

@@ -1,0 +1,117 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import pg from 'pg';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const backendRoot = path.resolve(__dirname, '../..');
+const projectRoot = path.resolve(backendRoot, '..');
+
+dotenv.config({ path: path.join(backendRoot, '.env'), quiet: true });
+
+export function getMigrationDbConfig(target = 'dev') {
+  const isTest = target === 'test';
+  return {
+    host: isTest ? process.env.TEST_DB_HOST || 'localhost' : process.env.DB_HOST || 'localhost',
+    port: Number.parseInt(
+      (isTest ? process.env.TEST_DB_PORT : process.env.DB_PORT) || '5432',
+      10
+    ),
+    database: isTest ? process.env.TEST_DB_NAME || 'lucid_test' : process.env.DB_NAME || 'lucid_dev',
+    user: isTest ? process.env.TEST_DB_USER || 'postgres' : process.env.DB_USER || 'postgres',
+    password: isTest ? process.env.TEST_DB_PASSWORD || '' : process.env.DB_PASSWORD || '',
+    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+  };
+}
+
+export async function runMigrations({ target = 'dev', migrationsDir } = {}) {
+  const dir = migrationsDir || path.join(projectRoot, 'database', 'migrations');
+  const client = new pg.Client(getMigrationDbConfig(target));
+  await client.connect();
+
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version VARCHAR(50) PRIMARY KEY,
+        filename VARCHAR(255) NOT NULL UNIQUE,
+        checksum VARCHAR(64) NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    const entries = await fs.readdir(dir);
+    const sqlFiles = entries.filter((f) => /^\d+_.*\.sql$/i.test(f)).sort();
+
+    const appliedRes = await client.query(
+      'SELECT version, filename, checksum FROM schema_migrations ORDER BY version ASC'
+    );
+    const appliedMap = new Map(appliedRes.rows.map((r) => [r.version, r]));
+
+    const appliedNow = [];
+    const skipped = [];
+
+    for (const filename of sqlFiles) {
+      const version = filename.replace(/\.sql$/i, '');
+      const fullPath = path.join(dir, filename);
+      const sql = await fs.readFile(fullPath, 'utf8');
+      const checksum = crypto.createHash('sha256').update(sql).digest('hex');
+
+      if (appliedMap.has(version)) {
+        const existing = appliedMap.get(version);
+        if (existing.checksum !== checksum) {
+          throw new Error(
+            `Checksum mismatch for already-applied migration ${filename}. Do not edit applied migrations; create a new migration file.`
+          );
+        }
+        skipped.push(filename);
+        continue;
+      }
+
+      await client.query('BEGIN');
+      try {
+        await client.query(sql);
+        await client.query(
+          'INSERT INTO schema_migrations (version, filename, checksum) VALUES ($1, $2, $3)',
+          [version, filename, checksum]
+        );
+        await client.query('COMMIT');
+        appliedNow.push(filename);
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw new Error(`Migration ${filename} failed: ${err.message}`, { cause: err });
+      }
+    }
+
+    return { target, appliedNow, skipped, totalFiles: sqlFiles.length };
+  } finally {
+    await client.end();
+  }
+}
+
+const isCli =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isCli) {
+  const targetArg = process.argv.find((a) => a.startsWith('--target='));
+  const target = targetArg ? targetArg.split('=')[1] : 'dev';
+  if (!['dev', 'test'].includes(target)) {
+    console.error('Invalid --target. Use --target=dev or --target=test.');
+    process.exit(1);
+  }
+  runMigrations({ target })
+    .then((res) => {
+      console.log(
+        `[LUCID Migrate] target=${res.target} applied=${res.appliedNow.length} skipped=${res.skipped.length} total=${res.totalFiles}`
+      );
+      if (res.appliedNow.length > 0) {
+        console.log('  Applied:', res.appliedNow.join(', '));
+      }
+    })
+    .catch((err) => {
+      console.error('[LUCID Migrate] ERROR:', err.message);
+      process.exit(1);
+    });
+}

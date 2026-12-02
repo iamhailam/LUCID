@@ -1,0 +1,272 @@
+# DECISIONS.md — LUCID | Sổ Quyết Định Nghiệp Vụ & Kiến Trúc
+
+> **Mục đích**: Ghi nhận toàn bộ quyết định đã được chốt (`CONFIRMED`), đang đề xuất mặc định (`PROPOSED`), và các chính sách còn mở cần Project Owner phê duyệt (`OPEN`) trước khi bước sang `T01` và `T02`.
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02 (Project Owner đã phê duyệt **Gate 1** & **Gate 2**: chốt `DEC-09..24`, giữ đủ 36 bảng nền + `#37 schema_migrations` + `#38 return_status_history`) | **Task nguồn**: `T00`
+> **Nguồn sự thật**: [AGENTS.md](../AGENTS.md) và [docs/SRS.md](SRS.md).
+
+---
+
+## Cách đọc trạng thái quyết định
+
+| Trạng thái | Ý nghĩa |
+| --- | --- |
+| `CONFIRMED` | Đã được Project Owner phê duyệt (trong SRS, `AGENTS.md` hoặc tại **Gate 1** ngày `2026-12-02`). Không tự ý thay đổi. |
+| `OPEN (PROPOSED)` | Chính sách còn mở chờ Project Owner duyệt. *(Hiện không còn mục mở ở Gate 1)*. |
+| `DEFERRED_TO_GATE` | Định hướng đã được Project Owner phê duyệt tại Gate 1; chi tiết cuối cùng chốt tại cổng chuyên biệt (`Gate 2 / T02` cho ERD/API, `Gate 4 / T30` cho Hosting/Chi phí). |
+
+---
+
+## Phần 1 — Các quyết định đã xác nhận (`CONFIRMED`)
+
+| Mã | Chủ đề | Nội dung đã xác nhận | Trạng thái | Nguồn |
+| --- | --- | --- | --- | --- |
+| `DEC-01` | Phạm vi kinh doanh | Một cửa hàng thời trang nam/nữ trực tuyến, một kho duy nhất, bán sản phẩm LUCID và đa thương hiệu thuộc 9 danh mục (áo thun, áo sơ mi, áo khoác, quần dài, quần short, phụ kiện, váy và đầm, giày dép, túi xách). **Ngoài phạm vi**: marketplace, nhiều người bán, nhiều kho/điều chuyển liên kho, kế toán doanh nghiệp, cấp độ thành viên. | `CONFIRMED` | SRS §1.2, `AGENTS.md` |
+| `DEC-02` | Thanh toán & Giao hàng | Khách bắt buộc đăng nhập để đặt hàng. Chỉ hỗ trợ **COD**; phí vận chuyển mặc định **30.000 VND/đơn**; giao hàng mô phỏng. **Ngoài phạm vi**: thanh toán trực tuyến/ngân hàng, tích hợp hãng vận chuyển thật. | `CONFIRMED` | SRS §1.2, §4.2 |
+| `DEC-03` | Mô hình tồn kho | Quản lý tồn theo `SKU` (1–1 với `product_variants`) gồm `quantity_on_hand`, `quantity_reserved`, `quantity_available = on_hand - reserved`. Bất biến bắt buộc: `0 <= reserved <= on_hand`. Đặt đơn giữ `reserved` ngay; hủy trước xuất giải phóng `reserved`; xuất kho giảm đồng thời `on_hand` và `reserved` (không trừ 2 lần). Ngưỡng cảnh báo riêng từng SKU, mặc định `5`. | `CONFIRMED` | SRS §3.2, `AGENTS.md` |
+| `DEC-04` | Phương pháp giá vốn | Bình quân gia quyền di động: `avg_new = (old_on_hand * old_avg + recv_qty * recv_cost) / (old_on_hand + recv_qty)`. Lưu snapshot `unit_cost` của từng dòng đơn tại thời điểm xuất kho. Hàng trả đạt yêu cầu nhập lại kho theo đúng giá vốn gốc đã xuất và tính lại bình quân. | `CONFIRMED` | SRS §3.3 |
+| `DEC-05` | Hủy đơn, Đổi trả & Đánh giá | Khách được tự hủy đơn trước trạng thái `PACKING` (`PENDING`/`CONFIRMED`). Yêu cầu đổi trả trong vòng **7 ngày** kể từ thời điểm nhận hàng (`delivered_at`). Chỉ khách đã mua và nhận hàng mới được đánh giá (`1–5` sao), mỗi `order_item` tối đa 1 đánh giá. | `CONFIRMED` | SRS §4.2, §5.1, §5.2 |
+| `DEC-06` | Phân quyền 5 vai trò (RBAC) | Đúng 5 vai trò: `CUSTOMER`, `ADMIN`, `WAREHOUSE_STAFF`, `ORDER_STAFF`, `PROMOTION_STAFF`. Mọi kiểm tra vai trò và quyền sở hữu dữ liệu (ownership) bắt buộc thực hiện ở Backend; không tin dữ liệu từ Frontend. | `CONFIRMED` | SRS §2.1, `AGENTS.md` |
+| `DEC-07` | Công nghệ & Chuẩn dữ liệu | Frontend: React + Vite + Tailwind CSS + React Router (JavaScript). Backend: Node.js + Express (JavaScript), Modular Monolith, REST API (`/api/v1`), JWT + bcrypt. Database: PostgreSQL + `pg` (SQL trực tiếp tham số hóa, **không dùng ORM**). Tiền tệ VND (`NUMERIC(15,2)`), giá vốn `NUMERIC(15,4)`, khóa chính `BIGINT GENERATED AS IDENTITY` (truyền JSON an toàn dạng string nếu cần), thời gian `TIMESTAMPTZ`, múi giờ báo cáo `Asia/Ho_Chi_Minh`. | `CONFIRMED` | SRS §8.2, §9.1, `AGENTS.md` |
+| `DEC-08` | Nhận diện UI/UX | Phong cách **Luxury & Minimalism**, responsive (375 / 768 / 1440 px). Bảng màu: đen `#111111`, kem `#F6F4EF`, trắng `#FFFFFF`, vàng đồng `#B49B72`, xám `#858585`. Typography: Cormorant Garamond / Playfair Display (tiêu đề) + Inter (nội dung). Tham khảo bố cục Gucci nhưng xây dựng thương hiệu riêng LUCID, **không sao chép logo/ảnh/nội dung Gucci**. | `CONFIRMED` | SRS §10.1, `AGENTS.md` |
+
+---
+
+## Phần 2 — Các chính sách nghiệp vụ đã chốt tại Gate 1 (`CONFIRMED — 2026-12-02`)
+
+> **Trạng thái Gate 1**: Đã được Project Owner phê duyệt toàn bộ phương án mặc định từ `DEC-09` đến `DEC-24` vào ngày `2026-12-02` (với `DEC-21` xác nhận hỗ trợ cả 2 cách: cài trực tiếp PostgreSQL 16/17 + pgAdmin 4 và `docker-compose.yml` dự phòng). Riêng `DEC-22` (Hosting/chi phí thực tế) và `DEC-23` (DDL chi tiết 36 bảng) sẽ qua thêm bước chốt cuối tại `Gate 4 (T30)` và `Gate 2 (T02)`.
+
+### `DEC-09` — Ưu tiên khuyến mãi trực tiếp & Quy tắc Tie-break khi trùng ưu đãi
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §4.1 quy định chỉ áp dụng tối đa 1 ưu đãi trực tiếp (`PERCENTAGE`, `FLASH_SALE`, `BUY_X_GET_Y`) cho cùng một sản phẩm, nhưng chưa chốt cách chọn khi một SKU thỏa đồng thời từ 2 chương trình trở lên.
+- **Đề xuất mặc định**:
+  1. Mỗi dòng SKU trong giỏ chỉ nhận **1 chương trình ưu đãi trực tiếp thắng cuộc** (không tách lẻ số lượng trên cùng 1 dòng SKU để áp dụng 2 chương trình khác nhau).
+  2. Thứ tự chọn ưu tiên:
+     - **Tiêu chí 1 — Độ ưu tiên (`priority`)**: Số nguyên nhỏ hơn có độ ưu tiên cao hơn (mặc định `100`; ví dụ `priority = 10` thắng `priority = 20`). Khuyến nghị đặt mặc định theo loại: `FLASH_SALE` = 10, `BUY_X_GET_Y` = 20, `PERCENTAGE` = 30 (nhân viên có thể điều chỉnh).
+     - **Tiêu chí 2 — Tie-break theo lợi ích khách hàng**: Nếu bằng `priority`, chọn chương trình mang lại **giá trị tiết kiệm lớn nhất** cho dòng hàng đó (với `BUY_X_GET_Y`, quy đổi giá trị tham chiếu = `số_quà_được_tặng × giá_bán_hiện_tại_của_quà`).
+     - **Tiêu chí 3 — Tie-break cuối cùng**: Nếu vẫn bằng nhau, chọn chương trình có `promotion_id` nhỏ hơn (tạo trước) để kết quả hoàn toàn tất định (deterministic).
+- **Lý do**: Dễ giải thích cho người dùng cuối, dễ kiểm thử tự động và tránh kết quả ngẫu nhiên giữa preview và checkout.
+
+---
+
+### `DEC-10` — Căn cứ tính ngưỡng tối thiểu cho Voucher và Free Shipping
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §4.1 đặt thứ tự tính `giá gốc → ưu đãi SP/quà → voucher → phí ship → freeship` (ví dụ `1.000.000 − 200.000 − 80.000 + 30.000 − 30.000 = 720.000 đ`), cần chốt căn cứ so sánh `min_order_value`.
+- **Đề xuất mặc định**:
+  1. **Ngưỡng `min_order_value` của `VOUCHER`**: So với **tổng tiền hàng sau ưu đãi trực tiếp** (`subtotal_after_direct_discount`), không tính phí ship và không tính giá trị quà tặng.
+  2. **Ngưỡng `min_order_value` của `FREE_SHIPPING`**: So với **tổng tiền hàng thực trả trước phí ship** (tức là sau ưu đãi trực tiếp **và sau voucher**: `merchandise_net_before_ship = subtotal - direct_discount - voucher_discount`), không tính phí ship.
+  3. Nếu đơn đủ điều kiện nhiều chương trình `FREE_SHIPPING` đang hoạt động: tự động áp dụng 1 chương trình có `priority` nhỏ nhất (tie-break: `promotion_id` nhỏ nhất), mức giảm tối đa bằng `shipping_fee` (30.000 VND).
+- **Lý do**: Khớp tuyệt đối thứ tự tính toán tuần tự của SRS và ngăn tình trạng khách đạt freeship nhờ cộng ảo giá trị đã giảm bằng voucher.
+
+---
+
+### `DEC-11` — Cơ chế Quota cho Flash Sale
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §4.1 nêu Flash Sale có thể giới hạn số lượng/lượt dùng; `T11` yêu cầu xác nhận quota theo số lượng SKU.
+- **Đề xuất mặc định**:
+  1. Theo dõi quota Flash Sale ở 2 cấp:
+     - **Cấp SKU (`promotion_products`)**: `quantity_limit` (số sản phẩm tối đa được hưởng giá Flash Sale cho SKU đó, nullable nếu không giới hạn) và `quantity_used` (đã giữ/bán).
+     - **Cấp chương trình (`promotions`)**: `usage_limit` (tổng số đơn áp dụng) và `per_user_limit` (tối đa mỗi khách).
+  2. Khi khách đặt số lượng $q$ vượt quá `quantity_limit - quantity_used` còn lại (ví dụ khách mua 3 nhưng Flash Sale chỉ còn 2 suất): **không tự tách dòng**, trả thông báo rõ trên preview/checkout để khách giảm số lượng hoặc mua theo chương trình tiếp theo/giá gốc.
+  3. Khi tạo đơn (`T13`), khóa dòng `promotion_products` và `promotions` theo thứ tự ID tăng dần, tăng `quantity_used` / `usage_count` ngay trong transaction. Khi đơn hủy hợp lệ, hoàn trả `quantity_used` / `usage_count` đúng 1 lần.
+- **Lý do**: Bảo toàn tính nguyên tử 1 dòng giỏ = 1 dòng `order_item`, chống oversell suất Flash Sale dưới truy cập đồng thời (`concurrency`).
+
+---
+
+### `DEC-12` — Xử lý khi hết tồn kho quà tặng (`BUY_X_GET_Y`)
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §4.1 và TC-10 yêu cầu quà tặng phải đủ tồn và *"hết quà không áp dụng"*.
+- **Đề xuất mặc định**:
+  1. Quà tặng luôn được kiểm tra tồn khả dụng thực tế (`available_gift >= gift_qty`). Nếu SKU quà trùng với SKU mua, hệ thống tính tổng `buy_qty + gift_qty <= available`.
+  2. **Tại `POST /checkout/preview`**: Nếu không đủ tồn quà, chương trình `BUY_X_GET_Y` **không được áp dụng**, trả cảnh báo rõ lý do (`GIFT_OUT_OF_STOCK`), đồng thời cho phép hệ thống xét ưu đãi trực tiếp khác (nếu có) hoặc giá gốc để khách biết trước khi bấm đặt.
+  3. **Tại `POST /orders` (tạo đơn)**: Nếu tại thời điểm preview vẫn còn quà nhưng đúng lúc bấm đặt bị khách khác lấy hết suất quà cuối, hệ thống **ROLLBACK và trả lỗi `409 CONFLICT` (`GIFT_OUT_OF_STOCK`)** để Frontend tải lại preview và khách chủ động xác nhận đặt không quà (không âm thầm tạo đơn thiếu quà).
+- **Lý do**: Vừa thỏa mãn TC-10 (*hết quà không áp dụng*), vừa bảo vệ trải nghiệm minh bạch cho khách hàng khi xảy ra tranh chấp đồng thời.
+
+---
+
+### `DEC-13` — Quy tắc phân bổ Voucher xuống dòng hàng & Làm tròn tiền VND
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §7.1 yêu cầu lưu `discount_amount` (phân bổ) trên `order_items` và `AGENTS.md` yêu cầu decimal arithmetic + quy tắc làm tròn VND nhất quán.
+- **Đề xuất mặc định**:
+  1. **Đơn vị làm tròn**:
+     - Mọi số tiền thanh toán, giảm giá, phí ship, hoàn tiền bằng VND: làm tròn đến **1 VND nguyên** theo quy tắc `ROUND_HALF_UP` (lưu `NUMERIC(15,2)` với `.00`).
+     - Giá vốn (`average_cost`, `unit_cost`): giữ chính xác **4 chữ số thập phân** (`NUMERIC(15,4)`) khi lưu và tính bình quân di động; khi tổng hợp COGS báo cáo làm tròn `ROUND_HALF_UP` đến 1 VND ở tầng hiển thị/tổng kết.
+     - Toàn bộ phép tính tiền ở Backend dùng thư viện decimal (`decimal.js`) hoặc SQL `NUMERIC`, **tuyệt đối không dùng phép cộng/nhân float JS thô**.
+  2. **Phân bổ Voucher xuống từng dòng `order_items`**:
+     - Chỉ phân bổ cho các dòng hàng bán (`is_gift = false`) có `line_after_direct > 0`.
+     - Công thức từng dòng: $\text{alloc}_i = \text{FLOOR}\left(\text{voucher\_discount} \times \frac{\text{line\_after\_direct}_i}{\sum \text{line\_after\_direct}}\right)$.
+     - Phần dư làm tròn $R = \text{voucher\_discount} - \sum \text{alloc}_i$ (tối đa vài đồng VND) được cộng lần lượt `+1 VND` theo phương pháp **Largest Remainder** (dòng có phần thập phân dư lớn nhất, tie-break `variant_id` nhỏ hơn) để đảm bảo $\sum \text{alloc}_i = \text{voucher\_discount}$ **chính xác 100%**.
+     - Lưu riêng 2 thành phần (hoặc cột chi tiết ở `T02`): `direct_discount_amount` và `voucher_discount_amount`, với `discount_amount = direct_discount_amount + voucher_discount_amount` và `line_total = unit_price * quantity - discount_amount`.
+- **Lý do**: Khi trả hàng một phần, tiền hoàn của dòng $i$ tính chính xác theo `line_total / quantity` (có xử lý dư nếu trả lẻ), không bao giờ bị lệch tổng hoàn so với số COD đã thu.
+
+---
+
+### `DEC-14` — Chính sách hoàn phí vận chuyển khi đổi/trả hàng
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §5.1 liệt kê *"hoàn phí ship"* là chính sách chưa xác nhận.
+- **Đề xuất mặc định**:
+  1. Trả hàng do **nhu cầu cá nhân khách hàng** (đổi ý, không vừa, không thích): **Không hoàn phí vận chuyển** 30.000 đ.
+  2. Trả **toàn bộ sản phẩm đã mua** của đơn hàng do **lỗi từ phía LUCID** (giao sai SKU, hàng lỗi sản xuất — nhân viên xác nhận cờ `is_store_fault = true`) và đơn gốc có thu phí ship thực tế `(shipping_fee - shipping_discount) > 0`: **Cho phép hoàn lại phần phí ship đã thu đó**, lưu tách biệt `merchandise_refund_amount` và `shipping_refund_amount` để không làm sai lệch doanh thu hàng hóa.
+  3. Trả một phần đơn hàng: không hoàn phí ship (trừ khi lần trả sau hoàn tất 100% các mặt hàng lỗi của đơn). Mọi trường hợp vẫn bắt buộc: `tổng tiền đã hoàn <= payments.amount` (COD đã thu).
+- **Lý do**: Công bằng theo thực tế TMĐT và tách bạch rõ doanh thu hàng hóa vs phí vận chuyển trong báo cáo (`FR-08`).
+
+---
+
+### `DEC-15` — Xử lý quà tặng `BUY_X_GET_Y` khi trả hàng toàn phần hoặc một phần
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §5.1 nêu cần quy tắc rõ khi trả một phần đơn có quà tặng.
+- **Đề xuất mặc định**:
+  1. Khi tạo đơn, dòng quà tặng (`is_gift = true`) lưu kèm snapshot `gift_reference_price` (= `selling_price` tại thời điểm đặt) và `source_promotion_id`.
+  2. Khi khách trả hàng mua khiến **số lượng mua còn giữ lại không còn đủ điều kiện nhận quà tương ứng** (ví dụ mua 2 tặng 1, trả 1 còn 1 → mất suất 1 quà):
+     - Khách phải gửi trả kèm số quà mất điều kiện trong cùng phiếu trả.
+     - Nếu quà trả về đạt chuẩn (`GOOD`): nhập lại kho theo giá vốn gốc đã xuất (đảo COGS quà) và hoàn 100% tiền dòng hàng mua.
+     - Nếu khách **không trả quà** hoặc quà bị hư hỏng do khách: khấu trừ `gift_reference_price × số_quà_thiếu` vào số tiền hoàn (giới hạn `refund_amount >= 0`).
+  3. Nếu lý do trả là lỗi cửa hàng và khách đã trả đủ quà đi kèm (kể cả quà lỗi do kho): không khấu trừ.
+- **Lý do**: Ngăn hành vi trục lợi khuyến mãi mua để lấy quà rồi trả hàng, đồng thời xử lý đúng COGS quà tặng trong báo cáo lợi nhuận.
+
+---
+
+### `DEC-16` — Phân loại chất lượng hàng trả & Xử lý hàng lỗi
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §5.1 nêu cần làm rõ điều kiện hoàn tiền cho hàng lỗi khi không nhập lại tồn bán được.
+- **Đề xuất mặc định**: Chuẩn hóa 3 trạng thái kiểm tra tại kho (`return_items.condition`):
+  | Giá trị `condition` | Ý nghĩa | Nhập lại tồn (`restock_qty`) | Đảo COGS | Hoàn tiền |
+  | --- | --- | --- | --- | --- |
+  | `GOOD` | Hàng còn nguyên vẹn, bán lại được | Có (`restock_qty = accepted_qty`), nhập theo `unit_cost` gốc | Có (giảm COGS) | Có (100% giá trị thực trả) |
+  | `DEFECTIVE_STORE` | Hàng lỗi sản xuất / hư hại do lỗi cửa hàng/vận chuyển | **Không** (`restock_qty = 0`) | **Không** (cửa hàng chịu chi phí hỏng) | Có (100% giá trị thực trả) |
+  | `DAMAGED_BY_CUSTOMER` | Hư hỏng / đã sử dụng do khách hàng | **Không** (`restock_qty = 0`) | **Không** | **Không** (`accepted_qty = 0`, `refund_amount = 0`) |
+- **Lý do**: Tuân thủ nghiêm ngặt TC-13 (*hàng trả không đạt không tăng tồn bán được*) nhưng vẫn phân biệt rõ lỗi cửa hàng (phải hoàn tiền) vs lỗi khách hàng (từ chối hoàn tiền).
+
+---
+
+### `DEC-17` — Quy trình Đổi hàng (`EXCHANGE`), Đơn thay thế & Xử lý chênh lệch
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §5.1 yêu cầu đổi hàng bằng trả hàng + đơn thay thế liên kết (`replacement_for_order_id`), kiểm tra tồn, xử lý chênh lệch và không double count doanh thu.
+- **Đề xuất mặc định**:
+  1. Cho phép đổi sang biến thể khác đang `ACTIVE` và đủ tồn khả dụng (`available`).
+  2. Trình tự bắt buộc: Khách gửi yêu cầu `EXCHANGE` (chọn dòng trả + biến thể muốn đổi) → Nhân viên duyệt (`APPROVED`) → Kho nhận và kiểm tra (`RECEIVED → INSPECTED`). Chỉ sau khi hàng trả có `accepted_qty > 0`, nhân viên mới xác nhận tạo **đơn thay thế** trong transaction (khóa SKU mới, giữ `reserved`).
+  3. **Tính chênh lệch** dựa trên `credit_amount` (giá trị thực trả của hàng được chấp nhận đổi) và `new_items_total` (tổng giá bán hiện tại của hàng đổi mới):
+     - Phí ship đơn thay thế: `0 đ` nếu `is_store_fault = true`; `30.000 đ` nếu đổi theo nhu cầu khách.
+     - Nếu `new_items_total > credit_amount`: đơn thay thế thu COD = `(new_items_total - credit_amount) + replacement_shipping_fee`.
+     - Nếu `new_items_total == credit_amount`: đơn thay thế thu COD = `replacement_shipping_fee` (bằng 0 nếu lỗi cửa hàng; `payments.status` có thể tự `COLLECTED` ngay khi `DELIVERED` với số tiền `0 đ`).
+     - Nếu `new_items_total < credit_amount`: đơn thay thế thu COD = `replacement_shipping_fee`, và tạo phiếu `refunds` hoàn phần dư `(credit_amount - new_items_total)` cho khách.
+  4. **Chống ghi doanh thu 2 lần (No Double Count)**:
+     - Lưu `exchange_credit_amount` trên đơn thay thế.
+     - Trong báo cáo doanh thu: khi đơn thay thế giao thành công & hoàn tất thanh toán/xác nhận, phần doanh thu ghi nhận thêm chỉ là **`new_items_total - exchange_credit_amount`** (nếu âm thì chính phần chênh lệch đã nằm ở bảng `refunds`), hoặc ghi nhận `new_items_total` đồng thời khấu trừ `exchange_credit_amount` — cả hai đảm bảo đổi ngang giá 500.000 đ → 500.000 đ có tổng doanh thu ròng bằng đúng **500.000 đ**.
+- **Lý do**: Xử lý trọn vẹn cả 3 tình huống ngang giá / bù tiền / hoàn dư, dễ kiểm toán và không bao giờ nhân đôi doanh thu.
+
+---
+
+### `DEC-18` — Quy trình Giao hàng thất bại (`DELIVERY_FAILED`) & Hoàn tồn đối soát
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §4.2 và `AGENTS.md` quy định: giao thất bại cho phép giao lại; chỉ hủy và hoàn tồn sau khi kho đã nhận và đối soát hàng hoàn về.
+- **Đề xuất mặc định**:
+  1. Mỗi đơn hàng lưu bộ đếm `delivery_attempt_count` (mặc định `0`, tăng `+1` mỗi lần chuyển sang `SHIPPING`). Tối đa **3 lần giao hàng**.
+  2. Chuyển `SHIPPING → DELIVERY_FAILED` bắt buộc nhập lý do (khách không nghe máy, sai địa chỉ, từ chối nhận...). **Tuyệt đối không cộng lại tồn kho tại bước này**.
+  3. Nếu `delivery_attempt_count < 3`, `ORDER_STAFF` có thể giao lại (`DELIVERY_FAILED → SHIPPING`).
+  4. Khi quyết định hủy sau giao thất bại:
+     - Bước 1: `WAREHOUSE_STAFF` thực hiện thao tác **Nhận & kiểm tra hàng hoàn do giao thất bại** (ghi nhận số lượng hàng còn nguyên vẹn `restock_qty` vs hư hại vận chuyển `damaged_qty`, cập nhật `on_hand += restock_qty` theo `unit_cost` gốc lúc xuất, tính lại bình quân gia quyền, ghi `stock_movements` tham chiếu `order_id`, đặt cờ `return_reconciled_at` trên đơn hàng).
+     - Bước 2: Chỉ khi `return_reconciled_at IS NOT NULL`, `ORDER_STAFF`/`ADMIN` mới được chuyển `DELIVERY_FAILED → CANCELLED` (giải phóng lượt dùng khuyến mãi/voucher đúng 1 lần; thanh toán COD chuyển `VOIDED`/`CANCELLED`).
+- **Lý do**: Tách bạch rõ trách nhiệm giữa `WAREHOUSE_STAFF` và `ORDER_STAFF`, không bao giờ xảy ra tồn kho ảo khi hàng còn đang nằm ngoài đơn vị giao hàng.
+
+---
+
+### `DEC-19` — Quy ước Ghi nhận Báo cáo Doanh thu, Lợi nhuận & Chi phí
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: SRS §5.3 và `T16` cần định nghĩa chính xác từng chỉ số báo cáo và múi giờ để tránh sai lệch khi đối chiếu fixture tính tay.
+- **Đề xuất mặc định**:
+  1. **Múi giờ báo cáo**: Mọi gom nhóm ngày/tháng/năm đều quy đổi về `Asia/Ho_Chi_Minh` (`UTC+7`) từ cột `TIMESTAMPTZ`.
+  2. **Điều kiện ghi nhận doanh thu**: Đơn thuộc trạng thái `DELIVERED` hoặc `COMPLETED` **VÀ** có thanh toán `payments.status = 'COLLECTED'`. Ngày ghi nhận là ngày của `payments.collected_at` (theo `Asia/Ho_Chi_Minh`).
+  3. **Tách phí vận chuyển**: `Doanh thu hàng hóa` chỉ tính tiền hàng sau giảm giá trực tiếp & voucher (không cộng phí ship); `Phí ship thực thu` hiển thị ở cột/chỉ tiêu riêng.
+  4. **Ghi nhận hoàn tiền**: Trừ hoàn tiền hàng hóa theo ngày của `refunds.refunded_at` (`Asia/Ho_Chi_Minh`) để không làm thay đổi số liệu đã khóa của tháng trước (có thể bổ sung view đối chiếu theo ngày đơn gốc ở tab chi tiết nếu cần).
+  5. **Giá vốn hàng bán ròng (Net COGS)**:
+     - Cộng toàn bộ `order_items.quantity × order_items.unit_cost` của các đơn ghi nhận doanh thu — **bao gồm cả dòng quà tặng (`is_gift = true`)**.
+     - Trừ đi `return_items.restock_qty × original_unit_cost` của hàng trả đạt chuẩn đã nhập lại kho (theo ngày nhập kho hoàn).
+     - Hàng trả lỗi/hỏng không nhập lại kho (`restock_qty = 0`) **không đảo COGS**.
+  6. **Lợi nhuận gộp**: `Doanh thu hàng hóa thuần − Giá vốn hàng bán ròng` (chưa bao gồm chi phí vận hành ngoài phạm vi đồ án như thuê mặt bằng/lương nhân sự).
+  7. **Sản phẩm bán chạy**: Tính theo số lượng bán ròng của hàng bán (`is_gift = false`), trừ `accepted_qty` đã trả; hiển thị cột quà tặng (`is_gift = true`) tách riêng.
+- **Lý do**: Nhất quán 100% với SRS §5.3, chuẩn kế toán quản trị cơ bản, không double count và vượt qua mọi kịch bản `TC-17`, `TC-18`.
+
+---
+
+### `DEC-20` — Chiến lược Xác thực JWT, Cookie, CSRF & Thu hồi phiên
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: `AGENTS.md` và `T07` yêu cầu bảo quản token an toàn, chống XSS/CSRF, hỗ trợ hoạt động tốt cả local lẫn khi deploy khác domain (Vercel + Render).
+- **Đề xuất mặc định**:
+  1. **Mô hình Token**:
+     - `Access Token` (JWT ký HS256, thời hạn **30 phút**): lưu trong **HttpOnly Cookie** (`lucid_access_token`) cho trình duyệt; đồng thời middleware cho phép đọc từ `Authorization: Bearer <token>` khi gọi kiểm thử API/Postman (có cấu hình rõ).
+     - `Refresh Token` (JWT ký bằng secret riêng, thời hạn **7 ngày**): lưu trong **HttpOnly Cookie** (`lucid_refresh_token`), path giới hạn `/api/v1/auth`.
+  2. **Thu hồi phiên ngay lập tức**: Bổ sung cột `token_version INTEGER NOT NULL DEFAULT 1` trên bảng `users`. Khi người dùng đổi mật khẩu, đăng xuất toàn bộ, bị `ADMIN` khóa tài khoản hoặc thay đổi vai trò, tăng `token_version = token_version + 1` → mọi token cũ lập tức vô hiệu mà không cần Redis.
+  3. **Bảo vệ Cookie & CSRF**:
+     - Local HTTP (`localhost`): `HttpOnly: true`, `SameSite: 'Lax'`, `Secure: false`.
+     - Production HTTPS (khác domain Vercel ↔ Render): `HttpOnly: true`, `SameSite: 'None'`, `Secure: true`.
+     - Chống CSRF trên mọi request thay đổi dữ liệu (`POST/PATCH/PUT/DELETE`): kết hợp **CORS Origin Allowlist nghiêm ngặt** + **CSRF Double-Submit Cookie (`lucid_csrf_token` readable + header `X-CSRF-Token`)** khi xác thực bằng Cookie.
+  4. **Password Hashing & Rate Limit**: `bcrypt` với `saltRounds = 12`; rate limit riêng cho `/auth/login`, `/auth/register` (ví dụ tối đa 10 lần / 15 phút theo IP + email).
+- **Lý do**: Cân bằng giữa bảo mật thực tế (chống XSS nhờ HttpOnly, chống CSRF nhờ Double-Submit, thu hồi được token khi khóa tài khoản) và độ đơn giản phù hợp Modular Monolith không cần thêm Redis.
+
+---
+
+### `DEC-21` — Môi trường Database Local trên Windows & Lưu trữ hình ảnh
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: Kiểm tra máy Windows ngày 2026-12-02 cho thấy đã có `Docker Desktop 29.9.3`, nhưng **chưa cài `PostgreSQL`, `psql` hay `pgAdmin 4`**. Ngoài ra cần chọn nơi lưu ảnh sản phẩm ở local vs online.
+- **Đề xuất mặc định**:
+  1. **PostgreSQL Local**: Khuyến nghị cài đặt trực tiếp **PostgreSQL 16 (hoặc 17) + pgAdmin 4** trên Windows (để có sẵn `psql`, `pg_dump`, `pgAdmin 4` phục vụ minh chứng đồ án CSDL), đồng thời cung cấp file `docker-compose.yml` tùy chọn (dùng `postgres:16-alpine`) cho trường hợp muốn khởi chạy nhanh trên Docker Desktop có sẵn.
+  2. **Tách riêng 2 DB**: `lucid_dev` (phát triển & demo) và `lucid_test` (chạy automated tests), không bao giờ chạy test tự động vào `lucid_dev`.
+  3. **Lưu trữ hình ảnh (`StorageAdapter`)**:
+     - Local Dev (`STORAGE_DRIVER=local`): lưu vào `backend/uploads/` (bị bỏ qua trong `.gitignore`), kiểm tra chữ ký file/MIME (`jpeg`, `png`, `webp`), giới hạn tối đa `5 MB/ảnh`, tạo tên file UUID an toàn (không tin tên gốc).
+     - Production (`STORAGE_DRIVER=cloudinary` tại `T30`): tải lên Cloudinary (Free tier) để ảnh bền vững khi server Render khởi động lại.
+- **Lý do**: Tách bạch môi trường dev/test/prod, dễ chạy trên Windows cho người mới, đảm bảo ảnh không mất khi deploy.
+
+---
+
+### `DEC-22` — Chiến lược Triển khai Online (Hosting) & Chi phí
+- **Trạng thái**: `CONFIRMED_DIRECTION / DEFERRED_TO_GATE` (Đã duyệt định hướng tại Gate 1; chốt chi tiết cuối tại cổng tương ứng)
+- **Đề xuất mặc định (Mục tiêu chi phí 0 VND — Free Tier cho đồ án)**:
+  - Frontend: **Vercel** (Free Hobby tier, HTTPS tự động).
+  - Backend: **Render** (Free Web Service — chấp nhận hạn chế cold start ~30–50s sau khi idle 15 phút).
+  - Database: **Neon** (Free Postgres tier có SSL & branching) — phương án dự phòng: **Supabase Postgres** (Free tier).
+  - Ảnh: **Cloudinary** (Free tier).
+- **Cổng phê duyệt**: Tại `T30` sẽ kiểm tra lại hạn mức & điều khoản miễn phí mới nhất của từng dịch vụ và **xin xác nhận của Project Owner** trước khi tạo cấu hình deploy hoặc đẩy lên cloud.
+
+---
+
+### `DEC-23` — Nguyên tắc giữ 36 bảng nền & bổ sung cột/bảng kỹ thuật ở `T02`
+- **Trạng thái**: `CONFIRMED (Gate 2 — 2026-12-02)` — Đã phê duyệt giữ đủ 36 bảng nền + `#37 schema_migrations` + `#38 return_status_history` cùng toàn bộ cột bổ sung trong `docs/ERD.md` & `docs/DATA_DICTIONARY.md`.
+- **Đề xuất mặc định**:
+  1. Giữ trọn **36 bảng nghiệp vụ nền** theo SRS §6–§7 làm cốt lõi.
+  2. Bổ sung các cột thiết yếu để đảm bảo bất biến, audit và idempotency (ví dụ: `users.token_version`, `orders.idempotency_key`, `orders.delivery_attempt_count`, `orders.return_reconciled_at`, `orders.exchange_credit_amount`, `order_items.direct_discount_amount`, `order_items.voucher_discount_amount`, `order_items.gift_reference_price`, `promotion_products.quantity_limit/quantity_used`, các FK nguồn nullable trên `stock_movements`, `returns.is_store_fault`, `refunds.merchandise_amount/shipping_amount`).
+  3. Chỉ thêm tối đa 1–2 bảng kỹ thuật/lịch sử khi có lý do chứng minh rõ tại `T02` (ví dụ `schema_migrations` quản lý chạy migration tự động, và cân nhắc `return_status_history` để truy vết trạng thái đổi trả). Mọi thay đổi so với 36 bảng gốc phải được Project Owner phê duyệt ở `T02` trước khi chạy SQL ở `T04`.
+
+---
+
+### `DEC-24` — Tương thích phiên bản Node.js trên máy local Windows
+- **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
+- **Bối cảnh**: Kiểm tra thực tế máy hiện đang cài `Node.js v26.13.0` và `npm 11.20.0`. Phiên bản này rất mới (dòng chẵn/mới phát hành) nên một số gói C++ native addon như `bcrypt` có thể chưa có sẵn prebuilt binary trên Windows nếu không có Build Tools.
+- **Đề xuất mặc định**:
+  1. Ở `T03`, ưu tiên kiểm tra cài đặt thực tế các package đã pin trên chính `Node.js v26.13.0` hiện có.
+  2. Nếu `bcrypt` gặp lỗi build native trên Windows với Node 26: Project Owner lựa chọn một trong hai hướng được ghi rõ (ưu tiên hướng 1):
+     - **Hướng 1 (Khuyến nghị)**: Cài thêm **Node.js 22 LTS** qua `nvm-windows` (không làm hỏng môi trường hiện tại) để đảm bảo ổn định tuyệt đối với mọi thư viện Express/PostgreSQL/Playwright.
+     - **Hướng 2 (Dự phòng)**: Giữ Node 26 và chuyển sang `bcryptjs` (pure JS, cùng chuẩn thuật toán bcrypt) sau khi xin duyệt.
+
+---
+
+## Bảng tổng hợp xác nhận nhanh (Cổng duyệt Gate 1 — Đã chốt `2026-12-02`)
+
+| Mã | Quyết định | Phương án đã chốt | Trạng thái duyệt |
+| --- | --- | --- | --- |
+| `DEC-09` | Ưu tiên KM & tie-break | 1 KM trực tiếp/dòng: `priority` nhỏ hơn → tiết kiệm lớn nhất → `promotion_id` nhỏ hơn | `CONFIRMED` (`2026-12-02`) |
+| `DEC-10` | Ngưỡng Voucher & Freeship | Voucher tính sau KM trực tiếp; Freeship tính sau KM trực tiếp + Voucher | `CONFIRMED` (`2026-12-02`) |
+| `DEC-11` | Quota Flash Sale | Theo `quantity_limit` mỗi SKU + tổng/per-user; vượt quota báo lỗi, không tự tách dòng | `CONFIRMED` (`2026-12-02`) |
+| `DEC-12` | Hết tồn quà `BUY_X_GET_Y` | Preview cảnh báo & bỏ KM; khi submit tranh chấp hết quà thì rollback `409` để khách xác nhận lại | `CONFIRMED` (`2026-12-02`) |
+| `DEC-13` | Phân bổ Voucher & Làm tròn | VND tròn nguyên `ROUND_HALF_UP`, giá vốn 4 số thập phân; phân bổ Largest Remainder chính xác 100% | `CONFIRMED` (`2026-12-02`) |
+| `DEC-14` | Hoàn phí ship khi trả | Khách đổi ý: không hoàn; trả toàn đơn do lỗi LUCID: hoàn phí ship đã thu (tách cột) | `CONFIRMED` (`2026-12-02`) |
+| `DEC-15` | Quà tặng khi trả 1 phần | Mất điều kiện quà phải trả kèm quà; thiếu/hỏng quà thì trừ `gift_reference_price` vào tiền hoàn | `CONFIRMED` (`2026-12-02`) |
+| `DEC-16` | Hàng lỗi / Không đạt | `GOOD` (restock + hoàn tiền), `DEFECTIVE_STORE` (không restock + hoàn tiền), `DAMAGED_BY_CUSTOMER` (không restock + không hoàn) | `CONFIRMED` (`2026-12-02`) |
+| `DEC-17` | Đổi hàng & Chênh lệch | Trả + đơn thay thế liên kết sau khi kho `INSPECTED`; bù COD nếu đắt hơn, refund nếu rẻ hơn, trừ `exchange_credit` chống double count | `CONFIRMED` (`2026-12-02`) |
+| `DEC-18` | Giao thất bại & Hoàn tồn | Tối đa 3 lần giao; chỉ `CANCELLED` và cộng tồn hàng đạt sau khi kho xác nhận nhận & đối soát hàng hoàn | `CONFIRMED` (`2026-12-02`) |
+| `DEC-19` | Định nghĩa Báo cáo | Múi giờ `Asia/Ho_Chi_Minh`, ghi nhận khi `DELIVERED/COMPLETED + COD COLLECTED`, tách ship, refund theo ngày hoàn, COGS tính cả quà & chỉ đảo hàng restock | `CONFIRMED` (`2026-12-02`) |
+| `DEC-20` | Auth JWT / Cookie / CSRF | Access (30p) + Refresh (7d) HttpOnly Cookie + CSRF Double-Submit + `token_version` thu hồi tức thì + bcrypt rounds 12 | `CONFIRMED` (`2026-12-02`) |
+| `DEC-21` | DB local & Lưu trữ ảnh | **Hỗ trợ cả 2**: cài trực tiếp PostgreSQL 16/17 + pgAdmin 4 cho đồ án CSDL, kèm sẵn `docker-compose.yml` dự phòng; ảnh local dev → Cloudinary prod qua adapter | `CONFIRMED` (`2026-12-02`) |
+| `DEC-22` | Hosting online | Dự kiến Vercel + Render + Neon + Cloudinary (Free tier), chốt chính thức ở `Gate 4 (T30)` | `CONFIRMED_DIRECTION` |
+| `DEC-23` | Điều chỉnh 36 bảng nền | Giữ 36 bảng cốt lõi + `#37 schema_migrations` + `#38 return_status_history` và các cột audit/idempotency/phân bổ đã chốt tại `T02` | `CONFIRMED` (`2026-12-02`) |
+| `DEC-24` | Phiên bản Node.js local | Test trên Node `v26.13.0` ở `T03`, dự phòng chuyển Node 22 LTS qua `nvm-windows` nếu native addon lỗi | `CONFIRMED` (`2026-12-02`) |
+| `DEC-25` | Chế độ Full Autonomous Development | Project Owner ủy quyền tự lập kế hoạch, tự khởi động dịch vụ local, tự triển khai, tự kiểm thử, tự review/sửa lỗi và tự chuyển task `T03 → T31` mà không dừng chờ phê duyệt từng bước; giữ nguyên 100% quy tắc nghiệp vụ SRS, bảo mật, toàn vẹn dữ liệu và kiểm thử thực | `CONFIRMED` (`2026-12-02`) |

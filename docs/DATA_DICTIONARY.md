@@ -1,0 +1,541 @@
+# DATA_DICTIONARY.md — LUCID | Từ Điển Dữ Liệu Vật Lý PostgreSQL (36 Bảng Nền + 2 Bảng Đề Xuất)
+
+> **Ngày lập**: 2026-12-02 | **Task nguồn**: `T02` (Chờ phê duyệt **Gate 2** trước khi viết migration SQL ở `T04`)
+> **Chuẩn toàn cục**:
+> - Khóa chính tự tăng: `BIGINT GENERATED ALWAYS AS IDENTITY` (truyền ra API JSON dạng `string`).
+> - Tiền tệ VND: `NUMERIC(15,2)` (làm tròn nguyên `ROUND_HALF_UP`, lưu `.00`).
+> - Giá vốn: `NUMERIC(15,4)` (giữ 4 số thập phân tránh sai số tích lũy bình quân di động).
+> - Số lượng: `INTEGER`. Thời gian: `TIMESTAMPTZ` (mặc định `NOW()`, báo cáo quy đổi `Asia/Ho_Chi_Minh`).
+> - Quy tắc `ON DELETE`: Dùng `RESTRICT` trên mọi bảng cha đã phát sinh giao dịch (soft deactivate bằng `status`); chỉ dùng `CASCADE` cho bảng phụ thuộc nội bộ không mang giá trị kế toán độc lập (như `cart_items`, `wishlists`, `user_roles`, chi tiết phiếu `DRAFT` chưa post).
+
+---
+
+## Thứ tự tạo bảng theo phụ thuộc FK (Migration Order cho `T04`)
+
+1. `schema_migrations` *(kỹ thuật)*
+2. Nhóm Tài khoản & Catalog: `roles` → `users` → `user_roles` → `addresses` → `categories` → `brands` → `products` → `colors` → `sizes` → `product_variants` → `product_images` → `wishlists`
+3. Nhóm Kho cơ sở & Khuyến mãi: `suppliers` → `inventory` → `promotions` → `promotion_products` → `vouchers` → `promotion_gifts`
+4. Nhóm Giỏ hàng & Đơn hàng: `carts` → `cart_items` → `orders` → `order_items` → `order_status_history` → `payments` → `promotion_usages`
+5. Nhóm Đổi trả & Đánh giá: `returns` → `return_items` → `refunds` → `reviews` → `return_status_history` *(đề xuất)* + `ALTER TABLE orders ADD CONSTRAINT fk_orders_source_return`
+6. Nhóm Chứng từ kho & Kiểm toán: `stock_receipts` → `stock_receipt_items` → `stock_issues` → `stock_issue_items` → `stock_checks` → `stock_check_items` → `stock_movements`
+
+---
+
+## Nhóm 1 — Tài khoản, Phân quyền & Sản phẩm (12 bảng: `#01`–`#12`)
+
+### `#01` `roles`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `role_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `role_code` | `VARCHAR(30)` | `NOT NULL` | — | `UNIQUE`, `CHECK (role_code IN ('CUSTOMER','ADMIN','WAREHOUSE_STAFF','ORDER_STAFF','PROMOTION_STAFF'))` |
+| `role_name` | `VARCHAR(100)` | `NOT NULL` | — | Tên hiển thị tiếng Việt của vai trò |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+
+### `#02` `users`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `user_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `email` | `VARCHAR(255)` | `NOT NULL` | — | `UNIQUE`, kèm functional index `UNIQUE(LOWER(email))`, `CHECK (email = LOWER(TRIM(email)))` |
+| `password_hash` | `TEXT` | `NOT NULL` | — | Hash `bcrypt` (cost >= 12); **không bao giờ trả về API** |
+| `full_name` | `VARCHAR(150)` | `NOT NULL` | — | Họ và tên |
+| `phone` | `VARCHAR(20)` | `NULL` | — | Số điện thoại liên hệ |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','LOCKED'))` |
+| `token_version` | `INTEGER` | `NOT NULL` | `1` | *(Bổ sung `DEC-20`)* Tăng `+1` khi đổi MK/khóa/đổi role để vô hiệu JWT cũ; `CHECK (token_version >= 1)` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua `trg_update_timestamp` |
+
+### `#03` `user_roles`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → users(user_id) ON DELETE CASCADE` |
+| `role_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → roles(role_id) ON DELETE RESTRICT` |
+| `assigned_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE SET NULL` (Admin thực hiện gán) |
+| `assigned_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm gán vai trò |
+
+### `#04` `addresses`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `address_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE CASCADE` |
+| `recipient_name` | `VARCHAR(150)` | `NOT NULL` | — | Tên người nhận hàng |
+| `phone` | `VARCHAR(20)` | `NOT NULL` | — | SĐT người nhận |
+| `province` | `VARCHAR(100)` | `NOT NULL` | — | Tỉnh / Thành phố |
+| `district` | `VARCHAR(100)` | `NOT NULL` | — | Quận / Huyện |
+| `ward` | `VARCHAR(100)` | `NOT NULL` | — | Phường / Xã |
+| `street_address` | `VARCHAR(255)` | `NOT NULL` | — | Số nhà, tên đường |
+| `is_default` | `BOOLEAN` | `NOT NULL` | `FALSE` | Partial Unique `UNIQUE(user_id) WHERE is_default = TRUE` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#05` `categories`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `category_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `parent_id` | `BIGINT` | `NULL` | — | `FK → categories(category_id) ON DELETE RESTRICT`, `CHECK (parent_id <> category_id)` |
+| `name` | `VARCHAR(120)` | `NOT NULL` | — | Tên danh mục (9 danh mục chính theo SRS) |
+| `slug` | `VARCHAR(140)` | `NOT NULL` | — | `UNIQUE` |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','INACTIVE'))` |
+| `sort_order` | `INTEGER` | `NOT NULL` | `0` | Thứ tự hiển thị |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#06` `brands`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `brand_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `name` | `VARCHAR(120)` | `NOT NULL` | — | `UNIQUE` |
+| `slug` | `VARCHAR(140)` | `NOT NULL` | — | `UNIQUE` |
+| `description` | `TEXT` | `NULL` | — | Mô tả thương hiệu |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','INACTIVE'))` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#07` `products`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `product_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `category_id` | `BIGINT` | `NOT NULL` | — | `FK → categories(category_id) ON DELETE RESTRICT` (`BR-01`) |
+| `brand_id` | `BIGINT` | `NOT NULL` | — | `FK → brands(brand_id) ON DELETE RESTRICT` (`BR-01`) |
+| `name` | `VARCHAR(200)` | `NOT NULL` | — | Tên sản phẩm |
+| `slug` | `VARCHAR(220)` | `NOT NULL` | — | `UNIQUE` |
+| `description` | `TEXT` | `NULL` | — | Mô tả chi tiết chất liệu/kiểu dáng |
+| `gender` | `VARCHAR(15)` | `NOT NULL` | `'UNISEX'` | `CHECK (gender IN ('MEN','WOMEN','UNISEX'))` (`BR-09`) |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','INACTIVE'))` (`BR-07`, `BR-08`) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#08` `colors`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `color_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `name` | `VARCHAR(60)` | `NOT NULL` | — | `UNIQUE` (ví dụ: Đen, Kem, Nâu đồng...) |
+| `hex_code` | `VARCHAR(7)` | `NULL` | — | `CHECK (hex_code IS NULL OR hex_code ~ '^#[0-9A-Fa-f]{6}$')` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+
+### `#09` `sizes`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `size_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `size_code` | `VARCHAR(20)` | `NOT NULL` | — | Mã size (`S`, `M`, `L`, `XL`, `36`..`45`, `ONE_SIZE`) |
+| `size_type` | `VARCHAR(20)` | `NOT NULL` | — | `CHECK (size_type IN ('CLOTHING','SHOE','ONE_SIZE'))`; `UNIQUE(size_type, size_code)` (`BR-05`) |
+| `sort_order` | `INTEGER` | `NOT NULL` | `0` | Thứ tự sắp xếp hiển thị |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+
+### `#10` `product_variants`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `variant_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK`, kèm `UNIQUE(product_id, variant_id)` để bảo đảm FK nhất quán với `product_images` |
+| `product_id` | `BIGINT` | `NOT NULL` | — | `FK → products(product_id) ON DELETE RESTRICT` |
+| `color_id` | `BIGINT` | `NOT NULL` | — | `FK → colors(color_id) ON DELETE RESTRICT` |
+| `size_id` | `BIGINT` | `NOT NULL` | — | `FK → sizes(size_id) ON DELETE RESTRICT`; `UNIQUE(product_id, color_id, size_id)` (`BR-04`, `TC-02`) |
+| `sku` | `VARCHAR(64)` | `NOT NULL` | — | `UNIQUE`, `CHECK (sku = UPPER(TRIM(sku)))` (`BR-03`, `TC-02`) |
+| `selling_price` | `NUMERIC(15,2)` | `NOT NULL` | — | `CHECK (selling_price >= 0)` (`BR-05`, `BR-06`) |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','INACTIVE'))` (`BR-07`, `BR-08`) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#11` `product_images`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `image_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `product_id` | `BIGINT` | `NOT NULL` | — | `FK → products(product_id) ON DELETE CASCADE` |
+| `variant_id` | `BIGINT` | `NULL` | — | Composite `FK (product_id, variant_id) → product_variants(product_id, variant_id) ON DELETE SET NULL` *(đảm bảo ảnh gắn biến thể luôn thuộc đúng sản phẩm!)* |
+| `image_url` | `TEXT` | `NOT NULL` | — | URL/path từ `StorageAdapter` (local `/uploads/...` hoặc Cloudinary HTTPS) |
+| `alt_text` | `VARCHAR(255)` | `NULL` | — | Văn bản thay thế cho accessibility |
+| `sort_order` | `INTEGER` | `NOT NULL` | `0` | Thứ tự gallery |
+| `is_primary` | `BOOLEAN` | `NOT NULL` | `FALSE` | Ảnh đại diện chính của sản phẩm |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tải lên |
+
+### `#12` `wishlists`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → users(user_id) ON DELETE CASCADE` |
+| `product_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → products(product_id) ON DELETE CASCADE` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm lưu yêu thích |
+
+---
+
+## Nhóm 2 — Kho hàng (9 bảng: `#13`–`#21`)
+
+### `#13` `suppliers`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `supplier_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `name` | `VARCHAR(180)` | `NOT NULL` | — | Tên nhà cung cấp |
+| `phone` | `VARCHAR(20)` | `NULL` | — | SĐT nhà cung cấp |
+| `email` | `VARCHAR(255)` | `NULL` | — | Email nhà cung cấp |
+| `address` | `TEXT` | `NULL` | — | Địa chỉ nhà cung cấp |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','INACTIVE'))` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#14` `inventory` *(1–1 với `product_variants`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `variant_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → product_variants(variant_id) ON DELETE RESTRICT` (`BR-10`) |
+| `quantity_on_hand` | `INTEGER` | `NOT NULL` | `0` | `CHECK (quantity_on_hand >= 0)` |
+| `quantity_reserved` | `INTEGER` | `NOT NULL` | `0` | `CHECK (quantity_reserved >= 0 AND quantity_reserved <= quantity_on_hand)` (`BR-11`) |
+| `quantity_available` | `INTEGER GENERATED ALWAYS AS (quantity_on_hand - quantity_reserved) STORED` | `NOT NULL` | — | Cột sinh tự động (`BR-11`), luôn `>= 0` |
+| `average_cost` | `NUMERIC(15,4)` | `NOT NULL` | `0.0000` | Giá vốn bình quân gia quyền di động (`CHECK (average_cost >= 0)`, `BR-06`, `BR-19`) |
+| `low_stock_threshold` | `INTEGER` | `NOT NULL` | `5` | Ngưỡng cảnh báo tồn thấp riêng từng SKU (`CHECK (low_stock_threshold >= 0)`, `BR-12`) |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#15` `stock_receipts`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `receipt_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `supplier_id` | `BIGINT` | `NOT NULL` | — | `FK → suppliers(supplier_id) ON DELETE RESTRICT` |
+| `created_by` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `posted_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `receipt_code` | `VARCHAR(40)` | `NOT NULL` | — | `UNIQUE` (vd `PN-20261202-0001`) |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'DRAFT'` | `CHECK (status IN ('DRAFT','POSTED','CANCELLED'))` |
+| `note` | `TEXT` | `NULL` | — | Ghi chú nhập kho |
+| `posted_at` | `TIMESTAMPTZ` | `NULL` | — | `CHECK ((status = 'POSTED' AND posted_at IS NOT NULL) OR status <> 'POSTED')` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm lập phiếu |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#16` `stock_receipt_items`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `receipt_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `receipt_id` | `BIGINT` | `NOT NULL` | — | `FK → stock_receipts(receipt_id) ON DELETE RESTRICT` |
+| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT`; `UNIQUE(receipt_id, variant_id)` |
+| `quantity` | `INTEGER` | `NOT NULL` | — | `CHECK (quantity > 0)` |
+| `unit_cost` | `NUMERIC(15,4)` | `NOT NULL` | — | `CHECK (unit_cost >= 0)` (`BR-06`) |
+
+### `#17` `stock_issues`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `issue_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `order_id` | `BIGINT` | `NULL` | — | `FK → orders(order_id) ON DELETE RESTRICT`; Partial Unique `UNIQUE(order_id) WHERE order_id IS NOT NULL AND status = 'POSTED'` (`TC-07`, `TC-19`) |
+| `created_by` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `posted_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `issue_code` | `VARCHAR(40)` | `NOT NULL` | — | `UNIQUE` (vd `PX-20261202-0001`) |
+| `issue_type` | `VARCHAR(25)` | `NOT NULL` | — | `CHECK (issue_type IN ('ORDER_FULFILLMENT','MANUAL_OUT'))` + `CHECK ((issue_type = 'ORDER_FULFILLMENT' AND order_id IS NOT NULL) OR (issue_type = 'MANUAL_OUT' AND order_id IS NULL))` |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'DRAFT'` | `CHECK (status IN ('DRAFT','POSTED','CANCELLED'))` |
+| `reason` | `TEXT` | `NULL` | — | Bắt buộc khi `issue_type = 'MANUAL_OUT'` |
+| `posted_at` | `TIMESTAMPTZ` | `NULL` | — | `CHECK ((status = 'POSTED' AND posted_at IS NOT NULL) OR status <> 'POSTED')` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm lập phiếu |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#18` `stock_issue_items`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `issue_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `issue_id` | `BIGINT` | `NOT NULL` | — | `FK → stock_issues(issue_id) ON DELETE RESTRICT` |
+| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT` |
+| `order_item_id` | `BIGINT` | `NULL` | — | `FK → order_items(order_item_id) ON DELETE RESTRICT` (liên kết dòng đơn hàng khi `ORDER_FULFILLMENT`) |
+| `quantity` | `INTEGER` | `NOT NULL` | — | `CHECK (quantity > 0)` |
+| `unit_cost` | `NUMERIC(15,4)` | `NOT NULL` | — | Snapshot `inventory.average_cost` lúc xuất (`CHECK (unit_cost >= 0)`) |
+
+### `#19` `stock_movements` *(Sổ cái biến động kho — bổ sung 5 FK nguồn cụ thể theo SRS §7.3)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `movement_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT` |
+| `movement_type` | `VARCHAR(30)` | `NOT NULL` | — | `CHECK (movement_type IN ('RECEIPT','ORDER_RESERVE','ORDER_RELEASE','ORDER_ISSUE','MANUAL_ISSUE','STOCK_ADJUST','RETURN_RESTOCK','DELIVERY_FAILED_RESTOCK'))` |
+| `delta_on_hand` | `INTEGER` | `NOT NULL` | `0` | Thay đổi tồn thực tế (`+` nhập / `-` xuất) |
+| `delta_reserved` | `INTEGER` | `NOT NULL` | `0` | Thay đổi tồn giữ (`+` giữ / `-` giải phóng hoặc xuất đơn); `CHECK (delta_on_hand <> 0 OR delta_reserved <> 0)` |
+| `balance_on_hand_after` | `INTEGER` | `NOT NULL` | — | Số dư `on_hand` sau giao dịch (`CHECK (>= 0)`) |
+| `balance_reserved_after` | `INTEGER` | `NOT NULL` | — | Số dư `reserved` sau giao dịch (`CHECK (0 <= balance_reserved_after AND balance_reserved_after <= balance_on_hand_after)`) |
+| `unit_cost` | `NUMERIC(15,4)` | `NOT NULL` | `0.0000` | Giá vốn áp dụng cho giao dịch (`CHECK (unit_cost >= 0)`) |
+| `source_type` | `VARCHAR(25)` | `NOT NULL` | — | `CHECK (source_type IN ('STOCK_RECEIPT','STOCK_ISSUE','STOCK_CHECK','ORDER','RETURN'))` |
+| `receipt_id` | `BIGINT` | `NULL` | — | `FK → stock_receipts(receipt_id) ON DELETE RESTRICT` |
+| `issue_id` | `BIGINT` | `NULL` | — | `FK → stock_issues(issue_id) ON DELETE RESTRICT` |
+| `check_id` | `BIGINT` | `NULL` | — | `FK → stock_checks(check_id) ON DELETE RESTRICT` |
+| `order_id` | `BIGINT` | `NULL` | — | `FK → orders(order_id) ON DELETE RESTRICT` |
+| `return_id` | `BIGINT` | `NULL` | — | `FK → returns(return_id) ON DELETE RESTRICT` |
+| `actor_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `note` | `TEXT` | `NULL` | — | Diễn giải ngắn gọn |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm phát sinh biến động |
+- **Ràng buộc bảng toàn vẹn FK nguồn**:
+  `CHECK ((source_type = 'STOCK_RECEIPT' AND receipt_id IS NOT NULL AND issue_id IS NULL AND check_id IS NULL AND order_id IS NULL AND return_id IS NULL) OR (source_type = 'STOCK_ISSUE' AND issue_id IS NOT NULL AND ...) OR (source_type = 'STOCK_CHECK' AND check_id IS NOT NULL AND ...) OR (source_type = 'ORDER' AND order_id IS NOT NULL AND ...) OR (source_type = 'RETURN' AND return_id IS NOT NULL AND ...))`
+
+### `#20` `stock_checks`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `check_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `check_code` | `VARCHAR(40)` | `NOT NULL` | — | `UNIQUE` (vd `KK-20261202-0001`) |
+| `created_by` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `approved_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'DRAFT'` | `CHECK (status IN ('DRAFT','APPROVED','CANCELLED'))` |
+| `reason` | `TEXT` | `NOT NULL` | — | Lý do kiểm kê / điều chỉnh (`BR-18`) |
+| `checked_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm thực đếm |
+| `approved_at` | `TIMESTAMPTZ` | `NULL` | — | Thời điểm duyệt điều chỉnh |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#21` `stock_check_items`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `check_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `check_id` | `BIGINT` | `NOT NULL` | — | `FK → stock_checks(check_id) ON DELETE RESTRICT` |
+| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT`; `UNIQUE(check_id, variant_id)` |
+| `expected_qty` | `INTEGER` | `NOT NULL` | — | Tồn sổ sách chụp lúc mở phiếu (`CHECK (expected_qty >= 0)`) |
+| `counted_qty` | `INTEGER` | `NOT NULL` | — | Số lượng thực đếm (`CHECK (counted_qty >= 0)`) |
+| `adjustment_qty` | `INTEGER GENERATED ALWAYS AS (counted_qty - expected_qty) STORED` | `NOT NULL` | — | Chênh lệch thực tế |
+| `note` | `TEXT` | `NULL` | — | Ghi chú từng dòng kiểm kê |
+
+---
+
+## Nhóm 3 — Giỏ hàng & Đơn hàng (6 bảng: `#22`–`#27`)
+
+### `#22` `carts`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `cart_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE CASCADE`; Partial Unique `UNIQUE(user_id) WHERE status = 'ACTIVE'` |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','CONVERTED','ABANDONED'))` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#23` `cart_items`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `cart_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `cart_id` | `BIGINT` | `NOT NULL` | — | `FK → carts(cart_id) ON DELETE CASCADE` |
+| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT`; `UNIQUE(cart_id, variant_id)` |
+| `quantity` | `INTEGER` | `NOT NULL` | — | `CHECK (quantity > 0)` |
+| `added_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm thêm |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#24` `orders`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `order_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `order_code` | `VARCHAR(40)` | `NOT NULL` | — | `UNIQUE` (vd `LUC-20261202-0001`) |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `idempotency_key` | `VARCHAR(100)` | `NULL` | — | *(Bổ sung)* Partial Unique `UNIQUE(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL` chống đặt đúp |
+| `replacement_for_order_id` | `BIGINT` | `NULL` | — | `FK → orders(order_id) ON DELETE RESTRICT`, `CHECK (replacement_for_order_id <> order_id)` (`BR-48`) |
+| `source_return_id` | `BIGINT` | `NULL` | — | *(Bổ sung)* `FK → returns(return_id) ON DELETE RESTRICT`, `UNIQUE` partial khi khác `NULL` (truy vết 1–1 đơn thay thế từ phiếu đổi) |
+| `recipient_name` | `VARCHAR(150)` | `NOT NULL` | — | Snapshot người nhận (`BR-33`) |
+| `recipient_phone` | `VARCHAR(20)` | `NOT NULL` | — | Snapshot SĐT người nhận (`BR-33`) |
+| `shipping_address_snapshot` | `TEXT` | `NOT NULL` | — | Snapshot địa chỉ đầy đủ lúc đặt hàng (`BR-33`) |
+| `subtotal` | `NUMERIC(15,2)` | `NOT NULL` | — | Tổng tiền hàng bán gốc (`CHECK (subtotal >= 0)`) |
+| `direct_discount_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | Tổng ưu đãi trực tiếp SP (`CHECK (>= 0)`) |
+| `voucher_discount_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | Tổng giảm giá Voucher (`CHECK (>= 0)`) |
+| `discount_amount` | `NUMERIC(15,2) GENERATED ALWAYS AS (direct_discount_amount + voucher_discount_amount) STORED` | `NOT NULL` | — | Tổng giảm giá tiền hàng (`CHECK (discount_amount <= subtotal)`) |
+| `shipping_fee` | `NUMERIC(15,2)` | `NOT NULL` | `30000.00` | Phí vận chuyển (`CHECK (shipping_fee >= 0)`) |
+| `shipping_discount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | Giảm phí ship (`CHECK (0 <= shipping_discount AND shipping_discount <= shipping_fee)`) |
+| `exchange_credit_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-17`)* Giá trị đối trừ hàng đổi để chống double count doanh thu (`CHECK (>= 0)`) |
+| `total_amount` | `NUMERIC(15,2)` | `NOT NULL` | — | Số tiền COD cần thu (`CHECK (total_amount >= 0)`) |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'PENDING'` | `CHECK (status IN ('PENDING','CONFIRMED','PACKING','SHIPPING','DELIVERY_FAILED','DELIVERED','COMPLETED','CANCELLED'))` |
+| `delivery_attempt_count` | `INTEGER` | `NOT NULL` | `0` | *(Bổ sung `DEC-18`)* `CHECK (delivery_attempt_count BETWEEN 0 AND 3)` |
+| `delivered_at` | `TIMESTAMPTZ` | `NULL` | — | Mốc giao thành công (bắt đầu tính 7 ngày đổi trả) |
+| `return_reconciled_at` | `TIMESTAMPTZ` | `NULL` | — | *(Bổ sung `DEC-18`)* Mốc kho đã nhận & đối soát hàng hoàn giao thất bại |
+| `cancelled_at` | `TIMESTAMPTZ` | `NULL` | — | Mốc hủy đơn |
+| `cancel_reason` | `TEXT` | `NULL` | — | Lý do hủy đơn |
+| `completed_at` | `TIMESTAMPTZ` | `NULL` | — | Mốc hoàn thành đơn sau thu COD |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm đặt hàng |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#25` `order_items`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `order_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `order_id` | `BIGINT` | `NOT NULL` | — | `FK → orders(order_id) ON DELETE RESTRICT` |
+| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT` |
+| `product_name_snapshot` | `VARCHAR(200)` | `NOT NULL` | — | Snapshot tên sản phẩm (`BR-33`) |
+| `sku_snapshot` | `VARCHAR(64)` | `NOT NULL` | — | Snapshot mã SKU |
+| `color_name_snapshot` | `VARCHAR(60)` | `NOT NULL` | — | Snapshot tên màu |
+| `size_code_snapshot` | `VARCHAR(20)` | `NOT NULL` | — | Snapshot mã size |
+| `quantity` | `INTEGER` | `NOT NULL` | — | `CHECK (quantity > 0)` |
+| `unit_price` | `NUMERIC(15,2)` | `NOT NULL` | — | Giá bán lúc đặt (`0` nếu `is_gift = TRUE`; `CHECK (>= 0)`) |
+| `unit_cost` | `NUMERIC(15,4)` | `NULL` | — | **Snapshot giá vốn tại thời điểm xuất kho** (`CHECK (unit_cost IS NULL OR unit_cost >= 0)`, `TC-17`) |
+| `direct_discount_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-13`)* Giảm giá trực tiếp của dòng (`CHECK (>= 0)`) |
+| `voucher_discount_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-13`)* Phần voucher phân bổ bằng Largest Remainder (`CHECK (>= 0)`) |
+| `discount_amount` | `NUMERIC(15,2) GENERATED ALWAYS AS (direct_discount_amount + voucher_discount_amount) STORED` | `NOT NULL` | — | Tổng giảm giá dòng hàng |
+| `line_total` | `NUMERIC(15,2)` | `NOT NULL` | — | Thành tiền thực trả của dòng (`CHECK (line_total >= 0)`) |
+| `is_gift` | `BOOLEAN` | `NOT NULL` | `FALSE` | `TRUE` nếu là quà tặng `BUY_X_GET_Y` |
+| `gift_reference_price` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-15`)* Snapshot giá bán quà để khấu trừ nếu trả hàng không trả quà |
+| `source_promotion_id` | `BIGINT` | `NULL` | — | `FK → promotions(promotion_id) ON DELETE RESTRICT` (chương trình KM trực tiếp/quà áp dụng cho dòng) |
+- **Ràng buộc bảng**: `CHECK ((is_gift = TRUE AND unit_price = 0 AND direct_discount_amount = 0 AND voucher_discount_amount = 0 AND line_total = 0) OR (is_gift = FALSE AND line_total = (unit_price * quantity) - direct_discount_amount - voucher_discount_amount))`
+
+### `#26` `order_status_history`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `history_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `order_id` | `BIGINT` | `NOT NULL` | — | `FK → orders(order_id) ON DELETE RESTRICT` |
+| `old_status` | `VARCHAR(20)` | `NULL` | — | `NULL` khi tạo đơn mới (`PENDING`) |
+| `new_status` | `VARCHAR(20)` | `NOT NULL` | — | Trạng thái sau khi chuyển |
+| `actor_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `reason` | `TEXT` | `NULL` | — | Ghi chú / lý do chuyển trạng thái |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm chuyển |
+
+### `#27` `payments`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `payment_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `order_id` | `BIGINT` | `NOT NULL` | — | `UNIQUE`, `FK → orders(order_id) ON DELETE RESTRICT` (1–1 với đơn hàng) |
+| `method` | `VARCHAR(20)` | `NOT NULL` | `'COD'` | `CHECK (method = 'COD')` (`BR-31`) |
+| `amount` | `NUMERIC(15,2)` | `NOT NULL` | — | Số tiền COD của đơn (`CHECK (amount >= 0)`) |
+| `status` | `VARCHAR(25)` | `NOT NULL` | `'PENDING'` | `CHECK (status IN ('PENDING','COLLECTED','PARTIALLY_REFUNDED','REFUNDED','CANCELLED'))` |
+| `collected_at` | `TIMESTAMPTZ` | `NULL` | — | Mốc xác nhận đã thu COD (căn cứ ngày ghi nhận doanh thu `DEC-19`) |
+| `confirmed_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+---
+
+## Nhóm 4 — Khuyến mãi & Voucher (5 bảng: `#28`–`#32`)
+
+### `#28` `promotions`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `promotion_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `name` | `VARCHAR(180)` | `NOT NULL` | — | Tên chương trình khuyến mãi |
+| `description` | `TEXT` | `NULL` | — | Mô tả điều kiện áp dụng |
+| `type` | `VARCHAR(20)` | `NOT NULL` | — | `CHECK (type IN ('PERCENTAGE','FLASH_SALE','BUY_X_GET_Y','VOUCHER','FREE_SHIPPING'))` |
+| `discount_type` | `VARCHAR(20)` | `NOT NULL` | — | `CHECK (discount_type IN ('PERCENT','FIXED_AMOUNT','GIFT','FREE_SHIP'))` |
+| `discount_value` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | `CHECK (discount_value >= 0)`, và `<= 100` nếu `discount_type = 'PERCENT'` |
+| `min_order_value` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | Ngưỡng tối thiểu (`DEC-10`; `CHECK (>= 0)`) |
+| `max_discount` | `NUMERIC(15,2)` | `NULL` | — | Trần giảm tối đa (`CHECK (max_discount IS NULL OR max_discount >= 0)`) |
+| `start_at` | `TIMESTAMPTZ` | `NOT NULL` | — | Thời điểm bắt đầu |
+| `end_at` | `TIMESTAMPTZ` | `NOT NULL` | — | `CHECK (start_at < end_at)` (`BR-21`) |
+| `usage_limit` | `INTEGER` | `NULL` | — | Tổng lượt đơn tối đa (`CHECK (usage_limit IS NULL OR usage_limit > 0)`) |
+| `usage_count` | `INTEGER` | `NOT NULL` | `0` | Lượt đã dùng (`CHECK (usage_count >= 0 AND (usage_limit IS NULL OR usage_count <= usage_limit))`) |
+| `per_user_limit` | `INTEGER` | `NULL` | — | Giới hạn mỗi khách (`CHECK (per_user_limit IS NULL OR per_user_limit > 0)`) |
+| `priority` | `INTEGER` | `NOT NULL` | `100` | Số nhỏ ưu tiên cao hơn (`DEC-09`; `CHECK (priority >= 0)`) |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'DRAFT'` | `CHECK (status IN ('DRAFT','ACTIVE','PAUSED','ENDED'))` |
+| `created_by` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#29` `promotion_products`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `promotion_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → promotions(promotion_id) ON DELETE RESTRICT` |
+| `variant_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → product_variants(variant_id) ON DELETE RESTRICT` |
+| `quantity_limit` | `INTEGER` | `NULL` | — | *(Bổ sung `DEC-11`)* Quota số lượng bán Flash Sale cho từng SKU (`CHECK (quantity_limit IS NULL OR quantity_limit > 0)`) |
+| `quantity_used` | `INTEGER` | `NOT NULL` | `0` | *(Bổ sung `DEC-11`)* Đã tiêu thụ (`CHECK (quantity_used >= 0 AND (quantity_limit IS NULL OR quantity_used <= quantity_limit))`) |
+
+### `#30` `vouchers`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `voucher_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `promotion_id` | `BIGINT` | `NOT NULL` | — | `FK → promotions(promotion_id) ON DELETE RESTRICT` |
+| `code` | `VARCHAR(50)` | `NOT NULL` | — | `UNIQUE`, `CHECK (code = UPPER(TRIM(code)))` (`BR-24`) |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','PAUSED','EXPIRED'))` |
+| `usage_limit` | `INTEGER` | `NULL` | — | Giới hạn riêng mã voucher (`CHECK (usage_limit IS NULL OR usage_limit > 0)`) |
+| `usage_count` | `INTEGER` | `NOT NULL` | `0` | `CHECK (usage_count >= 0 AND (usage_limit IS NULL OR usage_count <= usage_limit))` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#31` `promotion_gifts`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `gift_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `promotion_id` | `BIGINT` | `NOT NULL` | — | `FK → promotions(promotion_id) ON DELETE RESTRICT` |
+| `buy_variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT` |
+| `gift_variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT`; `UNIQUE(promotion_id, buy_variant_id, gift_variant_id)` |
+| `buy_qty` | `INTEGER` | `NOT NULL` | — | Số lượng phải mua (`CHECK (buy_qty > 0)`) |
+| `gift_qty` | `INTEGER` | `NOT NULL` | — | Số lượng quà tặng tương ứng (`CHECK (gift_qty > 0)`) |
+| `max_gift_per_order` | `INTEGER` | `NULL` | — | Trần số quà tối đa/đơn (`CHECK (max_gift_per_order IS NULL OR max_gift_per_order > 0)`) |
+
+### `#32` `promotion_usages`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `usage_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `promotion_id` | `BIGINT` | `NOT NULL` | — | `FK → promotions(promotion_id) ON DELETE RESTRICT` |
+| `order_id` | `BIGINT` | `NOT NULL` | — | `FK → orders(order_id) ON DELETE RESTRICT`; `UNIQUE(promotion_id, order_id)` |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `voucher_id` | `BIGINT` | `NULL` | — | `FK → vouchers(voucher_id) ON DELETE RESTRICT` |
+| `discount_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | Snapshot số tiền giảm của chương trình trên đơn (`CHECK (>= 0)`) |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'APPLIED'` | `CHECK (status IN ('APPLIED','RELEASED'))` |
+| `used_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm áp dụng |
+| `released_at` | `TIMESTAMPTZ` | `NULL` | — | Thời điểm giải phóng khi hủy đơn |
+
+---
+
+## Nhóm 5 — Đổi trả, Hoàn tiền & Đánh giá (4 bảng nền `#33`–`#36`)
+
+### `#33` `returns`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `return_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `return_code` | `VARCHAR(40)` | `NOT NULL` | — | `UNIQUE` (vd `RT-20261202-0001`) |
+| `order_id` | `BIGINT` | `NOT NULL` | — | `FK → orders(order_id) ON DELETE RESTRICT` |
+| `requested_by` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `approved_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `inspected_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `resolved_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `type` | `VARCHAR(20)` | `NOT NULL` | — | `CHECK (type IN ('RETURN','EXCHANGE'))` |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'REQUESTED'` | `CHECK (status IN ('REQUESTED','APPROVED','REJECTED','RECEIVED','INSPECTED','RESOLVED'))` |
+| `reason` | `TEXT` | `NOT NULL` | — | Lý do đổi/trả từ khách (`BR-40`) |
+| `rejection_reason` | `TEXT` | `NULL` | — | Lý do từ chối nếu `REJECTED` |
+| `is_store_fault` | `BOOLEAN` | `NOT NULL` | `FALSE` | *(Bổ sung `DEC-14`/`DEC-17`)* Nhân viên xác nhận lỗi từ cửa hàng |
+| `requested_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Mốc gửi yêu cầu (kiểm `<= orders.delivered_at + 7 days`) |
+| `approved_at` | `TIMESTAMPTZ` | `NULL` | — | Mốc duyệt |
+| `received_at` | `TIMESTAMPTZ` | `NULL` | — | Mốc kho nhận hàng trả |
+| `inspected_at` | `TIMESTAMPTZ` | `NULL` | — | Mốc kho kiểm tra chất lượng & restock (căn cứ ngày đảo COGS `DEC-19`) |
+| `resolved_at` | `TIMESTAMPTZ` | `NULL` | — | Mốc hoàn tất xử lý |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+### `#34` `return_items`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `return_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `return_id` | `BIGINT` | `NOT NULL` | — | `FK → returns(return_id) ON DELETE RESTRICT` |
+| `order_item_id` | `BIGINT` | `NOT NULL` | — | `FK → order_items(order_item_id) ON DELETE RESTRICT`; `UNIQUE(return_id, order_item_id)` |
+| `quantity` | `INTEGER` | `NOT NULL` | — | SL khách yêu cầu trả (`CHECK (quantity > 0)`) |
+| `accepted_qty` | `INTEGER` | `NOT NULL` | `0` | SL chấp nhận hoàn/đổi (`CHECK (0 <= accepted_qty AND accepted_qty <= quantity)`) |
+| `restock_qty` | `INTEGER` | `NOT NULL` | `0` | SL đạt chuẩn nhập lại kho (`CHECK (0 <= restock_qty AND restock_qty <= accepted_qty)`) |
+| `condition` | `VARCHAR(30)` | `NULL` | — | `CHECK (condition IN ('GOOD','DEFECTIVE_STORE','DAMAGED_BY_CUSTOMER'))` + `CHECK (condition IS NULL OR condition = 'GOOD' OR restock_qty = 0)` + `CHECK (condition IS NULL OR condition <> 'DAMAGED_BY_CUSTOMER' OR accepted_qty = 0)` (`DEC-16`, `TC-13`) |
+| `exchange_variant_id` | `BIGINT` | `NULL` | — | *(Bổ sung `DEC-17`)* `FK → product_variants(variant_id) ON DELETE RESTRICT` (biến thể muốn đổi sang) |
+| `gift_deduction_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-15`)* Tiền khấu trừ khi trả hàng thiếu quà (`CHECK (>= 0)`) |
+| `refund_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | Số tiền hoàn/đối trừ của dòng (`CHECK (>= 0)`) |
+| `inspection_note` | `TEXT` | `NULL` | — | Ghi chú kiểm định của kho |
+
+### `#35` `refunds`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `refund_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `return_id` | `BIGINT` | `NOT NULL` | — | `UNIQUE`, `FK → returns(return_id) ON DELETE RESTRICT` (chống hoàn tiền đúp `TC-21`) |
+| `payment_id` | `BIGINT` | `NOT NULL` | — | `FK → payments(payment_id) ON DELETE RESTRICT` |
+| `merchandise_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-14`)* Tiền hoàn hàng hóa (`CHECK (>= 0)`) |
+| `shipping_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-14`)* Tiền hoàn phí vận chuyển (chỉ > 0 khi lỗi cửa hàng trả toàn đơn; `CHECK (>= 0)`) |
+| `amount` | `NUMERIC(15,2) GENERATED ALWAYS AS (merchandise_amount + shipping_amount) STORED` | `NOT NULL` | — | Tổng hoàn tiền mô phỏng (`CHECK (merchandise_amount + shipping_amount > 0)`) |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'COMPLETED'` | `CHECK (status IN ('PENDING','COMPLETED'))` |
+| `processed_by` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `note` | `TEXT` | `NULL` | — | Ghi chú hoàn tiền mô phỏng |
+| `refunded_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Ngày ghi nhận hoàn tiền trên báo cáo (`DEC-19`) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+
+### `#36` `reviews`
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `review_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `order_item_id` | `BIGINT` | `NOT NULL` | — | `UNIQUE`, `FK → order_items(order_item_id) ON DELETE RESTRICT` (`BR-51`) |
+| `product_id` | `BIGINT` | `NOT NULL` | — | `FK → products(product_id) ON DELETE RESTRICT` (kiểm khớp `order_items.variant_id` tại `trg_validate_review`) |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `rating` | `SMALLINT` | `NOT NULL` | — | `CHECK (rating BETWEEN 1 AND 5)` (`BR-50`) |
+| `content` | `TEXT` | `NULL` | — | Nội dung nhận xét |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'VISIBLE'` | `CHECK (status IN ('VISIBLE','HIDDEN'))` (`BR-53`) |
+| `hidden_reason` | `TEXT` | `NULL` | — | Lý do Admin ẩn đánh giá vi phạm |
+| `moderated_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE SET NULL` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm đánh giá |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
+
+---
+
+## Bảng Bổ sung Đề xuất (Trình duyệt tại Gate 2 trước `T04`)
+
+### `#37` `schema_migrations` *(Bảng kỹ thuật — Bắt buộc cho `T04`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `version` | `VARCHAR(50)` | `NOT NULL` | — | `PK` (vd `001_init_users_catalog`) |
+| `filename` | `VARCHAR(255)` | `NOT NULL` | — | `UNIQUE` |
+| `checksum` | `VARCHAR(64)` | `NOT NULL` | — | SHA-256 kiểm tra file migration không bị sửa ngầm sau khi đã áp dụng |
+| `applied_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm chạy migration thành công |
+
+### `#38` `return_status_history` *(Bảng nghiệp vụ đề xuất theo SRS §7.3 — Tùy chọn duyệt ở Gate 2)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `history_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `return_id` | `BIGINT` | `NOT NULL` | — | `FK → returns(return_id) ON DELETE RESTRICT` |
+| `old_status` | `VARCHAR(20)` | `NULL` | — | `NULL` khi mới gửi `REQUESTED` |
+| `new_status` | `VARCHAR(20)` | `NOT NULL` | — | Trạng thái đổi trả mới |
+| `actor_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
+| `reason` | `TEXT` | `NULL` | — | Lý do / ghi chú bước xử lý |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm chuyển trạng thái |

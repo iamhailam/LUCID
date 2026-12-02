@@ -1,0 +1,136 @@
+# PROGRESS.md — LUCID | Nhật Ký Tiến Độ Dự Án
+
+> **Quy tắc cập nhật**: Ghi trung thực ngày, mã task, file đã tạo/sửa, lệnh đã chạy, kết quả (`PASS` / `FAIL` / `NOT RUN`), blocker hiện tại và bước tiếp theo sau mỗi task. Không đánh dấu `PASS` nếu chưa thực sự chạy kiểm tra.
+
+---
+
+## Trạng thái Tổng quan
+
+| Chỉ số | Giá trị hiện tại |
+| --- | --- |
+| **Giai đoạn hiện tại** | Giai đoạn 2 — Khởi tạo Repository & CSDL (`T03–T05`) |
+| **Task gần nhất** | `T03` — Khởi tạo repository và môi trường local (`BLOCKED` — hoàn tất code/build/lint/test; chờ bật PostgreSQL/Docker để xác minh `/ready = 200`) |
+| **Số task `DONE`** | `3 / 32` (`T00` + Gate 1, `T01`, `T02` + Gate 2 = `DONE`; `T03` chờ xác minh kết nối DB thật) |
+| **Blocker cần xử lý sớm** | Máy Windows chưa cài `PostgreSQL` local và `Docker Desktop Engine` đang tắt → chưa xác minh được `/api/v1/ready` trả `200 OK` với PostgreSQL thật (chặn chốt `T03 = DONE` và chặn `T04`). |
+| **Task tiếp theo đề xuất** | Bật PostgreSQL local hoặc Docker Desktop → xác minh `GET /api/v1/ready` = `200 OK` để chốt `T03 = DONE`, sau đó giao **`T04` — Tạo schema PostgreSQL và ràng buộc**. |
+
+---
+
+## Nhật ký Chi tiết theo Task
+
+### `[2026-12-02]` — `T00`: Khởi động dự án và lập kế hoạch
+- **Trạng thái**: `WAITING_APPROVAL` (Hoàn tất 100% tài liệu đầu ra của `T00`; dừng tại **Gate 1** chờ Project Owner phê duyệt `DEC-09..DEC-24`).
+- **Vai trò đảm nhận**: Project Manager + Business Analyst + Software Architect.
+- **File nguồn đã đọc**:
+  - `AGENTS.md`
+  - `docs/SRS.md`
+  - `README.md`
+  - Toàn bộ `prompts/T00.md` → `prompts/T31.md`, `FIX.md`, `NEXT.md`, `RESUME.md`, `REVIEW.md`, `SKILLS.md`
+- **File đã tạo mới (6 file tài liệu — không viết mã nguồn ứng dụng)**:
+  1. `docs/PLAN.md` — Phân tích mục tiêu/phạm vi, 8 FR, 10 NFR, 5 vai trò, 53 BR, kiến trúc 3 tầng, 36 bảng & 34 màn hình, WBS/subtasks + biểu đồ phụ thuộc `T00–T31`, đề xuất thư viện/Skills/MCP và hướng dẫn cài đặt Windows.
+  2. `docs/TASKS.md` — Task board 32 nhiệm vụ (`T00–T31`), 6 cổng phê duyệt, phân rã subtask và tiêu chí nghiệm thu khớp Starter Kit.
+  3. `docs/DECISIONS.md` — 8 quyết định đã chốt (`DEC-01..DEC-08`) + 16 quyết định mở kèm phương án mặc định đề xuất (`DEC-09..DEC-24`).
+  4. `docs/RISKS.md` — 25 rủi ro kỹ thuật, CSDL/concurrency, tài chính/báo cáo, bảo mật và triển khai kèm phương án phòng ngừa.
+  5. `docs/traceability.md` — Ma trận truy vết đầy đủ `8 FR`, `53 BR`, `10 NFR`, `TC-01..TC-22`, 36 bảng, 32 đối tượng SQL và 34 nhóm màn hình.
+  6. `docs/PROGRESS.md` — File nhật ký tiến độ này.
+- **Lệnh kiểm tra đã chạy & Kết quả**:
+  | Lệnh / Kiểm tra | Kết quả | Ghi chú thực tế |
+  | --- | --- | --- |
+  | Kiểm tra cấu trúc workspace & `git status -sb` | `PASS` (đã ghi nhận hiện trạng) | Chưa có `.git` (sẽ khởi tạo ở `T03`); mới có Starter Kit. |
+  | Kiểm tra công cụ Windows (`node`, `npm`, `git`, `psql`, `pg_dump`, `docker`, `PostgreSQL`/`pgAdmin` dirs & services) | `PASS` (đã ghi nhận hiện trạng) | Đã cài: `Node v26.13.0`, `npm 11.20.0`, `Git 2.56.0`, `Docker 29.9.3`. **Chưa cài**: `PostgreSQL`, `psql`, `pg_dump`, `pgAdmin 4`. |
+  | Tra cứu phiên bản ổn định 21 thư viện cốt lõi qua `npm view <pkg> version` | `PASS` | Đã ghi nhận phiên bản thực tế ngày `2026-12-02` vào `docs/PLAN.md` §8.1 (React 19.3.1, Vite 8.4.1, Tailwind 4.3.5, Express 5.3.0, pg 8.23.1, Zod 4.6.7...). |
+  | Kiểm tra chéo 6 tài liệu (tồn tại file, phủ đủ `T00–T31`, `FR-01..08`, `BR-01..53`, `NFR-01..10`, `TC-01..22`, `DEC-01..24`, liên kết nội bộ, không tạo code) | `PASS` | Xem kết quả xác minh ở báo cáo `T00` (chạy kiểm tra tự động bằng script PowerShell đọc-chỉ). |
+  | Test ứng dụng / SQL / E2E (`TC-01..22`) | `NOT RUN` | Ngoài phạm vi `T00` (chỉ lập tài liệu, chưa viết code/schema). |
+- **Blocker / Điểm mở cần chú ý**:
+  1. **Gate 1 (Chặn `T01`)**: Cần Project Owner xem và phê duyệt (hoặc chỉnh sửa) các đề xuất `DEC-09` → `DEC-24` trong `docs/DECISIONS.md`.
+  2. **Môi trường CSDL (Chặn từ `T03–T04`)**: Cần cài đặt `PostgreSQL 16/17 + pgAdmin 4` trên Windows (hoặc xác nhận dùng Docker Desktop) theo hướng dẫn trong `docs/PLAN.md` §9.
+  3. **Tương thích Node (`DEC-24`)**: Máy đang cài `Node v26.13.0`; sẽ kiểm tra thực tế với `bcrypt` ở `T03`.
+- **Bước tiếp theo**:
+  - Dừng lại tại **Gate 1** chờ Project Owner kiểm duyệt 6 tài liệu và phản hồi quyết định `DEC-09..DEC-24`.
+  - Sau khi được duyệt: giao nhiệm vụ **`T01` — Phân tích hệ thống và thiết kế UX/Use Case** (hoặc tùy chọn chạy `prompts/SKILLS.md`).
+
+---
+
+### `[2026-12-02]` — `SKILLS` *(Tùy chọn)*: Cấu hình Workspace Skills & Đánh giá năng lực Antigravity IDE
+- **Trạng thái**: `DONE` (Không thay đổi trạng thái **Gate 1** của `T00` — vẫn đang chờ Project Owner duyệt `DEC-09..DEC-24` trước khi sang `T01`).
+- **Vai trò đảm nhận**: AI Agent Configuration Engineer.
+- **Khả năng Antigravity đã xác minh**: CLI `agy 1.5.22`, Antigravity IDE Windows; hỗ trợ Rules (`AGENTS.md`), Workspace Skills (`.agents/skills/<name>/SKILL.md`, Progressive Disclosure), MCP (`Stdio` & `Streamable HTTP`, đã có sẵn `context7`, `chrome-devtools`, `playwright`), Browser subagent, Terminal PowerShell và Subagents (`self`, `research`, `browser`, `define_subagent`, `run_workflow`).
+- **File đã tạo mới (4 Workspace Skills)**:
+  1. `.agents/skills/lucid-db-review/SKILL.md`
+  2. `.agents/skills/lucid-api-review/SKILL.md`
+  3. `.agents/skills/lucid-ui-review/SKILL.md`
+  4. `.agents/skills/lucid-release-qa/SKILL.md`
+- **Đánh giá MCP & Bảo mật**:
+  - Không cài đặt thêm MCP ngoài ở bước này; cảnh báo **KHÔNG cài `@modelcontextprotocol/server-postgres`** vì đã bị lưu trữ/ngừng bảo trì (`modelcontextprotocol/servers-archived`) và tồn tại lỗ hổng vượt qua chế độ chỉ đọc (`COMMIT; DROP...`).
+  - Khuyến nghị ưu tiên công cụ cục bộ (`psql`, `pg_dump`, `pgAdmin 4`, `git`, `vitest`, `playwright`) + MCP đã có sẵn (`context7`, `chrome-devtools`, `playwright`).
+- **Kết quả kiểm tra**: Validation cấu trúc thư mục, YAML frontmatter (`name`/`description`), kích thước và quét secret cho cả 4 `SKILL.md` đạt `PASS` (0 lỗi).
+- **Bước tiếp theo**: Chờ Project Owner duyệt **Gate 1** (`DEC-09..DEC-24` trong `docs/DECISIONS.md`) rồi giao **`T01`**.
+
+---
+
+### `[2026-12-02]` — Chốt **Gate 1** (`T00 = DONE`) & Hoàn thành **`T01`**: Phân tích hệ thống và thiết kế UX/Use Case
+- **Trạng thái**: **`T00 = DONE`** (Project Owner đã phê duyệt toàn bộ mặc định `DEC-09` → `DEC-24`, trong đó `DEC-21` hỗ trợ cả cài trực tiếp PostgreSQL 16/17 + pgAdmin 4 và `docker-compose.yml` dự phòng) & **`T01 = DONE`**.
+- **Vai trò đảm nhận**: Business Analyst + UX Architect.
+- **File đã tạo mới (5 file tài liệu `T01` — không viết mã nguồn ứng dụng)**:
+  1. `docs/use-cases.md` — Đặc tả đầy đủ 28 Use Case (`UC-01` → `UC-28`) cho 6 actor (happy path, exception + HTTP status, quyền, hậu điều kiện, ánh xạ `BR`/`DEC`/`SF`/`AD`) + sơ đồ Mermaid tổng quan.
+  2. `docs/ACCESS_MATRIX.md` — Pipeline xác thực/RBAC/ownership, ma trận phân quyền chi tiết 5 vai trò + `GUEST`, ranh giới dữ liệu nhạy cảm (ẩn `password_hash`, `average_cost`/`unit_cost`) và ma trận 3 DB roles (`lucid_owner`, `lucid_app`, `lucid_report_reader`).
+  3. `docs/dfd.md` — DFD mức 0 (Context), DFD mức 1 tổng thể, 3 luồng chi tiết Kho–KM–Đơn–Đổi trả–Báo cáo (gồm sequence concurrency chống oversell) và bảng Data Flow Dictionary (`DF-01` → `DF-08`).
+  4. `docs/state-machines.md` — 6 máy trạng thái chuẩn (Đơn hàng, Chứng từ kho nhập/xuất/kiểm kê, Thanh toán COD, Đổi trả, Hoàn tiền & Lượt KM, Sequence tách nhiệm vụ `ORDER_STAFF` ↔ `WAREHOUSE_STAFF`) không mâu thuẫn quy tắc kho/COD.
+  5. `docs/UI_SPEC.md` — Design System LUCID (Luxury & Minimalism, màu SRS + chuẩn tương phản WCAG AA 4.5:1, typography, components), Sitemap đủ 34 nhóm màn hình (`SF-01..17`, `AD-01..17`), sơ đồ điều hướng, wireframe chi tiết và checklist responsive `375`/`768`/`1440` (0 tài sản Gucci).
+- **File quản trị đã cập nhật**: `docs/DECISIONS.md` (chốt Gate 1), `docs/TASKS.md`, `docs/traceability.md`, `docs/PROGRESS.md`.
+- **Lệnh kiểm tra đã chạy & Kết quả**:
+  | Kiểm tra | Kết quả | Ghi chú |
+  | --- | --- | --- |
+  | Tra cứu khuyến nghị UI/UX qua `ui-ux-pro-max/scripts/search.py` | `PASS` | Bổ sung quy chuẩn tương phản WCAG AA 4.5:1, touch target 44×44px, `prefers-reduced-motion` cho `UI_SPEC.md`. |
+  | Script kiểm tra chéo 5 file `T01` (tồn tại, `UC-01..28`, `SF-01..17`, `AD-01..17`, 6 actor, 3 DB roles, toàn bộ trạng thái đơn/đổi trả/kiểm tra, 5 mã màu LUCID, cú pháp Mermaid hợp lệ, 0 broken links, 0 app code) | `PASS` | 0 lỗi (`ALL T01 CHECKS PASSED`). |
+  | Kiểm thử chạy mã nguồn / SQL / E2E | `NOT RUN` | Ngoài phạm vi `T01` (giai đoạn thiết kế tài liệu). |
+- **Blocker**: Không có blocker cho `T02`. *(Lưu ý chuẩn bị PostgreSQL / Docker trước khi bước vào `T03`).*
+- **Bước tiếp theo**: Dừng chờ Project Owner nghiệm thu `T01` và giao nhiệm vụ **`T02` — ERD vật lý, 3NF, từ điển dữ liệu và hợp đồng API**.
+
+---
+
+### `[2026-12-02]` — `T02`: ERD vật lý, 3NF, từ điển dữ liệu và hợp đồng API
+- **Trạng thái**: `WAITING_APPROVAL` (Hoàn tất 100% 4 tài liệu đầu ra của `T02`; **chưa tạo app/migration SQL**, dừng tại **Gate 2** chờ Project Owner phê duyệt thiết kế CSDL & OpenAPI trước `T03–T04`).
+- **Vai trò đảm nhận**: Database Architect + API Architect.
+- **Skills đã áp dụng**: `supabase-postgres-best-practices`, `lucid-db-review`, `lucid-api-review`.
+- **File đã tạo mới (4 file tài liệu `T02`)**:
+  1. `docs/ERD.md` — 5 sơ đồ Mermaid `erDiagram` phủ đủ 36 bảng nền + 2 bảng đề xuất (`#37 schema_migrations`, `#38 return_status_history`), tổng hợp quan hệ 1–1/1–N/N–N, chiến lược 29 Index, thiết kế transaction & thứ tự khóa chống deadlock, và ma trận trách nhiệm 10 Views / 8 Functions / 8 Procedures / 6 nhóm Triggers / Service chống double write.
+  2. `docs/DATA_DICTIONARY.md` — Thứ tự migration theo FK và bảng đặc tả chi tiết từng cột/kiểu/NULL/DEFAULT/PK/FK/ON DELETE/UNIQUE/Partial UNIQUE/CHECK cho đủ 36 bảng nền + 2 bảng đề xuất.
+  3. `docs/NORMALIZATION.md` — Chứng minh chuẩn hóa 1NF → 2NF → 3NF cho toàn bộ 6 nhóm nghiệp vụ và giải trình 8 điểm snapshot/denormalization có chủ đích kèm cơ chế chống update anomaly.
+  4. `docs/openapi.yaml` — Hợp đồng OpenAPI 3.0.3 đầy đủ cho `/api/v1` (84 paths, 106 operations, 33 components, 205 `$ref`, chuẩn Cookie+CSRF/Bearer, `BIGINT` string, VND `MoneyVnd`, `Idempotency-Key`, `x-roles`/`x-ownership`, `ErrorResponse` không lộ stack/giá vốn).
+- **Lệnh kiểm tra đã chạy & Kết quả**:
+  | Kiểm tra | Kết quả | Chi tiết |
+  | --- | --- | --- |
+  | Kiểm tra phủ đủ 36 bảng SRS + 2 bảng đề xuất + 32 đối tượng SQL + 5 Mermaid `erDiagram` + liên kết nội bộ + 0 app/migration code | `PASS` | 0 lỗi (`ALL T02 CHECKS PASSED`). |
+  | Kiểm tra tĩnh `docs/openapi.yaml` bằng Node.js (indentation, không tab, không trùng path, toàn bộ 205 `$ref` hợp lệ, 0 thuộc tính `passwordHash`/`averageCost`/`unitCost` trong public/customer schema) | `PASS` | `openapi: 3.0.3`, 84 paths, 106 operations, 33 components, 205 `$ref` hợp lệ, `PUBLIC_SCHEMA_PROP_LEAKS: 0`. |
+  | Parse OpenAPI bằng PyYAML | `NOT RUN` | Môi trường Python chưa cài gói `PyYAML` (đã thay thế bằng script kiểm tra tĩnh Node.js và sẽ kiểm thêm bằng validator/Swagger khi khởi tạo backend ở `T06`). |
+  | Chạy migration SQL thật trên PostgreSQL | `NOT RUN` | Thuộc phạm vi `T04`, chỉ thực hiện sau khi **Gate 2** được phê duyệt và PostgreSQL sẵn sàng. |
+- **Blocker / Cổng chờ**:
+  1. **Gate 2**: Chờ Project Owner phê duyệt thiết kế 36 bảng (+ 2 bảng đề xuất `#37 schema_migrations`, `#38 return_status_history`) và `docs/openapi.yaml`.
+  2. **Chuẩn bị cho `T03`**: Cài PostgreSQL 16/17 + pgAdmin 4 hoặc bật Docker Desktop trước khi bắt đầu `T03`.
+- **Bước tiếp theo**: Dừng tại **Gate 2**, chờ Project Owner duyệt `T02` rồi giao **`T03` — Khởi tạo repository và môi trường local**.
+
+---
+
+### `[2026-12-02]` — Chốt **Gate 2** (`T02 = DONE`) & Triển khai **`T03`**: Khởi tạo repository và môi trường local
+- **Trạng thái**: **`T02 = DONE`** (Project Owner duyệt Gate 2, giữ đủ 36 bảng nền + `#37 schema_migrations` + `#38 return_status_history`) & **`T03 = BLOCKED`** *(100% mã nguồn khởi tạo, lockfile, build, lint, unit/API test và `/health` đã `PASS`; còn duy nhất bước xác minh kết nối PostgreSQL thật `/ready = 200 OK` đang chờ người dùng bật PostgreSQL local hoặc Docker Desktop)*.
+- **Vai trò đảm nhận**: Fullstack Engineer.
+- **File đã tạo mới / chỉnh sửa**:
+  - Gốc dự án: `.gitignore`, `.env.example`, `.prettierrc.json`, `package.json`, `docker-compose.yml`, `README.md`, `scripts/check-env.ps1` + khởi tạo Git nhánh `main`.
+  - Backend (`backend/`): `package.json`, `package-lock.json`, `.env.example`, `eslint.config.js`, `src/config/{env.js,db.js}`, `src/controllers/health.controller.js`, `src/routes/{health.routes.js,index.js}`, `src/middlewares/error.middleware.js`, `src/app.js`, `src/server.js`, `tests/health.test.js`, khung thư mục `services/`, `repositories/`, `uploads/`.
+  - Frontend (`frontend/`): `package.json`, `package-lock.json`, `.env.example`, `vite.config.js` (Tailwind v4 + proxy `/api`), `eslint.config.js`, `index.html`, `src/{main.jsx,App.jsx,index.css}`, `src/routes/AppRoutes.jsx`, `src/pages/SystemStatusPage.jsx`, `src/services/apiClient.js`, `tests/apiClient.test.js`, khung thư mục `components/`, `layouts/`, `contexts/`.
+  - Database (`database/`): `README.md`, `init/01-create-test-db.sql`, khung thư mục `migrations/`, `seed/`, `views/`, `functions/`, `procedures/`, `triggers/`, `indexes/`, `permissions/`, `tests/`.
+  - Tài liệu quản trị cập nhật: `docs/DECISIONS.md` (chốt `DEC-23`), `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/traceability.md`.
+- **Lệnh kiểm thử đã chạy & Kết quả thực tế**:
+  | Lệnh | Kết quả | Chi tiết |
+  | --- | :---: | --- |
+  | `npm --prefix backend install` & `npm --prefix frontend install` | `PASS` | Backend 217 pkgs (0 vulns), Frontend 173 pkgs (0 vulns), tạo đủ `package-lock.json`, tương thích tốt `Node v26.13.0`. |
+  | `npm --prefix backend run lint` & `npm --prefix frontend run lint` | `PASS` | ESLint 10 chạy sạch, 0 lỗi, 0 cảnh báo. |
+  | `npm --prefix frontend run build` | `PASS` | Vite 8.4.1 + Tailwind v4.3.5 build sạch trong 197ms (`dist/`). |
+  | `npm --prefix backend test` & `npm --prefix frontend test` | `PASS` | Backend: `4/4` tests PASS (Supertest `/health`, `/ready 200`, `/ready 503` không lộ password/stack, `404`). Frontend: `2/2` tests PASS. |
+  | Live server `GET http://localhost:4000/api/v1/health` | `PASS` | Trả `200 OK` (`{"status":"ok","service":"lucid-api",...}`). |
+  | Live server `GET http://localhost:4000/api/v1/ready` (không có DB) | `PASS` *(hành vi lỗi an toàn)* | Trả `503` `{"code":"DATABASE_UNAVAILABLE",...}`, không lộ secret/stack trace. |
+  | Live server `GET http://localhost:4000/api/v1/ready` kết nối PostgreSQL thật (`200 OK`) | `BLOCKED` (`NOT RUN`) | Máy Windows chưa cài PostgreSQL (`psql`/`service` không có) và Docker Desktop Engine đang tắt. |
+- **Bước tiếp theo**:
+  1. Người dùng cài PostgreSQL 16/17 + pgAdmin 4 **hoặc** mở Docker Desktop và chạy `npm run db:up` + tạo `backend/.env`.
+  2. Chạy lại kiểm tra `GET http://localhost:4000/api/v1/ready` đạt `200 OK` để chốt **`T03 = DONE`**, sau đó giao **`T04` — Tạo schema PostgreSQL và ràng buộc**.

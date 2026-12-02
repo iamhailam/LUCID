@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #111111;
+  --color-cream: #f6f4ef;
+  --color-canvas: #ffffff;
+  --color-bronze: #b49b72;
+  --color-bronze-text: #8c7248;
+  --color-muted: #858585;
+  --color-muted-strong: #595959;
+  --color-border: #e5e2dc;
+
+  --font-serif: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background-color: var(--color-canvas);
+}

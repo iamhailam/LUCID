@@ -1,0 +1,3119 @@
+openapi: 3.0.3
+info:
+  title: LUCID E-Commerce & Warehouse API
+  version: 1.0.0
+  description: >-
+    Hợp đồng REST API v1 cho website thương mại điện tử thời trang LUCID (1 cửa hàng,
+    1 kho, COD, phí ship mặc định 30.000 VND, 5 vai trò RBAC, PostgreSQL + Express).
+    Tất cả ID BIGINT được truyền dạng string; tiền tệ VND dùng decimal string;
+    múi giờ báo cáo Asia/Ho_Chi_Minh.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Môi trường phát triển cục bộ (Windows local)
+  - url: https://api.lucid-demo.example/api/v1
+    description: Môi trường triển khai online HTTPS (cập nhật URL thật ở T30)
+
+tags:
+  - name: Health
+    description: Kiểm tra tình trạng ứng dụng và kết nối PostgreSQL
+  - name: Auth
+    description: Đăng ký, đăng nhập, refresh, đăng xuất, đổi mật khẩu (FR-01)
+  - name: Users
+    description: Hồ sơ cá nhân, sổ địa chỉ và quản trị tài khoản/RBAC (FR-01)
+  - name: Catalog
+    description: Danh mục, thương hiệu, màu/size, sản phẩm, biến thể SKU và hình ảnh (FR-02)
+  - name: Inventory
+    description: Nhà cung cấp, tồn kho SKU, nhập/xuất kho, kiểm kê và sổ biến động (FR-03)
+  - name: Shopping
+    description: Yêu thích, giỏ hàng và xem trước tính giá checkout (FR-04)
+  - name: Promotions
+    description: Quản lý 5 loại khuyến mãi và voucher (FR-05)
+  - name: Orders
+    description: Đặt đơn COD, theo dõi, hủy đơn, xuất kho liên kết và thu COD (FR-06)
+  - name: Returns
+    description: Đổi trả trong 7 ngày, kiểm định chất lượng, hoàn tiền mô phỏng và đơn thay thế (FR-07)
+  - name: Reviews
+    description: Đánh giá 1-5 sao sau khi nhận hàng và kiểm duyệt Admin (FR-07)
+  - name: Reports
+    description: 7 nhóm báo cáo doanh thu, lợi nhuận gộp, kho, khách hàng, KM và trạng thái đơn (FR-08)
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: lucid_access_token
+      description: Access JWT ngắn hạn (30 phút) lưu trong HttpOnly Cookie (DEC-20).
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Token Double-Submit CSRF bắt buộc cho mọi mutation request dùng Cookie.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Tùy chọn Bearer JWT phục vụ kiểm thử API / Supertest / Postman.
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitParam:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    DateFromParam:
+      name: from
+      in: query
+      description: Ngày bắt đầu lọc theo múi giờ Asia/Ho_Chi_Minh (YYYY-MM-DD)
+      schema:
+        type: string
+        format: date
+    DateToParam:
+      name: to
+      in: query
+      description: Ngày kết thúc lọc theo múi giờ Asia/Ho_Chi_Minh (YYYY-MM-DD)
+      schema:
+        type: string
+        format: date
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Khóa duy nhất phía client (UUID v4) chống tạo đơn trùng khi retry/double-click.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 100
+
+  schemas:
+    BigIntId:
+      type: string
+      pattern: '^[1-9][0-9]*$'
+      example: '1001'
+    MoneyVnd:
+      type: string
+      pattern: '^-?[0-9]+(\.[0-9]{2})?$'
+      description: Số tiền VND chuẩn hóa làm tròn nguyên theo DEC-13, lưu NUMERIC(15,2).
+      example: '720000.00'
+    UnitCostVnd:
+      type: string
+      pattern: '^[0-9]+(\.[0-9]{4})?$'
+      description: Giá vốn 4 chữ số thập phân (CHỈ dùng cho API nội bộ WAREHOUSE_STAFF/ADMIN).
+      example: '160000.0000'
+    RoleCode:
+      type: string
+      enum: [CUSTOMER, ADMIN, WAREHOUSE_STAFF, ORDER_STAFF, PROMOTION_STAFF]
+    OrderStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, PACKING, SHIPPING, DELIVERY_FAILED, DELIVERED, COMPLETED, CANCELLED]
+    PaymentStatus:
+      type: string
+      enum: [PENDING, COLLECTED, PARTIALLY_REFUNDED, REFUNDED, CANCELLED]
+    ReturnStatus:
+      type: string
+      enum: [REQUESTED, APPROVED, REJECTED, RECEIVED, INSPECTED, RESOLVED]
+    InspectionCondition:
+      type: string
+      enum: [GOOD, DEFECTIVE_STORE, DAMAGED_BY_CUSTOMER]
+    PromotionType:
+      type: string
+      enum: [PERCENTAGE, FLASH_SALE, BUY_X_GET_Y, VOUCHER, FREE_SHIPPING]
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 48
+        totalPages:
+          type: integer
+          example: 3
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      description: Chuẩn lỗi thống nhất; tuyệt đối không trả stack trace hay thông tin mật.
+      properties:
+        code:
+          type: string
+          example: INSUFFICIENT_STOCK
+        message:
+          type: string
+          example: Sản phẩm không đủ số lượng tồn kho khả dụng.
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              reason:
+                type: string
+        requestId:
+          type: string
+    UserProfile:
+      type: object
+      required: [userId, email, fullName, status, roles]
+      properties:
+        userId:
+          $ref: '#/components/schemas/BigIntId'
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [ACTIVE, LOCKED]
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleCode'
+        createdAt:
+          type: string
+          format: date-time
+    AddressInput:
+      type: object
+      required: [recipientName, phone, province, district, ward, streetAddress]
+      properties:
+        recipientName:
+          type: string
+          maxLength: 150
+        phone:
+          type: string
+          maxLength: 20
+        province:
+          type: string
+        district:
+          type: string
+        ward:
+          type: string
+        streetAddress:
+          type: string
+        isDefault:
+          type: boolean
+          default: false
+    AddressResponse:
+      allOf:
+        - $ref: '#/components/schemas/AddressInput'
+        - type: object
+          required: [addressId, userId]
+          properties:
+            addressId:
+              $ref: '#/components/schemas/BigIntId'
+            userId:
+              $ref: '#/components/schemas/BigIntId'
+    ProductPublicSummary:
+      type: object
+      description: DTO công khai không bao giờ chứa averageCost hay unitCost.
+      required: [productId, name, slug, gender, brandName, categoryName, minPrice, maxPrice, inStock]
+      properties:
+        productId:
+          $ref: '#/components/schemas/BigIntId'
+        name:
+          type: string
+        slug:
+          type: string
+        gender:
+          type: string
+          enum: [MEN, WOMEN, UNISEX]
+        brandName:
+          type: string
+        categoryName:
+          type: string
+        minPrice:
+          $ref: '#/components/schemas/MoneyVnd'
+        maxPrice:
+          $ref: '#/components/schemas/MoneyVnd'
+        primaryImageUrl:
+          type: string
+          nullable: true
+        inStock:
+          type: boolean
+    VariantPublicDetail:
+      type: object
+      required: [variantId, sku, colorName, sizeCode, sellingPrice, availableQuantity]
+      properties:
+        variantId:
+          $ref: '#/components/schemas/BigIntId'
+        sku:
+          type: string
+        colorName:
+          type: string
+        colorHex:
+          type: string
+          nullable: true
+        sizeCode:
+          type: string
+        sizeType:
+          type: string
+          enum: [CLOTHING, SHOE, ONE_SIZE]
+        sellingPrice:
+          $ref: '#/components/schemas/MoneyVnd'
+        availableQuantity:
+          type: integer
+          minimum: 0
+    CheckoutPreviewRequest:
+      type: object
+      properties:
+        addressId:
+          $ref: '#/components/schemas/BigIntId'
+        voucherCode:
+          type: string
+          nullable: true
+    CheckoutPreviewResponse:
+      type: object
+      required: [items, gifts, subtotal, directDiscountAmount, voucherDiscountAmount, shippingFee, shippingDiscount, totalAmount, warnings]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              variantId:
+                $ref: '#/components/schemas/BigIntId'
+              sku:
+                type: string
+              productName:
+                type: string
+              quantity:
+                type: integer
+              unitPrice:
+                $ref: '#/components/schemas/MoneyVnd'
+              directDiscountAmount:
+                $ref: '#/components/schemas/MoneyVnd'
+              voucherDiscountAmount:
+                $ref: '#/components/schemas/MoneyVnd'
+              lineTotal:
+                $ref: '#/components/schemas/MoneyVnd'
+              appliedPromotionId:
+                $ref: '#/components/schemas/BigIntId'
+                nullable: true
+        gifts:
+          type: array
+          items:
+            type: object
+            properties:
+              variantId:
+                $ref: '#/components/schemas/BigIntId'
+              sku:
+                type: string
+              productName:
+                type: string
+              quantity:
+                type: integer
+              giftReferencePrice:
+                $ref: '#/components/schemas/MoneyVnd'
+              sourcePromotionId:
+                $ref: '#/components/schemas/BigIntId'
+        subtotal:
+          $ref: '#/components/schemas/MoneyVnd'
+        directDiscountAmount:
+          $ref: '#/components/schemas/MoneyVnd'
+        voucherDiscountAmount:
+          $ref: '#/components/schemas/MoneyVnd'
+        shippingFee:
+          $ref: '#/components/schemas/MoneyVnd'
+        shippingDiscount:
+          $ref: '#/components/schemas/MoneyVnd'
+        totalAmount:
+          $ref: '#/components/schemas/MoneyVnd'
+        voucherStatus:
+          type: object
+          nullable: true
+          properties:
+            applied:
+              type: boolean
+            code:
+              type: string
+            reason:
+              type: string
+              nullable: true
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                example: GIFT_OUT_OF_STOCK
+              message:
+                type: string
+    CreateOrderRequest:
+      type: object
+      required: [addressId]
+      properties:
+        addressId:
+          $ref: '#/components/schemas/BigIntId'
+        voucherCode:
+          type: string
+          nullable: true
+        expectedTotal:
+          $ref: '#/components/schemas/MoneyVnd'
+          description: Tùy chọn để server đối chiếu; nếu khác tổng thực tính lại trả 409 PRICE_CHANGED.
+    OrderDetailResponse:
+      type: object
+      required: [orderId, orderCode, status, subtotal, directDiscountAmount, voucherDiscountAmount, shippingFee, shippingDiscount, totalAmount, paymentStatus, items]
+      properties:
+        orderId:
+          $ref: '#/components/schemas/BigIntId'
+        orderCode:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        replacementForOrderId:
+          $ref: '#/components/schemas/BigIntId'
+          nullable: true
+        recipientName:
+          type: string
+        recipientPhone:
+          type: string
+        shippingAddressSnapshot:
+          type: string
+        subtotal:
+          $ref: '#/components/schemas/MoneyVnd'
+        directDiscountAmount:
+          $ref: '#/components/schemas/MoneyVnd'
+        voucherDiscountAmount:
+          $ref: '#/components/schemas/MoneyVnd'
+        shippingFee:
+          $ref: '#/components/schemas/MoneyVnd'
+        shippingDiscount:
+          $ref: '#/components/schemas/MoneyVnd'
+        exchangeCreditAmount:
+          $ref: '#/components/schemas/MoneyVnd'
+        totalAmount:
+          $ref: '#/components/schemas/MoneyVnd'
+        paymentMethod:
+          type: string
+          enum: [COD]
+        paymentStatus:
+          $ref: '#/components/schemas/PaymentStatus'
+        deliveryAttemptCount:
+          type: integer
+        deliveredAt:
+          type: string
+          format: date-time
+          nullable: true
+        returnReconciledAt:
+          type: string
+          format: date-time
+          nullable: true
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              orderItemId:
+                $ref: '#/components/schemas/BigIntId'
+              variantId:
+                $ref: '#/components/schemas/BigIntId'
+              productNameSnapshot:
+                type: string
+              skuSnapshot:
+                type: string
+              colorNameSnapshot:
+                type: string
+              sizeCodeSnapshot:
+                type: string
+              quantity:
+                type: integer
+              unitPrice:
+                $ref: '#/components/schemas/MoneyVnd'
+              directDiscountAmount:
+                $ref: '#/components/schemas/MoneyVnd'
+              voucherDiscountAmount:
+                $ref: '#/components/schemas/MoneyVnd'
+              lineTotal:
+                $ref: '#/components/schemas/MoneyVnd'
+              isGift:
+                type: boolean
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              oldStatus:
+                type: string
+                nullable: true
+              newStatus:
+                type: string
+              reason:
+                type: string
+                nullable: true
+              createdAt:
+                type: string
+                format: date-time
+
+  responses:
+    BadRequest:
+      description: Dữ liệu đầu vào không hợp lệ (Zod validation)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Chưa đăng nhập, token hết hạn hoặc token_version đã bị thu hồi
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Thiếu vai trò RBAC, vi phạm ownership (IDOR), tài khoản bị khóa hoặc sai CSRF
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Tài nguyên không tồn tại
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Xung đột trạng thái, tồn kho, quota, trùng khóa duy nhất hoặc giá thay đổi
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+paths:
+  # ==================== HEALTH ====================
+  /health:
+    get:
+      tags: [Health]
+      summary: Kiểm tra tiến trình API đang hoạt động
+      responses:
+        '200':
+          description: Ứng dụng đang chạy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /ready:
+    get:
+      tags: [Health]
+      summary: Kiểm tra khả năng kết nối PostgreSQL thật (SELECT 1)
+      responses:
+        '200':
+          description: Kết nối PostgreSQL sẵn sàng
+        '503':
+          description: Không kết nối được PostgreSQL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ==================== AUTH & USERS (FR-01) ====================
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Đăng ký tài khoản CUSTOMER công khai (cấm tự gán role khác)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, fullName]
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                fullName:
+                  type: string
+                  minLength: 2
+                phone:
+                  type: string
+      responses:
+        '201':
+          description: Đăng ký thành công, thiết lập HttpOnly Cookie + CSRF
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          description: Vượt giới hạn tần suất đăng ký
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập cho mọi vai trò (có rate limit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Đăng nhập thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Vượt giới hạn đăng nhập sai
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Cấp lại Access Token từ Refresh Token HttpOnly Cookie
+      responses:
+        '200':
+          description: Làm mới phiên thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Đăng xuất và xóa Cookie phiên
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Đăng xuất thành công
+
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Đổi mật khẩu và tăng token_version thu hồi phiên cũ
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Đổi mật khẩu thành công
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Lấy thông tin tài khoản hiện tại
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Hồ sơ người dùng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [Users]
+      summary: Cập nhật hồ sơ cá nhân (họ tên, SĐT)
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName:
+                  type: string
+                phone:
+                  type: string
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /addresses:
+    get:
+      tags: [Users]
+      summary: Danh sách sổ địa chỉ cá nhân
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách địa chỉ
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AddressResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Users]
+      summary: Thêm địa chỉ giao hàng mới
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressInput'
+      responses:
+        '201':
+          description: Tạo địa chỉ thành công
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /addresses/{addressId}:
+    patch:
+      tags: [Users]
+      summary: Sửa địa chỉ cá nhân (kiểm ownership)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: addressId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressInput'
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Users]
+      summary: Xóa địa chỉ cá nhân (kiểm ownership)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: addressId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '204':
+          description: Đã xóa địa chỉ
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/users:
+    get:
+      tags: [Users]
+      summary: Danh sách nhân viên & phân quyền
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/RoleCode'
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Danh sách người dùng phân trang
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Users]
+      summary: Admin tạo tài khoản nhân viên & gán vai trò
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, fullName, roles]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                fullName:
+                  type: string
+                phone:
+                  type: string
+                roles:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/RoleCode'
+      responses:
+        '201':
+          description: Tạo tài khoản thành công
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/users/{userId}/roles:
+    patch:
+      tags: [Users]
+      summary: Admin cập nhật danh sách vai trò của tài khoản (tăng token_version)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roles]
+              properties:
+                roles:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/RoleCode'
+      responses:
+        '200':
+          description: Cập nhật vai trò thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/users/{userId}/status:
+    patch:
+      tags: [Users]
+      summary: Admin khóa hoặc mở khóa tài khoản (tăng token_version khi khóa)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [ACTIVE, LOCKED]
+      responses:
+        '200':
+          description: Đã cập nhật trạng thái
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/customers:
+    get:
+      tags: [Users]
+      summary: Danh sách khách hàng
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Danh sách khách hàng phân trang
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ==================== CATALOG (FR-02) ====================
+  /categories:
+    get:
+      tags: [Catalog]
+      summary: Danh sách danh mục đang hoạt động (public)
+      responses:
+        '200':
+          description: Danh sách 9 danh mục và danh mục con ACTIVE
+
+  /brands:
+    get:
+      tags: [Catalog]
+      summary: Danh sách thương hiệu đang hoạt động (public)
+      responses:
+        '200':
+          description: Danh sách thương hiệu ACTIVE
+
+  /products:
+    get:
+      tags: [Catalog]
+      summary: Tìm kiếm, lọc, sắp xếp và phân trang sản phẩm ACTIVE (public, không lộ giá vốn)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: brand
+          in: query
+          schema:
+            type: string
+        - name: gender
+          in: query
+          schema:
+            type: string
+            enum: [MEN, WOMEN, UNISEX]
+        - name: colorId
+          in: query
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+        - name: sizeId
+          in: query
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+        - name: minPrice
+          in: query
+          schema:
+            type: number
+            minimum: 0
+        - name: maxPrice
+          in: query
+          schema:
+            type: number
+            minimum: 0
+        - name: sort
+          in: query
+          description: Whitelist sắp xếp chống SQLi
+          schema:
+            type: string
+            enum: [newest, price_asc, price_desc, name_asc]
+            default: newest
+      responses:
+        '200':
+          description: Danh sách sản phẩm phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProductPublicSummary'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+  /products/{slug}:
+    get:
+      tags: [Catalog]
+      summary: Chi tiết sản phẩm ACTIVE theo slug (ảnh, biến thể SKU/giá/tồn, KM trực tiếp, đánh giá VISIBLE)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chi tiết sản phẩm công khai
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /flash-sales:
+    get:
+      tags: [Catalog]
+      summary: Danh sách sản phẩm Flash Sale đang diễn ra (public)
+      responses:
+        '200':
+          description: Danh sách chương trình Flash Sale và SKU kèm quota còn lại
+
+  /admin/categories:
+    get:
+      tags: [Catalog]
+      summary: Quản trị danh mục
+      x-roles: [ADMIN, WAREHOUSE_STAFF, ORDER_STAFF, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Toàn bộ danh mục
+    post:
+      tags: [Catalog]
+      summary: Tạo danh mục mới
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              properties:
+                name:
+                  type: string
+                slug:
+                  type: string
+                parentId:
+                  $ref: '#/components/schemas/BigIntId'
+                  nullable: true
+                sortOrder:
+                  type: integer
+      responses:
+        '201':
+          description: Tạo danh mục thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/categories/{categoryId}:
+    patch:
+      tags: [Catalog]
+      summary: Cập nhật / ẩn danh mục
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Cập nhật thành công
+
+  /admin/brands:
+    get:
+      tags: [Catalog]
+      summary: Danh sách thương hiệu (Admin)
+      x-roles: [ADMIN, WAREHOUSE_STAFF, ORDER_STAFF, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách thương hiệu
+    post:
+      tags: [Catalog]
+      summary: Tạo thương hiệu mới
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              properties:
+                name:
+                  type: string
+                slug:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '201':
+          description: Tạo thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/brands/{brandId}:
+    patch:
+      tags: [Catalog]
+      summary: Cập nhật / ẩn thương hiệu
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: brandId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Cập nhật thành công
+
+  /admin/colors:
+    get:
+      tags: [Catalog]
+      summary: Danh sách màu sắc
+      x-roles: [ADMIN, WAREHOUSE_STAFF, ORDER_STAFF, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách màu
+    post:
+      tags: [Catalog]
+      summary: Tạo màu sắc mới
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                hexCode:
+                  type: string
+                  pattern: '^#[0-9A-Fa-f]{6}$'
+      responses:
+        '201':
+          description: Tạo thành công
+
+  /admin/sizes:
+    get:
+      tags: [Catalog]
+      summary: Danh sách kích cỡ (CLOTHING/SHOE/ONE_SIZE)
+      x-roles: [ADMIN, WAREHOUSE_STAFF, ORDER_STAFF, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách kích cỡ
+    post:
+      tags: [Catalog]
+      summary: Tạo kích cỡ mới
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sizeCode, sizeType]
+              properties:
+                sizeCode:
+                  type: string
+                sizeType:
+                  type: string
+                  enum: [CLOTHING, SHOE, ONE_SIZE]
+                sortOrder:
+                  type: integer
+      responses:
+        '201':
+          description: Tạo thành công
+
+  /admin/products:
+    get:
+      tags: [Catalog]
+      summary: Danh sách sản phẩm Admin (gồm cả INACTIVE)
+      x-roles: [ADMIN, WAREHOUSE_STAFF, ORDER_STAFF, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, INACTIVE]
+      responses:
+        '200':
+          description: Danh sách sản phẩm phân trang
+    post:
+      tags: [Catalog]
+      summary: Tạo sản phẩm mới
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoryId, brandId, name, slug, gender]
+              properties:
+                categoryId:
+                  $ref: '#/components/schemas/BigIntId'
+                brandId:
+                  $ref: '#/components/schemas/BigIntId'
+                name:
+                  type: string
+                slug:
+                  type: string
+                description:
+                  type: string
+                gender:
+                  type: string
+                  enum: [MEN, WOMEN, UNISEX]
+                status:
+                  type: string
+                  enum: [ACTIVE, INACTIVE]
+      responses:
+        '201':
+          description: Tạo sản phẩm thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/products/{productId}:
+    get:
+      tags: [Catalog]
+      summary: Chi tiết sản phẩm kèm biến thể & ảnh (Admin)
+      x-roles: [ADMIN, WAREHOUSE_STAFF, ORDER_STAFF, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Chi tiết sản phẩm
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Catalog]
+      summary: Cập nhật / ẩn sản phẩm (soft deactivate, không xóa vật lý khi có giao dịch)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Cập nhật thành công
+
+  /admin/products/{productId}/variants:
+    post:
+      tags: [Catalog]
+      summary: Tạo biến thể SKU mới (tự tạo dòng inventory 1-1 trong cùng transaction)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [colorId, sizeId, sku, sellingPrice]
+              properties:
+                colorId:
+                  $ref: '#/components/schemas/BigIntId'
+                sizeId:
+                  $ref: '#/components/schemas/BigIntId'
+                sku:
+                  type: string
+                sellingPrice:
+                  $ref: '#/components/schemas/MoneyVnd'
+                lowStockThreshold:
+                  type: integer
+                  minimum: 0
+                  default: 5
+      responses:
+        '201':
+          description: Tạo biến thể và tồn kho khởi tạo thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/variants/{variantId}:
+    patch:
+      tags: [Catalog]
+      summary: Cập nhật giá bán hoặc trạng thái biến thể SKU
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: variantId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sellingPrice:
+                  $ref: '#/components/schemas/MoneyVnd'
+                status:
+                  type: string
+                  enum: [ACTIVE, INACTIVE]
+      responses:
+        '200':
+          description: Cập nhật thành công
+
+  /admin/products/{productId}/images:
+    post:
+      tags: [Catalog]
+      summary: Upload ảnh sản phẩm/biến thể (MIME jpeg/png/webp, <= 5MB)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                variantId:
+                  $ref: '#/components/schemas/BigIntId'
+                altText:
+                  type: string
+                sortOrder:
+                  type: integer
+                isPrimary:
+                  type: boolean
+      responses:
+        '201':
+          description: Upload thành công
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /admin/images/{imageId}:
+    delete:
+      tags: [Catalog]
+      summary: Xóa ảnh sản phẩm
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '204':
+          description: Đã xóa ảnh
+
+  # ==================== INVENTORY (FR-03) ====================
+  /admin/suppliers:
+    get:
+      tags: [Inventory]
+      summary: Danh sách nhà cung cấp
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách nhà cung cấp
+    post:
+      tags: [Inventory]
+      summary: Tạo nhà cung cấp mới
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                address:
+                  type: string
+      responses:
+        '201':
+          description: Tạo nhà cung cấp thành công
+
+  /admin/suppliers/{supplierId}:
+    patch:
+      tags: [Inventory]
+      summary: Cập nhật / ngưng hoạt động nhà cung cấp
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: supplierId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Cập nhật thành công
+
+  /admin/inventory:
+    get:
+      tags: [Inventory]
+      summary: Bảng tồn kho SKU (on_hand, reserved, available, average_cost, threshold)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: lowStockOnly
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Danh sách tồn kho phân trang
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/inventory/{variantId}/threshold:
+    patch:
+      tags: [Inventory]
+      summary: Cập nhật ngưỡng cảnh báo tồn thấp cho SKU
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: variantId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lowStockThreshold]
+              properties:
+                lowStockThreshold:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Cập nhật ngưỡng thành công
+
+  /admin/inventory/low-stock:
+    get:
+      tags: [Inventory]
+      summary: Danh sách SKU dưới ngưỡng cảnh báo (vw_low_stock)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách SKU cần nhập thêm
+
+  /admin/inventory/movements:
+    get:
+      tags: [Inventory]
+      summary: Lịch sử biến động kho (stock_movements) kèm tham chiếu chứng từ
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: variantId
+          in: query
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+        - name: movementType
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lịch sử biến động kho phân trang
+
+  /admin/stock-receipts:
+    get:
+      tags: [Inventory]
+      summary: Danh sách phiếu nhập kho
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách phiếu nhập
+    post:
+      tags: [Inventory]
+      summary: Tạo phiếu nhập kho nháp (DRAFT)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [supplierId, items]
+              properties:
+                supplierId:
+                  $ref: '#/components/schemas/BigIntId'
+                note:
+                  type: string
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [variantId, quantity, unitCost]
+                    properties:
+                      variantId:
+                        $ref: '#/components/schemas/BigIntId'
+                      quantity:
+                        type: integer
+                        minimum: 1
+                      unitCost:
+                        $ref: '#/components/schemas/UnitCostVnd'
+      responses:
+        '201':
+          description: Tạo phiếu nhập DRAFT thành công
+
+  /admin/stock-receipts/{receiptId}:
+    get:
+      tags: [Inventory]
+      summary: Chi tiết phiếu nhập kho
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: receiptId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Chi tiết phiếu nhập
+    patch:
+      tags: [Inventory]
+      summary: Sửa phiếu nhập kho (chỉ cho phép khi đang DRAFT)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: receiptId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Đã cập nhật phiếu DRAFT
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/stock-receipts/{receiptId}/post:
+    post:
+      tags: [Inventory]
+      summary: Chốt phiếu nhập kho (sp_receive_stock, cập nhật on_hand & giá vốn bình quân, bất biến sau post)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: receiptId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Đã chốt nhập kho thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/stock-issues:
+    get:
+      tags: [Inventory]
+      summary: Danh sách phiếu xuất kho
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách phiếu xuất
+    post:
+      tags: [Inventory]
+      summary: Tạo phiếu xuất kho ngoài đơn (MANUAL_OUT, DRAFT)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, items]
+              properties:
+                reason:
+                  type: string
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [variantId, quantity]
+                    properties:
+                      variantId:
+                        $ref: '#/components/schemas/BigIntId'
+                      quantity:
+                        type: integer
+                        minimum: 1
+      responses:
+        '201':
+          description: Tạo phiếu xuất DRAFT thành công
+
+  /admin/stock-issues/{issueId}/post:
+    post:
+      tags: [Inventory]
+      summary: Chốt phiếu xuất ngoài đơn (sp_issue_stock, chỉ trừ available, không chạm reserved)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: issueId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Đã chốt xuất kho
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/stock-checks:
+    get:
+      tags: [Inventory]
+      summary: Danh sách phiếu kiểm kê tồn kho
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách phiếu kiểm kê
+    post:
+      tags: [Inventory]
+      summary: Tạo phiếu kiểm kê (chụp expected_qty từ tồn hiện tại)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, items]
+              properties:
+                reason:
+                  type: string
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [variantId, countedQty]
+                    properties:
+                      variantId:
+                        $ref: '#/components/schemas/BigIntId'
+                      countedQty:
+                        type: integer
+                        minimum: 0
+                      note:
+                        type: string
+      responses:
+        '201':
+          description: Tạo phiếu kiểm kê DRAFT thành công
+
+  /admin/stock-checks/{checkId}/approve:
+    post:
+      tags: [Inventory]
+      summary: Duyệt và áp dụng điều chỉnh kiểm kê (sp_adjust_inventory, chống stale count & cấm dưới reserved)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: checkId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Đã điều chỉnh tồn kho
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ==================== SHOPPING & PRICING (FR-04) ====================
+  /wishlists:
+    get:
+      tags: [Shopping]
+      summary: Danh sách sản phẩm yêu thích của khách
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách sản phẩm yêu thích
+    post:
+      tags: [Shopping]
+      summary: Thêm sản phẩm vào yêu thích (idempotent)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId]
+              properties:
+                productId:
+                  $ref: '#/components/schemas/BigIntId'
+      responses:
+        '201':
+          description: Đã thêm yêu thích
+
+  /wishlists/{productId}:
+    delete:
+      tags: [Shopping]
+      summary: Xóa sản phẩm khỏi danh sách yêu thích
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '204':
+          description: Đã xóa khỏi yêu thích
+
+  /cart:
+    get:
+      tags: [Shopping]
+      summary: Lấy giỏ hàng ACTIVE của khách hiện tại
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Chi tiết giỏ hàng
+
+  /cart/items:
+    post:
+      tags: [Shopping]
+      summary: Thêm SKU vào giỏ hàng (kiểm ACTIVE & available)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [variantId, quantity]
+              properties:
+                variantId:
+                  $ref: '#/components/schemas/BigIntId'
+                quantity:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Đã cập nhật giỏ hàng
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /cart/items/{cartItemId}:
+    patch:
+      tags: [Shopping]
+      summary: Cập nhật số lượng dòng giỏ hàng (kiểm ownership & available)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: cartItemId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Shopping]
+      summary: Xóa dòng khỏi giỏ hàng
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: cartItemId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '204':
+          description: Đã xóa dòng giỏ hàng
+
+  /checkout/preview:
+    post:
+      tags: [Shopping]
+      summary: Xem trước giá, 5 loại KM, quà tặng, phân bổ voucher, phí ship 30k và freeship (Read-only, không giữ tồn)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutPreviewRequest'
+      responses:
+        '200':
+          description: Bảng phân rã giá phía server
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutPreviewResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ==================== PROMOTIONS (FR-05) ====================
+  /admin/promotions:
+    get:
+      tags: [Promotions]
+      summary: Danh sách chương trình khuyến mãi (5 loại) kèm thống kê lượt dùng
+      x-roles: [PROMOTION_STAFF, ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: type
+          in: query
+          schema:
+            $ref: '#/components/schemas/PromotionType'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, ACTIVE, PAUSED, ENDED]
+      responses:
+        '200':
+          description: Danh sách khuyến mãi phân trang
+    post:
+      tags: [Promotions]
+      summary: Tạo chương trình khuyến mãi (PERCENTAGE/FLASH_SALE/BUY_X_GET_Y/VOUCHER/FREE_SHIPPING)
+      x-roles: [PROMOTION_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type, discountType, discountValue, startAt, endAt]
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                type:
+                  $ref: '#/components/schemas/PromotionType'
+                discountType:
+                  type: string
+                  enum: [PERCENT, FIXED_AMOUNT, GIFT, FREE_SHIP]
+                discountValue:
+                  $ref: '#/components/schemas/MoneyVnd'
+                minOrderValue:
+                  $ref: '#/components/schemas/MoneyVnd'
+                maxDiscount:
+                  $ref: '#/components/schemas/MoneyVnd'
+                  nullable: true
+                startAt:
+                  type: string
+                  format: date-time
+                endAt:
+                  type: string
+                  format: date-time
+                usageLimit:
+                  type: integer
+                  nullable: true
+                perUserLimit:
+                  type: integer
+                  nullable: true
+                priority:
+                  type: integer
+                  default: 100
+                products:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      variantId:
+                        $ref: '#/components/schemas/BigIntId'
+                      quantityLimit:
+                        type: integer
+                        nullable: true
+                gifts:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      buyVariantId:
+                        $ref: '#/components/schemas/BigIntId'
+                      giftVariantId:
+                        $ref: '#/components/schemas/BigIntId'
+                      buyQty:
+                        type: integer
+                      giftQty:
+                        type: integer
+                      maxGiftPerOrder:
+                        type: integer
+                        nullable: true
+      responses:
+        '201':
+          description: Tạo chương trình thành công
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /admin/promotions/{promotionId}:
+    get:
+      tags: [Promotions]
+      summary: Chi tiết chương trình khuyến mãi
+      x-roles: [PROMOTION_STAFF, ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: promotionId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Chi tiết khuyến mãi
+    patch:
+      tags: [Promotions]
+      summary: Cập nhật cấu hình khuyến mãi (không làm sai lịch sử đơn cũ)
+      x-roles: [PROMOTION_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: promotionId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Cập nhật thành công
+
+  /admin/promotions/{promotionId}/status:
+    patch:
+      tags: [Promotions]
+      summary: Kích hoạt / tạm dừng / kết thúc chương trình khuyến mãi
+      x-roles: [PROMOTION_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: promotionId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [ACTIVE, PAUSED, ENDED]
+      responses:
+        '200':
+          description: Đã cập nhật trạng thái
+
+  /admin/vouchers:
+    get:
+      tags: [Promotions]
+      summary: Danh sách mã voucher
+      x-roles: [PROMOTION_STAFF, ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách voucher
+    post:
+      tags: [Promotions]
+      summary: Phát hành mã voucher mới gắn chương trình loại VOUCHER
+      x-roles: [PROMOTION_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [promotionId, code]
+              properties:
+                promotionId:
+                  $ref: '#/components/schemas/BigIntId'
+                code:
+                  type: string
+                usageLimit:
+                  type: integer
+                  nullable: true
+      responses:
+        '201':
+          description: Tạo mã voucher thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/vouchers/{voucherId}:
+    patch:
+      tags: [Promotions]
+      summary: Bật/tắt hoặc cập nhật hạn mức voucher
+      x-roles: [PROMOTION_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [ACTIVE, PAUSED, EXPIRED]
+                usageLimit:
+                  type: integer
+                  nullable: true
+      responses:
+        '200':
+          description: Cập nhật thành công
+
+  # ==================== ORDERS & COD (FR-06) ====================
+  /orders:
+    post:
+      tags: [Orders]
+      summary: Tạo đơn COD nguyên tử (khóa SKU+quà+quota ASC, giữ reserved, idempotent)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: Đặt đơn COD thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [Orders]
+      summary: Lịch sử đơn hàng cá nhân của khách
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+      responses:
+        '200':
+          description: Danh sách đơn cá nhân phân trang
+
+  /orders/{orderId}:
+    get:
+      tags: [Orders]
+      summary: Chi tiết đơn hàng cá nhân (snapshot + timeline, không trả unit_cost)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Chi tiết đơn hàng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /orders/{orderId}/cancel:
+    post:
+      tags: [Orders]
+      summary: Khách tự hủy đơn khi ở PENDING hoặc CONFIRMED (sp_cancel_order)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+      responses:
+        '200':
+          description: Đã hủy đơn, giải phóng reserved và lượt KM
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/orders:
+    get:
+      tags: [Orders]
+      summary: Danh sách đơn hàng vận hành (lọc trạng thái, ngày, mã đơn)
+      x-roles: [ORDER_STAFF, WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Danh sách đơn phân trang
+
+  /admin/orders/{orderId}:
+    get:
+      tags: [Orders]
+      summary: Chi tiết đơn hàng vận hành (unit_cost chỉ hiển thị cho WAREHOUSE_STAFF/ADMIN)
+      x-roles: [ORDER_STAFF, WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Chi tiết đơn hàng
+
+  /admin/orders/{orderId}/status:
+    patch:
+      tags: [Orders]
+      summary: Chuyển trạng thái đơn (CONFIRMED, PACKING, SHIPPING, DELIVERED, DELIVERY_FAILED)
+      x-roles: [ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [CONFIRMED, PACKING, SHIPPING, DELIVERED, DELIVERY_FAILED]
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Chuyển trạng thái thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/orders/{orderId}/issue-stock:
+    post:
+      tags: [Orders]
+      summary: Kho xuất hàng liên kết đơn đang PACKING (sp_issue_stock, giảm on_hand+reserved, snapshot unit_cost)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Xuất kho đơn hàng thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/orders/{orderId}/confirm-cod:
+    post:
+      tags: [Orders]
+      summary: Xác nhận thu tiền COD và chuyển đơn DELIVERED -> COMPLETED (sp_confirm_delivery, idempotent)
+      x-roles: [ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Đã xác nhận thu COD và hoàn thành đơn
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/orders/{orderId}/reconcile-return:
+    post:
+      tags: [Orders]
+      summary: Kho nhận và đối soát hàng hoàn do giao thất bại DELIVERY_FAILED (DEC-18)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                note:
+                  type: string
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [orderItemId, restockQty, damagedQty]
+                    properties:
+                      orderItemId:
+                        $ref: '#/components/schemas/BigIntId'
+                      restockQty:
+                        type: integer
+                        minimum: 0
+                      damagedQty:
+                        type: integer
+                        minimum: 0
+      responses:
+        '200':
+          description: Đã đối soát và nhập kho hàng đạt; mở điều kiện hủy đơn
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/orders/{orderId}/cancel:
+    post:
+      tags: [Orders]
+      summary: Nhân viên hủy đơn (PENDING/CONFIRMED/PACKING chưa xuất hoặc DELIVERY_FAILED đã đối soát kho)
+      x-roles: [ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+      responses:
+        '200':
+          description: Hủy đơn thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ==================== RETURNS, REFUNDS & REVIEWS (FR-07) ====================
+  /returns:
+    post:
+      tags: [Returns]
+      summary: Khách gửi yêu cầu đổi/trả hàng trong vòng 7 ngày từ delivered_at
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, type, reason, items]
+              properties:
+                orderId:
+                  $ref: '#/components/schemas/BigIntId'
+                type:
+                  type: string
+                  enum: [RETURN, EXCHANGE]
+                reason:
+                  type: string
+                  minLength: 5
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [orderItemId, quantity]
+                    properties:
+                      orderItemId:
+                        $ref: '#/components/schemas/BigIntId'
+                      quantity:
+                        type: integer
+                        minimum: 1
+                      exchangeVariantId:
+                        $ref: '#/components/schemas/BigIntId'
+                        nullable: true
+      responses:
+        '201':
+          description: Gửi yêu cầu đổi trả thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          description: Quá hạn 7 ngày hoặc đơn chưa giao thành công
+    get:
+      tags: [Returns]
+      summary: Danh sách yêu cầu đổi trả của khách hàng hiện tại
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách yêu cầu đổi trả
+
+  /returns/{returnId}:
+    get:
+      tags: [Returns]
+      summary: Chi tiết yêu cầu đổi trả cá nhân
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Chi tiết phiếu đổi trả
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/returns:
+    get:
+      tags: [Returns]
+      summary: Danh sách yêu cầu đổi trả (Admin/Order/Warehouse)
+      x-roles: [ORDER_STAFF, WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ReturnStatus'
+      responses:
+        '200':
+          description: Danh sách phiếu đổi trả phân trang
+
+  /admin/returns/{returnId}:
+    get:
+      tags: [Returns]
+      summary: Chi tiết phiếu đổi trả (kèm tính toán hoàn tiền dự kiến)
+      x-roles: [ORDER_STAFF, WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Chi tiết phiếu đổi trả
+
+  /admin/returns/{returnId}/approve:
+    post:
+      tags: [Returns]
+      summary: Duyệt yêu cầu đổi trả (REQUESTED -> APPROVED)
+      x-roles: [ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                isStoreFault:
+                  type: boolean
+                  default: false
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Đã duyệt yêu cầu
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/returns/{returnId}/reject:
+    post:
+      tags: [Returns]
+      summary: Từ chối yêu cầu đổi trả (REQUESTED -> REJECTED)
+      x-roles: [ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+      responses:
+        '200':
+          description: Đã từ chối yêu cầu
+
+  /admin/returns/{returnId}/receive:
+    post:
+      tags: [Returns]
+      summary: Kho xác nhận đã nhận hàng trả (APPROVED -> RECEIVED)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Đã ghi nhận nhận hàng trả
+
+  /admin/returns/{returnId}/inspect:
+    post:
+      tags: [Returns]
+      summary: Kho kiểm định chất lượng hàng trả và nhập lại hàng GOOD theo giá vốn gốc (sp_process_return)
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [returnItemId, condition, acceptedQty, restockQty]
+                    properties:
+                      returnItemId:
+                        $ref: '#/components/schemas/BigIntId'
+                      condition:
+                        $ref: '#/components/schemas/InspectionCondition'
+                      acceptedQty:
+                        type: integer
+                        minimum: 0
+                      restockQty:
+                        type: integer
+                        minimum: 0
+                      inspectionNote:
+                        type: string
+      responses:
+        '200':
+          description: Đã kiểm định và cập nhật tồn kho (chỉ hàng GOOD)
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/returns/{returnId}/resolve:
+    post:
+      tags: [Returns]
+      summary: Chốt xử lý đổi trả (sp_process_refund hoặc tạo đơn thay thế EXCHANGE chống double count)
+      x-roles: [ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refundShipping:
+                  type: boolean
+                  description: Chỉ có hiệu lực khi trả toàn đơn và isStoreFault = true (DEC-14).
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Đã chốt hoàn tiền / tạo đơn thay thế thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /reviews:
+    post:
+      tags: [Reviews]
+      summary: Khách tạo đánh giá 1-5 sao cho dòng đơn hàng đã nhận (DELIVERED/COMPLETED)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderItemId, rating]
+              properties:
+                orderItemId:
+                  $ref: '#/components/schemas/BigIntId'
+                rating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                content:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '201':
+          description: Tạo đánh giá thành công
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          description: Không đủ điều kiện đánh giá (chưa nhận hàng)
+
+  /reviews/{reviewId}:
+    patch:
+      tags: [Reviews]
+      summary: Khách sửa đánh giá của chính mình (kiểm ownership)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: reviewId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                content:
+                  type: string
+      responses:
+        '200':
+          description: Cập nhật đánh giá thành công
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/reviews/{reviewId}/status:
+    patch:
+      tags: [Reviews]
+      summary: Admin ẩn hoặc khôi phục đánh giá vi phạm (BR-53)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: reviewId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [VISIBLE, HIDDEN]
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Đã cập nhật trạng thái kiểm duyệt
+
+  # ==================== REPORTS (FR-08) ====================
+  /admin/reports/revenue:
+    get:
+      tags: [Reports]
+      summary: Báo cáo doanh thu ngày/tháng/năm (hàng hóa thuần, tách phí ship, trừ hoàn tiền theo ngày hoàn, Asia/Ho_Chi_Minh)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DateFromParam'
+        - $ref: '#/components/parameters/DateToParam'
+        - name: granularity
+          in: query
+          schema:
+            type: string
+            enum: [day, month, year]
+            default: day
+      responses:
+        '200':
+          description: Dữ liệu doanh thu
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/reports/profit:
+    get:
+      tags: [Reports]
+      summary: Báo cáo lợi nhuận gộp (Doanh thu thuần - Net COGS tính cả quà & đảo hàng restock)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DateFromParam'
+        - $ref: '#/components/parameters/DateToParam'
+        - name: granularity
+          in: query
+          schema:
+            type: string
+            enum: [day, month, year]
+            default: month
+      responses:
+        '200':
+          description: Dữ liệu lợi nhuận gộp
+
+  /admin/reports/best-sellers:
+    get:
+      tags: [Reports]
+      summary: Báo cáo sản phẩm bán chạy (SL bán ròng tách riêng SL quà tặng)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DateFromParam'
+        - $ref: '#/components/parameters/DateToParam'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Danh sách sản phẩm bán chạy
+
+  /admin/reports/inventory:
+    get:
+      tags: [Reports]
+      summary: Báo cáo tồn kho, giá trị tồn và danh sách SKU dưới ngưỡng
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Tổng hợp tồn kho & giá trị tồn
+
+  /admin/reports/customers:
+    get:
+      tags: [Reports]
+      summary: Báo cáo thống kê khách hàng (số đơn, giá trị mua ròng)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DateFromParam'
+        - $ref: '#/components/parameters/DateToParam'
+      responses:
+        '200':
+          description: Thống kê khách hàng
+
+  /admin/reports/promotions:
+    get:
+      tags: [Reports]
+      summary: Báo cáo hiệu quả khuyến mãi (lượt dùng, tổng giảm, doanh thu liên quan - không suy diễn nhân quả)
+      x-roles: [PROMOTION_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DateFromParam'
+        - $ref: '#/components/parameters/DateToParam'
+      responses:
+        '200':
+          description: Thống kê chương trình khuyến mãi
+
+  /admin/reports/order-status:
+    get:
+      tags: [Reports]
+      summary: Báo cáo số lượng đơn hàng theo trạng thái
+      x-roles: [ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DateFromParam'
+        - $ref: '#/components/parameters/DateToParam'
+      responses:
+        '200':
+          description: Thống kê đơn hàng theo trạng thái

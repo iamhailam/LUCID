@@ -1,0 +1,27 @@
+# Tùy chọn chạy PostgreSQL 16 dự phòng bằng Docker Desktop (DEC-21)
+# Khuyến nghị vẫn cài đặt PostgreSQL 16/17 + pgAdmin 4 trực tiếp trên Windows cho đồ án CSDL.
+# Trước khi chạy, tạo file .env từ .env.example và đặt POSTGRES_PASSWORD cục bộ của riêng bạn.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lucid-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Hay dat POSTGRES_PASSWORD trong file .env cuc bo}
+      POSTGRES_DB: ${POSTGRES_DB:-lucid_dev}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - lucid_pgdata:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-lucid_dev}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  lucid_pgdata:
