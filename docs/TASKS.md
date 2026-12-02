@@ -262,6 +262,7 @@
 - **Phụ thuộc**: `T29` + **Gate 4** (Project Owner duyệt dịch vụ/chi phí).
 - **Subtasks**: `T30.1` Kiểm lại docs & giá hiện tại của Vercel/Render/Neon/Cloudinary, xin xác nhận; `T30.2` Cấu hình deploy, danh sách env không secret, SSL DB, CORS/Cookie HTTPS, migration + seed demo an toàn, Cloudinary persistent upload; `T30.3` Smoke test trên URL HTTPS thật cho 5 vai trò & checkout.
 - **Bằng chứng**. Đã xác minh local 9 migration, seed demo, TLS, phiên 5 vai trò và giao dịch COD qua HTTPS. Project Owner đã duyệt gói demo và commit `477bae4` đã lên GitHub. Còn xác thực cloud, hoàn tất kiểm tra Cloudinary và chạy Gate 5 trên URL thật. [Kiểm thử](TEST_REPORT.md#3-kiểm-thử-chuẩn-bị-triển-khai-t30) · [Triển khai](DEPLOYMENT.md) · [BLK-01](BLOCKERS.md)
+- **Hồi quy Vercel Import**. Đã sửa cách khai báo rewrite và xác minh đọc tĩnh cùng thứ tự định tuyến khi build. [Bằng chứng](TEST_REPORT.md#kiểm-tra-hồi-quy-vercel-import)
 - **Tiêu chí nghiệm thu**: **Gate 5** — URL HTTPS thật hoạt động với FE/BE/DB thật và dữ liệu demo có bằng chứng smoke test; không công khai credential admin; nếu thiếu tài khoản/quyền báo `BLOCKED` kèm checklist thao tác (không bịa URL).
 
 #### `T31` — Nghiệm thu cuối, tài liệu và bảo vệ đồ án (`DONE` — kiểm toán local)

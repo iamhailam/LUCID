@@ -11,10 +11,7 @@ if (
 }
 
 export const config = {
-  rewrites: [
-    { source: '/api/v1/:path*', destination: `${apiOrigin.origin}/api/v1/:path*` },
-    { source: '/(.*)', destination: '/index.html' },
-  ],
+  rewrites: [{ source: '/(.*)', destination: '/index.html' }],
   headers: [
     {
       source: '/(.*)',
@@ -26,3 +23,10 @@ export const config = {
     },
   ],
 };
+
+// Git import reads the exported object statically. Add the API rewrite when
+// Vercel evaluates the file with the build environment.
+config.rewrites.unshift({
+  source: '/api/v1/:path*',
+  destination: `${apiOrigin.origin}/api/v1/:path*`,
+});

@@ -158,3 +158,7 @@
 - Project Owner đã duyệt gói miễn phí. `git push origin main` thành công và `git ls-remote` xác nhận commit phát hành `477bae4` đã có trên GitHub.
 - Trên Neon tạm, TLS, 9 migration, chạy lại migration và seed danh mục đạt. Seed vận hành chưa đạt trong lần thử và kết nối bị reset khi chạy lại. Trên Cloudinary tạm, adapter tải được PNG nhưng CDN trả HTTP `401` khi tải lại. [TEST_REPORT.md](TEST_REPORT.md#4-kiểm-thử-với-nhà-cung-cấp-cloud-t30)
 - Gate 5 còn chờ xác thực để tạo dịch vụ Render/Vercel cho bản demo và chạy lại các thao tác cần xác minh trên URL công khai. [BLOCKERS.md](BLOCKERS.md)
+
+### `[2026-12-02]` — `T30`: Sửa lỗi `destination` khi Vercel Import
+
+- Vercel đã đọc được repository và thư mục `frontend`. Đã chuyển rewrite động sang lúc build để form Import đọc được cấu hình SPA tĩnh. Bộ phân tích cấu hình của Vercel, lint, 9 bài test frontend và build đều đạt. Còn xác minh lại form Import và URL công khai. [TEST_REPORT.md](TEST_REPORT.md#kiểm-tra-hồi-quy-vercel-import)

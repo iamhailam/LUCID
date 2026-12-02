@@ -226,6 +226,7 @@
   - Database: **Neon** (Free Postgres tier có SSL & branching) — phương án dự phòng: **Supabase Postgres** (Free tier).
   - Ảnh: **Cloudinary** (Free tier).
 - **Rà soát `T30` (2026-12-02)**. Đã kiểm tra điều khoản và hạn mức các gói demo. PostgreSQL yêu cầu TLS có xác thực chứng chỉ và API kết nối bằng role `lucid_app`. Bản phát hành `477bae4` đã lên `origin/main`. Còn xác thực tài khoản cloud để triển khai. [DEPLOYMENT.md](DEPLOYMENT.md)
+- **Import Git trên Vercel**. Đối tượng cấu hình xuất ra chứa fallback SPA có thể đọc tĩnh. Khi build thực thi cấu hình, thêm rewrite tới `LUCID_API_ORIGIN` ở đầu danh sách để API cùng origin được ưu tiên. [Kiểm thử cấu hình](TEST_REPORT.md#kiểm-tra-hồi-quy-vercel-import)
 
 ---
 

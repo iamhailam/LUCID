@@ -120,7 +120,7 @@
 | `NFR-06` | Truy vấn/API phổ biến `< 2s` trên môi trường test; `EXPLAIN ANALYZE` cho index | `T04, T16` | `T16, T29` | `NOT RUN` |
 | `NFR-07` | Responsive 375/768/1440, 4 trạng thái UI, keyboard focus, label, contrast, Luxury Minimalism | `T18–T27` | `T18–T28` | `NOT RUN` |
 | `NFR-08` | Kiến trúc Modular Monolith sạch, 1 tầng transaction, không mock chức năng đã nghiệm thu | `T03, T06, T18` | `T17, T28, T31` | `NOT RUN` |
-| `NFR-09` | `.env.example`, migration reproducible, `pg_dump`/`pg_restore` test, HTTPS deploy, `README` Windows | `T03, T04, T29, T30` | `T29, T30, T31` | Backup/restore `PASS` local. Migration qua TLS chạy thành công trên `lucid_test` của Neon. HTTPS công khai `BLOCKED`. [TEST_REPORT.md](TEST_REPORT.md) · [BLK-01](BLOCKERS.md) |
+| `NFR-09` | `.env.example`, migration reproducible, `pg_dump`/`pg_restore` test, HTTPS deploy, `README` Windows | `T03, T04, T29, T30` | `T29, T30, T31` | Backup/restore `PASS` local. Migration Neon qua TLS và hồi quy cấu hình Vercel `PASS`. HTTPS công khai `BLOCKED`. [TEST_REPORT.md](TEST_REPORT.md) · [BLK-01](BLOCKERS.md) |
 | `NFR-10` | Không sao chép tài sản Gucci, ảnh có bản quyền hợp lệ, dữ liệu demo rõ ràng, bảo vệ admin demo | `T01, T05, T18, T30` | `T28, T30, T31` | `NOT RUN` |
 
 ---

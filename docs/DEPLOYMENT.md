@@ -2,7 +2,7 @@
 
 ## 1. Tài khoản và gói dịch vụ
 
-Project Owner đã duyệt gói miễn phí cho bản demo. Commit phát hành `477bae4` đã lên `origin/main`. Xác thực tài khoản cloud và cấp quyền kết nối repository `iamhailam/LUCID` cho Render và Vercel. Nhập thông tin đăng nhập và secret trực tiếp trong dashboard hoặc môi trường dòng lệnh riêng.
+Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` của `iamhailam/LUCID` trên Render và Vercel. Nhập thông tin đăng nhập và secret trực tiếp trong dashboard hoặc môi trường dòng lệnh riêng.
 
 | Dịch vụ | Gói dự kiến cho đồ án, kiểm tra ngày 2026-12-02 |
 | --- | --- |
@@ -46,8 +46,8 @@ Project Owner đã duyệt gói miễn phí cho bản demo. Commit phát hành `
 
 ## 4. Cấu hình Vercel
 
-1. Import cùng repository. Đặt **Root Directory** là `frontend`, **Framework Preset** là Vite và **Node.js Version** là 24.x.
-2. Đặt biến Production `LUCID_API_ORIGIN` thành origin HTTPS của API Render. Frontend lấy `VITE_API_BASE_URL=/api/v1` theo mặc định. `frontend/vercel.js` chuyển tiếp đường dẫn `/api/v1/*` tới Render và dùng `index.html` cho các đường dẫn React Router. Trình duyệt nhận cookie từ cùng origin với frontend. [Vercel Programmatic Configuration](https://vercel.com/docs/project-configuration/vercel-ts), [Vercel Rewrites](https://vercel.com/docs/routing/rewrites)
+1. Import nhánh `main` mới nhất. Đặt **Root Directory** là `frontend`, **Framework Preset** là Vite và **Node.js Version** là 24.x. Nếu form Import cũ đang báo `rewrites[0]` thiếu `destination`, mở lại trang Import để lấy cấu hình mới nhất. [Vercel Import](https://vercel.com/new)
+2. Trước khi deploy, đặt biến Production `LUCID_API_ORIGIN` thành origin HTTPS của API Render đã tạo ở bước 3, gồm scheme và host. Frontend lấy `VITE_API_BASE_URL=/api/v1` theo mặc định. `frontend/vercel.js` khai báo fallback `index.html` để bước Import đọc tĩnh và thêm rewrite `/api/v1/*` tới Render khi chạy build. Trình duyệt nhận cookie từ cùng origin với frontend. [Vercel Programmatic Configuration](https://vercel.com/docs/project-configuration/vercel-ts), [Vercel Rewrites](https://vercel.com/docs/routing/rewrites)
 3. Sau khi có domain Vercel, đối chiếu `CORS_ORIGIN` trên Render với domain thực tế và cập nhật nếu khác. Mở `/api/v1/ready` trên Vercel và xác nhận phản hồi JSON. Tải trực tiếp `/products` và `/admin/orders` để xác minh định tuyến và chuyển hướng đăng nhập.
 
 ## 5. Smoke test trên URL HTTPS đã deploy

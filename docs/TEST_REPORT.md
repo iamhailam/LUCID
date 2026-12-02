@@ -77,3 +77,9 @@ Ngày 2026-12-02, Project Owner đã duyệt dùng các gói demo miễn phí. `
 | Render + Vercel · Smoke test HTTPS công khai | `NOT RUN` | Chưa có phiên xác thực để tạo hoặc kiểm tra dịch vụ phát hành. [BLK-01](BLOCKERS.md) |
 
 Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình cấp tài nguyên tạm tại [Neon Claimable](https://neon.com/claimable-neon) và [Cloudinary Claimable Cloud](https://cloudinary.com/documentation/claimable_cloud_provisioning).
+
+### Kiểm tra hồi quy Vercel Import
+
+- Form Import báo `rewrites[0]` thiếu `destination`. Trên bản cũ, `@vercel/static-config` 3.4.4 từ chối biểu thức `TemplateLiteral` ở đích rewrite API.
+- Bản sửa `PASS` với hai cách đọc. Bộ đọc tĩnh và `@vercel/routing-utils` chấp nhận fallback SPA khi thiếu biến build. Khi thực thi cấu hình với origin HTTPS hợp lệ, `/api/v1/auth/session` khớp rewrite Render trước fallback SPA.
+- Lint frontend, 9/9 bài test và build Vite đều `PASS`. Xác minh lại form Import và bản triển khai trên dashboard đang chờ.
