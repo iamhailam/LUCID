@@ -1,14 +1,14 @@
 # LUCID — Kịch bản Trình diễn & Bảo vệ Đồ án (Demo Script 10 Phút)
 
 ## Chuẩn bị trước khi trình diễn
-1. Đảm bảo PostgreSQL 16.16 đang chạy (`localhost:5432`), Backend API chạy tại `http://localhost:4000`, Frontend chạy tại `http://localhost:5173`.
-2. Kiểm tra nhanh trạng thái hệ thống tại `http://localhost:5173/system-status` (cả `/health` và `/ready` đều xanh `200 OK`).
+1. Có thể trình diễn trực tiếp trên URL production HTTPS **`https://lucid-fashion-boutique.netlify.app`** hoặc môi trường cục bộ (`localhost:5432` PostgreSQL 16.16, `localhost:4000` API, `localhost:5173` Frontend).
+2. Kiểm tra nhanh trạng thái hệ thống tại `/system-status` (cả `/health` và `/ready` đều xanh `200 OK`).
 3. Chuẩn bị sẵn các email tài khoản mẫu 5 vai trò (`customer1@lucid.local`, `admin@lucid.local`, `warehouse@lucid.local`, `orders@lucid.local`, `promo@lucid.local`) với mật khẩu cấu hình cục bộ trong `backend/.env` (`SEED_DEMO_PASSWORD`).
 
 ---
 
 ## Phần 1 — Trải nghiệm Storefront Khách hàng (3 phút)
-1. **Trang chủ (`/`)**: Giới thiệu phong cách Luxury & Minimalism (`#111111`, `#F6F4EF`, `#B49B72`, serif `Cormorant Garamond`), thanh 9 danh mục, dải Flash Sale thời gian thực và 6 thương hiệu đối tác.
+1. **Trang chủ (`/`)**: Giới thiệu phong cách Luxury & Minimalism (`#111111`, `#F6F4EF`, `#B49B72`, serif `Cormorant Garamond`), Hero hai nút Mua sắm Nữ/Nam, 4 ô ảnh studio Curated Edit, thanh 9 danh mục, dải Flash Sale thời gian thực và 16 thương hiệu thời trang/thể thao (121 sản phẩm / 765 SKU).
 2. **Bộ sưu tập (`/products`) & Flash Sale (`/flash-sale`)**: Lọc theo Giới tính / Danh mục / Màu / Size / Giá; xem đồng hồ đếm ngược và thanh tiến độ suất Flash Sale thật.
 3. **Chi tiết sản phẩm (`/products/:slug`)**: Đổi màu và kích cỡ để thấy SKU, giá và **số lượng tồn khả dụng thật** thay đổi tức thời.
 4. **Giỏ hàng → Thanh toán COD (`/cart` → `/checkout`)**:

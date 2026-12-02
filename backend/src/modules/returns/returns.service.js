@@ -380,7 +380,12 @@ export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
       throw AppError.badRequest('INCOMPLETE_INSPECTION', 'Cần nhập kết quả kiểm định cho toàn bộ dòng sản phẩm của phiếu trả.');
     }
 
+    const seenReturnItemIds = new Set();
     for (const it of items) {
+      if (seenReturnItemIds.has(it.returnItemId)) {
+        throw AppError.badRequest('DUPLICATE_RETURN_ITEM', 'Danh sách kiểm định chứa dòng sản phẩm bị trùng lặp.');
+      }
+      seenReturnItemIds.add(it.returnItemId);
       const row = riMap.get(it.returnItemId);
       if (!row) {
         throw AppError.badRequest('INVALID_RETURN_ITEM', 'Dòng kiểm định không thuộc phiếu đổi trả này.');

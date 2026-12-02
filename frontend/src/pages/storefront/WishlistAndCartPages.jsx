@@ -6,6 +6,7 @@ import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button, EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
 import { formatVnd } from '../../utils/format.js';
+import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
 export function WishlistPage() {
   const { refreshWishlist } = useCart();
@@ -71,10 +72,12 @@ export function WishlistPage() {
                 <Link to={`/products/${item.slug}`} className="aspect-[3/4] overflow-hidden bg-cream">
                   {item.primaryImageUrl && (
                     <img
-                      src={item.primaryImageUrl}
+                      src={optimizeImageUrl(item.primaryImageUrl, { width: 480, quality: 75 })}
+                      onError={handleOptimizedImageError(item.primaryImageUrl)}
                       alt={item.name}
                       loading="lazy"
-                      className="h-full w-full object-cover"
+                      decoding="async"
+                      className={`h-full w-full ${isStudioCutoutUrl(item.primaryImageUrl) ? 'object-contain p-3' : 'object-cover'}`}
                     />
                   )}
                 </Link>
@@ -181,7 +184,16 @@ export function CartPage() {
                       to={`/products/${it.slug}`}
                       className="h-28 w-22 shrink-0 overflow-hidden border border-border bg-cream"
                     >
-                      {it.imageUrl && <img src={it.imageUrl} alt={it.productName} className="h-full w-full object-cover" />}
+                      {it.imageUrl && (
+                        <img
+                          src={optimizeImageUrl(it.imageUrl, { width: 240, quality: 72 })}
+                          onError={handleOptimizedImageError(it.imageUrl)}
+                          alt={it.productName}
+                          loading="lazy"
+                          decoding="async"
+                          className={`h-full w-full ${isStudioCutoutUrl(it.imageUrl) ? 'object-contain p-1.5' : 'object-cover'}`}
+                        />
+                      )}
                     </Link>
 
                     <div className="flex min-w-0 flex-1 flex-col justify-between">

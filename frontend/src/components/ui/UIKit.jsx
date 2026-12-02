@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, AlertTriangle, RefreshCw, X, ChevronLeft, ChevronRight, PackageOpen } from 'lucide-react';
 import { formatVnd, getStatusMeta } from '../../utils/format.js';
+import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
 export function Button({
   children,
@@ -19,7 +20,7 @@ export function Button({
     primary: 'bg-ink text-canvas hover:bg-neutral-800 border border-ink',
     secondary: 'bg-canvas text-ink border border-ink hover:bg-cream',
     ghost: 'bg-transparent text-ink border border-transparent hover:bg-cream',
-    bronze: 'bg-bronze text-canvas border border-bronze hover:bg-bronze-text',
+    bronze: 'bg-bronze text-ink border border-bronze hover:bg-bronze-text hover:text-canvas',
     danger: 'bg-red-700 text-canvas border border-red-700 hover:bg-red-800',
     subtle: 'bg-cream text-ink border border-border hover:border-ink',
   };
@@ -340,6 +341,8 @@ export function ProductCard({ product, isWishlisted = false, onToggleWishlist })
   const minP = Number(product.minPrice ?? product.min_price ?? 0);
   const maxP = Number(product.maxPrice ?? product.max_price ?? minP);
   const imgUrl = product.primaryImageUrl || product.primary_image_url;
+  const optimizedImgUrl = optimizeImageUrl(imgUrl, { width: 520, quality: 75 });
+  const isStudioCutout = isStudioCutoutUrl(imgUrl);
   const inStock = product.inStock ?? Number(product.totalAvailable ?? product.total_available ?? 0) > 0;
 
   return (
@@ -348,10 +351,14 @@ export function ProductCard({ product, isWishlisted = false, onToggleWishlist })
         <Link to={`/products/${product.slug}`} className="block h-full w-full">
           {imgUrl ? (
             <img
-              src={imgUrl}
+              src={optimizedImgUrl}
+              onError={handleOptimizedImageError(imgUrl)}
               alt={product.name}
               loading="lazy"
-              className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.04]"
+              decoding="async"
+              className={`h-full w-full transition-transform duration-700 group-hover:scale-[1.04] ${
+                isStudioCutout ? 'object-contain p-3' : 'object-cover object-center'
+              }`}
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center font-serif text-lg tracking-widest text-muted">

@@ -23,12 +23,11 @@ export function SystemStatusPage() {
     <main className="min-h-screen bg-cream px-4 py-16 text-ink">
       <section className="mx-auto max-w-2xl border border-border bg-canvas p-8 sm:p-12">
         <p className="text-xs tracking-[0.25em] text-bronze-text uppercase">
-          Luxury / Minimalism · Foundation T03
+          Luxury &amp; Minimalism · Trạng thái hệ thống
         </p>
         <h1 className="mt-3 font-serif text-4xl font-normal tracking-[0.2em]">L U C I D</h1>
         <p className="mt-4 text-sm leading-relaxed text-muted-strong">
-          Môi trường khởi tạo Modular Monolith (React + Vite + Tailwind CSS v4 + Express +
-          PostgreSQL). Trang này kiểm tra trực tiếp hai endpoint sức khỏe hệ thống thực tế.
+          Kiểm tra trực tiếp trạng thái hoạt động của máy chủ API và kết nối cơ sở dữ liệu PostgreSQL.
         </p>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2">

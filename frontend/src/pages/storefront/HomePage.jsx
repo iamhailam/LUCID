@@ -7,6 +7,7 @@ import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button, ErrorState, ProductCard, ProductGridSkeleton } from '../../components/ui/UIKit.jsx';
 import { formatVnd } from '../../utils/format.js';
+import { handleOptimizedImageError, optimizeImageUrl } from '../../utils/imageUrl.js';
 
 const SPOTLIGHT_TILES = [
   {
@@ -133,8 +134,11 @@ export function HomePage() {
       {/* 1. Full-Bleed Editorial Hero (High-Fashion Dual CTA) */}
       <section className="relative h-[76vh] min-h-[540px] max-h-[760px] w-full overflow-hidden bg-ink text-canvas sm:h-[82vh] sm:min-h-[620px] sm:max-h-[820px]">
         <img
-          src={heroImage}
+          src={optimizeImageUrl(heroImage, { width: 1440, quality: 78 })}
+          onError={handleOptimizedImageError(heroImage)}
           alt="Bộ sưu tập thời trang tối giản LUCID Thu Đông"
+          fetchPriority="high"
+          decoding="async"
           className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
         />
         <div
@@ -194,9 +198,12 @@ export function HomePage() {
             <Link key={tile.title} to={tile.to} className="group flex flex-col text-center">
               <div className="aspect-[3/4] w-full overflow-hidden border border-border bg-cream/60 p-4">
                 <img
-                  src={tile.img}
+                  src={optimizeImageUrl(tile.img, { width: 520, quality: 78 })}
+                  onError={handleOptimizedImageError(tile.img)}
                   alt={tile.title}
-                  className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.04]"
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-contain object-center transition-transform duration-700 group-hover:scale-[1.04]"
                 />
               </div>
               <h3 className="mt-4 font-serif text-xl font-medium text-ink transition-colors group-hover:text-bronze-text">
@@ -238,8 +245,11 @@ export function HomePage() {
       {/* 4. Secondary Full-Bleed Campaign Banner (Sportwear & Outerwear) */}
       <section className="relative mt-16 overflow-hidden bg-ink text-canvas">
         <img
-          src={secondaryBannerImage}
+          src={optimizeImageUrl(secondaryBannerImage, { width: 1440, quality: 75 })}
+          onError={handleOptimizedImageError(secondaryBannerImage)}
           alt="Outerwear và Sneaker Đa Thương Hiệu tại LUCID"
+          loading="lazy"
+          decoding="async"
           className="absolute inset-0 h-full w-full object-cover object-center opacity-50"
         />
         <div className="relative mx-auto flex max-w-7xl flex-col items-center px-4 py-20 text-center sm:px-6 lg:px-8 lg:py-24">
@@ -301,7 +311,7 @@ export function HomePage() {
                 return (
                   <Link
                     key={`${fs.promotionId}-${fs.variantId}`}
-                    to={`/products/${fs.productSlug || fs.product_slug}`}
+                    to={`/products/${fs.slug || fs.productSlug || fs.product_slug}`}
                     className="group flex flex-col justify-between border border-white/15 bg-white/5 p-4 transition-colors hover:border-bronze"
                   >
                     <div>

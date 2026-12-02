@@ -40,9 +40,9 @@ Môi trường đo: Windows local, PostgreSQL 16.16 (`lucid_dev`, 24 sản phẩ
 - [x] `npm --prefix backend test` — **PASS (24/24 test cases trên `lucid_test`, phủ đủ `TC-01` → `TC-22`)**
 - [x] `npm --prefix frontend run lint` — **PASS (0 lỗi)**
 - [x] `npm --prefix frontend run build` — **PASS (Vite 8 production bundle)**
-- [x] `npm --prefix frontend test` — **PASS (4/4 unit tests)**
+- [x] `npm --prefix frontend test` — **PASS (11/11 unit tests)**
 - [x] Kiểm thử E2E trình duyệt thật + Responsive (`1440`/`768`/`375`) — **PASS (`docs/E2E_REPORT.md`)**
 - [x] Quét Secret & `npm audit` — **PASS (0 secret, 0 vulnerabilities)**
 - [x] Diễn tập `pg_dump` / `pg_restore` — **PASS**
 - [x] Cấu hình phát hành và smoke test HTTPS local. [TEST_REPORT.md](TEST_REPORT.md#3-kiểm-thử-chuẩn-bị-triển-khai-t30)
-- [ ] Gate 5 trên URL HTTPS công khai, gồm kiểm tra Cloudinary. [BLK-01](BLOCKERS.md)
+- [x] Gate 5 trên URL HTTPS công khai (`https://lucid-fashion-boutique.netlify.app`), Supabase `LUCID`, Netlify Blobs & Image CDN. [TEST_REPORT.md](TEST_REPORT.md#5-triển-khai-production-https--smoke-test-trực-tiếp-t30--gate-5-pass)

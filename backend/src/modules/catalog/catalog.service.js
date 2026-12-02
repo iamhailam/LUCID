@@ -171,7 +171,7 @@ export async function getPublicProductBySlug(slug) {
   }
   const p = prodRes.rows[0];
 
-  const [variantsRes, imagesRes, reviewsRes, promoRes] = await Promise.all([
+  const [variantsRes, imagesRes, reviewsRes, ratingSummaryRes, promoRes] = await Promise.all([
     pool.query(
       `SELECT pv.variant_id, pv.sku, pv.selling_price,
               co.color_id, co.name AS color_name, co.hex_code,
@@ -200,6 +200,13 @@ export async function getPublicProductBySlug(slug) {
       [p.product_id]
     ),
     pool.query(
+      `SELECT COUNT(*)::int AS total_reviews,
+              COALESCE(ROUND(AVG(rating)::numeric, 1), 0)::float8 AS avg_rating
+       FROM reviews
+       WHERE product_id = $1 AND status = 'VISIBLE'`,
+      [p.product_id]
+    ),
+    pool.query(
       `SELECT pr.promotion_id, pr.name, pr.type, pr.discount_type, pr.discount_value, pr.max_discount,
               pr.start_at, pr.end_at, pp.variant_id, pp.quantity_limit, pp.quantity_used
        FROM promotions pr
@@ -209,15 +216,21 @@ export async function getPublicProductBySlug(slug) {
          AND pr.status = 'ACTIVE'
          AND pr.type IN ('PERCENTAGE', 'FLASH_SALE')
          AND NOW() BETWEEN pr.start_at AND pr.end_at
-       ORDER BY pr.priority ASC, pr.promotion_id ASC`,
+       UNION ALL
+       SELECT pr.promotion_id, pr.name, pr.type, pr.discount_type, pr.discount_value, pr.max_discount,
+              pr.start_at, pr.end_at, pg.buy_variant_id AS variant_id, NULL::int AS quantity_limit, 0 AS quantity_used
+       FROM promotions pr
+       JOIN promotion_gifts pg ON pg.promotion_id = pr.promotion_id
+       JOIN product_variants pv ON pv.variant_id = pg.buy_variant_id
+       WHERE pv.product_id = $1
+         AND pr.status = 'ACTIVE'
+         AND pr.type = 'BUY_X_GET_Y'
+         AND NOW() BETWEEN pr.start_at AND pr.end_at`,
       [p.product_id]
     ),
   ]);
 
-  const ratings = reviewsRes.rows.map((r) => r.rating);
-  const avgRating = ratings.length
-    ? Number((ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1))
-    : 0;
+  const ratingStats = ratingSummaryRes.rows[0] || { total_reviews: 0, avg_rating: 0 };
 
   return {
     productId: p.product_id,
@@ -259,7 +272,7 @@ export async function getPublicProductBySlug(slug) {
       quotaRemaining:
         pr.quantity_limit != null ? Math.max(0, pr.quantity_limit - pr.quantity_used) : null,
     })),
-    ratingSummary: { average: avgRating, count: ratings.length },
+    ratingSummary: { average: Number(ratingStats.avg_rating || 0), count: Number(ratingStats.total_reviews || 0) },
     reviews: reviewsRes.rows.map((rv) => ({
       reviewId: rv.review_id,
       rating: rv.rating,
@@ -298,6 +311,7 @@ export async function listActiveFlashSales() {
     productId: r.product_id,
     productName: r.product_name,
     slug: r.slug,
+    productSlug: r.slug,
     primaryImageUrl: r.primary_image_url,
     variantId: r.variant_id,
     sku: r.sku,

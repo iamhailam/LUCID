@@ -530,11 +530,18 @@ export async function updateAdminOrderStatus(orderId, actorId, actorRoles, { sta
 
   await withTransaction(
     async (client) => {
-      const ordRes = await client.query('SELECT order_id, status FROM orders WHERE order_id = $1 FOR UPDATE', [
-        orderId,
-      ]);
+      const ordRes = await client.query(
+        'SELECT order_id, status, return_reconciled_at FROM orders WHERE order_id = $1 FOR UPDATE',
+        [orderId]
+      );
       if (ordRes.rowCount === 0) {
         throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại.');
+      }
+      if (status === 'SHIPPING' && ordRes.rows[0].status === 'DELIVERY_FAILED' && ordRes.rows[0].return_reconciled_at) {
+        throw AppError.conflict(
+          'ALREADY_RECONCILED',
+          'Đơn giao thất bại đã được kho đối soát và hoàn hàng về kho, không thể tiếp tục giao lại.'
+        );
       }
 
       if (status === 'SHIPPING') {
@@ -664,7 +671,12 @@ export async function reconcileFailedDeliveryReturn(orderId, actorId, actorRoles
       // Mặc định nhập lại toàn bộ hàng đạt chuẩn nếu payload không truyền chi tiết từng dòng
       const restockPlan = [];
       if (Array.isArray(items) && items.length > 0) {
+        const seenOrderItemIds = new Set();
         for (const it of items) {
+          if (seenOrderItemIds.has(it.orderItemId)) {
+            throw AppError.badRequest('DUPLICATE_ORDER_ITEM', 'Danh sách đối soát chứa dòng sản phẩm bị trùng lặp.');
+          }
+          seenOrderItemIds.add(it.orderItemId);
           const oi = oiMap.get(it.orderItemId);
           if (!oi) {
             throw AppError.badRequest('INVALID_ORDER_ITEM', 'Dòng sản phẩm không thuộc đơn hàng này.');

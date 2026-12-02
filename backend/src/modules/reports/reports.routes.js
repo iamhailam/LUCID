@@ -1,7 +1,14 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { parsePagination } from '../../utils/pagination.js';
 import * as reportsService from './reports.service.js';
+
+const optionalDateQuery = z
+  .union([z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/), z.literal('')])
+  .optional()
+  .transform((v) => (v ? v : null));
 
 export function createReportsRouter() {
   const router = Router();
@@ -15,24 +22,48 @@ export function createReportsRouter() {
     }
   );
 
-  router.get('/admin/reports/revenue', authenticate, requireRoles('ADMIN'), async (req, res) => {
-    res.status(200).json(
-      await reportsService.getRevenueReport({
-        granularity: req.query.granularity === 'month' ? 'month' : 'day',
-        from: req.query.from || null,
-        to: req.query.to || null,
-      })
-    );
-  });
+  router.get(
+    '/admin/reports/revenue',
+    authenticate,
+    requireRoles('ADMIN'),
+    validate({
+      query: z.object({
+        granularity: z.enum(['day', 'month', 'year', '']).optional(),
+        from: optionalDateQuery,
+        to: optionalDateQuery,
+      }),
+    }),
+    async (req, res) => {
+      const q = req.validatedQuery;
+      res.status(200).json(
+        await reportsService.getRevenueReport({
+          granularity: q.granularity || 'day',
+          from: q.from,
+          to: q.to,
+        })
+      );
+    }
+  );
 
-  router.get('/admin/reports/profit', authenticate, requireRoles('ADMIN'), async (req, res) => {
-    res.status(200).json(
-      await reportsService.getProfitReport({
-        from: req.query.from || null,
-        to: req.query.to || null,
-      })
-    );
-  });
+  router.get(
+    '/admin/reports/profit',
+    authenticate,
+    requireRoles('ADMIN'),
+    validate({
+      query: z.object({
+        from: optionalDateQuery,
+        to: optionalDateQuery,
+      }),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await reportsService.getProfitReport({
+          from: req.validatedQuery.from,
+          to: req.validatedQuery.to,
+        })
+      );
+    }
+  );
 
   router.get(
     '/admin/reports/best-sellers',

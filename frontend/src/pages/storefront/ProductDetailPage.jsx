@@ -7,6 +7,7 @@ import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
 import { formatDate, formatVnd, GENDER_LABELS } from '../../utils/format.js';
+import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
 export function ProductDetailPage() {
   const { slug } = useParams();
@@ -184,7 +185,14 @@ export function ProductDetailPage() {
         <div className="space-y-4 lg:col-span-7">
           <div className="aspect-[3/4] w-full overflow-hidden border border-border bg-cream">
             {activeImage ? (
-              <img src={activeImage} alt={product.name} className="h-full w-full object-cover object-center" />
+              <img
+                src={optimizeImageUrl(activeImage, { width: 1080, quality: 82 })}
+                onError={handleOptimizedImageError(activeImage)}
+                alt={product.name}
+                fetchPriority="high"
+                decoding="async"
+                className={`h-full w-full object-center ${isStudioCutoutUrl(activeImage) ? 'object-contain p-6' : 'object-cover'}`}
+              />
             ) : (
               <div className="flex h-full items-center justify-center font-serif text-3xl tracking-[0.3em] text-muted">
                 LUCID
@@ -199,11 +207,18 @@ export function ProductDetailPage() {
                   key={img.imageId}
                   type="button"
                   onClick={() => setActiveImage(img.imageUrl)}
-                  className={`aspect-[3/4] overflow-hidden border ${
+                  className={`aspect-[3/4] overflow-hidden border bg-cream ${
                     activeImage === img.imageUrl ? 'border-ink' : 'border-border opacity-75 hover:opacity-100'
                   }`}
                 >
-                  <img src={img.imageUrl} alt={img.altText || product.name} className="h-full w-full object-cover" />
+                  <img
+                    src={optimizeImageUrl(img.imageUrl, { width: 220, quality: 70 })}
+                    onError={handleOptimizedImageError(img.imageUrl)}
+                    alt={img.altText || product.name}
+                    loading="lazy"
+                    decoding="async"
+                    className={`h-full w-full ${isStudioCutoutUrl(img.imageUrl) ? 'object-contain p-1.5' : 'object-cover'}`}
+                  />
                 </button>
               ))}
             </div>

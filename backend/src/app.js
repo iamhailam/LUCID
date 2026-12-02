@@ -42,7 +42,8 @@ export function createApp({ dbHealthCheck = checkDatabaseHealth } = {}) {
       const asset = await readUploadedImage(req.params.key);
       if (!asset) {
         return res.status(404).json({
-          error: { code: 'NOT_FOUND', message: 'Không tìm thấy tệp hình ảnh.' },
+          code: 'NOT_FOUND',
+          message: 'Không tìm thấy tệp hình ảnh.',
         });
       }
       res.set('Content-Type', asset.mime);

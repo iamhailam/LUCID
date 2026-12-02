@@ -44,13 +44,16 @@ export async function updateReview(userId, reviewId, { rating, content }) {
     throw AppError.conflict('REVIEW_HIDDEN', 'Đánh giá đã bị ẩn bởi quản trị viên nên không thể chỉnh sửa.');
   }
 
+  const hasContent = content !== undefined;
+  const normalizedContent = hasContent ? (content && content.trim() ? content.trim() : null) : null;
+
   const res = await pool.query(
     `UPDATE reviews
      SET rating = COALESCE($1, rating),
-         content = COALESCE($2, content)
-     WHERE review_id = $3
+         content = CASE WHEN $2::boolean THEN $3 ELSE content END
+     WHERE review_id = $4
      RETURNING review_id, order_item_id, product_id, user_id, rating, content, status, created_at, updated_at`,
-    [rating ?? null, content !== undefined ? content : null, reviewId]
+    [rating ?? null, hasContent, normalizedContent, reviewId]
   );
   return res.rows[0];
 }

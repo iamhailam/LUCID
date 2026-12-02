@@ -12,6 +12,14 @@
   node_bundler = "esbuild"
   external_node_modules = ["pg-native"]
 
+[images]
+  remote_images = [
+    'https://images\.unsplash\.com/.*',
+    'https://cdn\.dummyjson\.com/.*',
+    'https://thumb\.wikimedia\.org/.*',
+    'https://upload\.wikimedia\.org/.*',
+  ]
+
 [[headers]]
   for = "/*"
   [headers.values]

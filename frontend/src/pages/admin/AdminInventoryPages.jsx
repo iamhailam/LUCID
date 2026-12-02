@@ -16,13 +16,18 @@ import {
 import { formatDateTime, formatVnd } from '../../utils/format.js';
 
 const MOVEMENT_TYPE_LABELS = {
+  RECEIPT: 'Nhập kho',
   RECEIPT_IN: 'Nhập kho',
   ORDER_RESERVE: 'Giữ hàng cho đơn',
   ORDER_ISSUE: 'Xuất bán đơn hàng',
+  ORDER_RELEASE: 'Giải phóng giữ hàng',
   ORDER_CANCEL_RELEASE: 'Giải phóng giữ hàng',
+  MANUAL_ISSUE: 'Xuất kho ngoài đơn',
   MANUAL_OUT: 'Xuất kho ngoài đơn',
+  STOCK_ADJUST: 'Điều chỉnh kiểm kê',
   CHECK_ADJUST: 'Điều chỉnh kiểm kê',
   RETURN_RESTOCK: 'Nhập lại hàng trả',
+  DELIVERY_FAILED_RESTOCK: 'Nhập hàng giao thất bại',
   FAILED_DELIVERY_RECONCILE: 'Nhập hàng giao thất bại',
 };
 
@@ -233,10 +238,21 @@ export function AdminStockReceiptsPage() {
   const [postingId, setPostingId] = useState(null);
   const [confirmPostId, setConfirmPostId] = useState(null);
 
+  const [skuSearch, setSkuSearch] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [note, setNote] = useState('');
   const [lines, setLines] = useState([{ variantId: '', quantity: 10, unitCost: '250000.0000' }]);
   const [saving, setSaving] = useState(false);
+
+  const searchSkus = async (keyword) => {
+    setSkuSearch(keyword);
+    try {
+      const res = await api.get('/admin/variants/search', { query: { q: keyword, limit: 80 } });
+      setSkus(res?.data || []);
+    } catch {
+      // ignore transient search error
+    }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -244,7 +260,7 @@ export function AdminStockReceiptsPage() {
       const [rRes, sRes, invRes] = await Promise.all([
         api.get('/admin/stock-receipts', { query: { limit: 30 } }),
         api.get('/admin/suppliers'),
-        api.get('/admin/inventory', { query: { limit: 100 } }),
+        api.get('/admin/variants/search', { query: { limit: 80 } }),
       ]);
       setReceipts(rRes?.data || []);
       setSuppliers(sRes?.data || []);
@@ -372,17 +388,25 @@ export function AdminStockReceiptsPage() {
           </div>
 
           <div className="space-y-3 border border-border bg-cream/40 p-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase">Danh sách SKU nhập</p>
-              <Button
-                variant="subtle"
-                size="xs"
-                onClick={() =>
-                  setLines([...lines, { variantId: String(skus[0]?.variantId || ''), quantity: 5, unitCost: '200000.0000' }])
-                }
-              >
-                + Thêm dòng
-              </Button>
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="Tìm SKU nhập kho"
+                  placeholder="Tìm mã SKU / tên SP..."
+                  value={skuSearch}
+                  onChange={(e) => searchSkus(e.target.value)}
+                />
+                <Button
+                  variant="subtle"
+                  size="xs"
+                  onClick={() =>
+                    setLines([...lines, { variantId: String(skus[0]?.variantId || ''), quantity: 5, unitCost: '200000.0000' }])
+                  }
+                >
+                  + Thêm dòng
+                </Button>
+              </div>
             </div>
             {lines.map((line, idx) => (
               <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
@@ -474,18 +498,31 @@ export function AdminStockIssuesPage() {
   const [skus, setSkus] = useState([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  const [skuSearch, setSkuSearch] = useState('');
   const [reason, setReason] = useState('');
   const [variantId, setVariantId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [saving, setSaving] = useState(false);
   const [confirmPostId, setConfirmPostId] = useState(null);
 
+  const searchSkus = async (keyword) => {
+    setSkuSearch(keyword);
+    try {
+      const res = await api.get('/admin/variants/search', { query: { q: keyword, limit: 80 } });
+      const list = res?.data || [];
+      setSkus(list);
+      if (list[0]) setVariantId(String(list[0].variantId));
+    } catch {
+      // ignore transient error
+    }
+  };
+
   const load = async () => {
     setLoading(true);
     try {
       const [iRes, invRes] = await Promise.all([
         api.get('/admin/stock-issues', { query: { limit: 30 } }),
-        api.get('/admin/inventory', { query: { limit: 100 } }),
+        api.get('/admin/variants/search', { query: { limit: 80 } }),
       ]);
       setIssues(iRes?.data || []);
       setSkus(invRes?.data || []);
@@ -583,6 +620,12 @@ export function AdminStockIssuesPage() {
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu xuất kho ngoài đơn">
         <form onSubmit={handleCreate} className="space-y-4">
+          <Input
+            label="Tìm nhanh SKU / Sản phẩm (765 SKU)"
+            placeholder="Nhập LUC-0119, Nike, Adidas..."
+            value={skuSearch}
+            onChange={(e) => searchSkus(e.target.value)}
+          />
           <Select label="Chọn SKU" value={variantId} onChange={(e) => setVariantId(e.target.value)}>
             {skus.map((s) => (
               <option key={s.variantId} value={s.variantId}>
@@ -628,18 +671,34 @@ export function AdminStockChecksPage() {
   const [skus, setSkus] = useState([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  const [skuSearch, setSkuSearch] = useState('');
   const [reason, setReason] = useState('');
   const [variantId, setVariantId] = useState('');
   const [countedQty, setCountedQty] = useState(0);
   const [saving, setSaving] = useState(false);
   const [confirmApproveId, setConfirmApproveId] = useState(null);
 
+  const searchSkus = async (keyword) => {
+    setSkuSearch(keyword);
+    try {
+      const res = await api.get('/admin/variants/search', { query: { q: keyword, limit: 80 } });
+      const list = res?.data || [];
+      setSkus(list);
+      if (list[0]) {
+        setVariantId(String(list[0].variantId));
+        setCountedQty(list[0].quantityOnHand);
+      }
+    } catch {
+      // ignore transient error
+    }
+  };
+
   const load = async () => {
     setLoading(true);
     try {
       const [cRes, invRes] = await Promise.all([
         api.get('/admin/stock-checks', { query: { limit: 30 } }),
-        api.get('/admin/inventory', { query: { limit: 100 } }),
+        api.get('/admin/variants/search', { query: { limit: 80 } }),
       ]);
       setChecks(cRes?.data || []);
       setSkus(invRes?.data || []);
@@ -738,6 +797,12 @@ export function AdminStockChecksPage() {
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu kiểm kê kho">
         <form onSubmit={handleCreate} className="space-y-4">
+          <Input
+            label="Tìm nhanh SKU / Sản phẩm (765 SKU)"
+            placeholder="Nhập mã SKU hoặc tên sản phẩm..."
+            value={skuSearch}
+            onChange={(e) => searchSkus(e.target.value)}
+          />
           <Select
             label="Chọn SKU kiểm đếm"
             value={variantId}

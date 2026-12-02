@@ -78,18 +78,40 @@ export function createOrdersRouter() {
 
   // ======================== ADMIN / STAFF ORDERS (T14) ========================
 
-  router.get('/admin/orders', authenticate, requireRoles(...ORDER_READ_ROLES), async (req, res) => {
-    const pg = parsePagination(req.query);
-    res.status(200).json(
-      await ordersService.listAdminOrders({
-        status: req.query.status,
-        search: req.query.search,
-        from: req.query.from,
-        to: req.query.to,
-        ...pg,
-      })
-    );
-  });
+  router.get(
+    '/admin/orders',
+    authenticate,
+    requireRoles(...ORDER_READ_ROLES),
+    validate({
+      query: z.object({
+        status: z.string().max(40).optional(),
+        search: z.string().max(120).optional(),
+        from: z
+          .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal('')])
+          .optional()
+          .transform((v) => (v ? v : undefined)),
+        to: z
+          .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal('')])
+          .optional()
+          .transform((v) => (v ? v : undefined)),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const pg = parsePagination(req.query);
+      const q = req.validatedQuery;
+      res.status(200).json(
+        await ordersService.listAdminOrders({
+          status: q.status || undefined,
+          search: q.search || undefined,
+          from: q.from,
+          to: q.to,
+          ...pg,
+        })
+      );
+    }
+  );
 
   router.get(
     '/admin/orders/:orderId',

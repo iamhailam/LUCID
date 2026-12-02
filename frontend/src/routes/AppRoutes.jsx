@@ -132,6 +132,7 @@ export function AppRoutes() {
       >
         <Route index element={<AdminDashboardPage />} />
         <Route path="reports" element={<AdminReportsPage />} />
+        <Route path="profile" element={<AccountProfilePage />} />
 
         <Route
           path="orders"

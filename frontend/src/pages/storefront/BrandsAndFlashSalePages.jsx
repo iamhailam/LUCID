@@ -4,6 +4,7 @@ import { ArrowRight, Clock, Zap } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
 import { formatVnd } from '../../utils/format.js';
+import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
 export function BrandsPage() {
   const [brands, setBrands] = useState([]);
@@ -156,22 +157,26 @@ export function FlashSalePage() {
               return (
                 <Link
                   key={`${item.promotionId}-${item.variantId}`}
-                  to={`/products/${item.productSlug || item.product_slug}`}
+                  to={`/products/${item.slug || item.productSlug || item.product_slug}`}
                   className="group flex flex-col border border-border bg-canvas transition-colors hover:border-ink"
                 >
                   <div className="relative aspect-[3/4] overflow-hidden bg-cream">
                     {(item.imageUrl || item.primaryImageUrl) && (
                       <img
-                        src={item.imageUrl || item.primaryImageUrl}
+                        src={optimizeImageUrl(item.imageUrl || item.primaryImageUrl, { width: 520, quality: 75 })}
+                        onError={handleOptimizedImageError(item.imageUrl || item.primaryImageUrl)}
                         alt={item.productName || item.product_name}
                         loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        decoding="async"
+                        className={`h-full w-full transition-transform duration-500 group-hover:scale-105 ${
+                          isStudioCutoutUrl(item.imageUrl || item.primaryImageUrl) ? 'object-contain p-3' : 'object-cover'
+                        }`}
                       />
                     )}
                     <div className="absolute top-3 left-3">
                       <CountdownBadge endAt={item.endAt || item.end_at} />
                     </div>
-                    <span className="absolute top-3 right-3 bg-bronze px-2 py-0.5 text-[11px] font-semibold text-canvas">
+                    <span className="absolute top-3 right-3 bg-bronze-text px-2 py-0.5 text-[11px] font-semibold text-canvas">
                       {dType === 'PERCENT' ? `-${dVal}%` : `-${formatVnd(dVal)}`}
                     </span>
                   </div>

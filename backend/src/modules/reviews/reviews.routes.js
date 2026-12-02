@@ -47,17 +47,38 @@ export function createReviewsRouter() {
   );
 
   // Admin moderation
-  router.get('/admin/reviews', authenticate, requireRoles('ADMIN'), async (req, res) => {
-    const pg = parsePagination(req.query);
-    res.status(200).json(
-      await reviewsService.listAdminReviews({
-        status: req.query.status,
-        rating: req.query.rating,
-        productId: req.query.productId,
-        ...pg,
-      })
-    );
-  });
+  router.get(
+    '/admin/reviews',
+    authenticate,
+    requireRoles('ADMIN'),
+    validate({
+      query: z.object({
+        status: z.enum(['VISIBLE', 'HIDDEN', '']).optional(),
+        rating: z
+          .union([z.string().regex(/^[1-5]$/), z.literal('')])
+          .optional()
+          .transform((v) => (v ? Number(v) : undefined)),
+        productId: z
+          .union([z.string().regex(/^\d+$/), z.literal('')])
+          .optional()
+          .transform((v) => (v ? v : undefined)),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const pg = parsePagination(req.query);
+      const q = req.validatedQuery;
+      res.status(200).json(
+        await reviewsService.listAdminReviews({
+          status: q.status || undefined,
+          rating: q.rating,
+          productId: q.productId,
+          ...pg,
+        })
+      );
+    }
+  );
 
   router.patch(
     '/admin/reviews/:reviewId/status',

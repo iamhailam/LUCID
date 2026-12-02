@@ -94,6 +94,19 @@ export function CheckoutPage() {
     bootstrap();
   }, [bootstrap]);
 
+const VOUCHER_REASON_LABELS = {
+  VOUCHER_NOT_FOUND: 'Mã voucher không tồn tại',
+  VOUCHER_INACTIVE: 'Mã voucher đang tạm ngưng',
+  VOUCHER_EXPIRED: 'Mã voucher đã hết hạn hoặc chưa đến thời gian áp dụng',
+  VOUCHER_LIMIT_EXCEEDED: 'Mã voucher đã hết lượt sử dụng',
+  VOUCHER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt áp dụng cho mã này',
+  VOUCHER_MIN_ORDER_NOT_MET: 'Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã',
+};
+
+function formatVoucherReason(reason) {
+  return VOUCHER_REASON_LABELS[reason] || reason || 'Không đủ điều kiện áp dụng';
+}
+
   const handleApplyVoucher = async (e) => {
     e.preventDefault();
     const code = voucherInput.trim().toUpperCase();
@@ -103,7 +116,7 @@ export function CheckoutPage() {
       if (res.voucherStatus.applied) {
         toast.success(`Đã áp dụng mã ${res.voucherStatus.code}.`);
       } else {
-        toast.error(`Mã ${res.voucherStatus.code} không áp dụng được (${res.voucherStatus.reason}).`);
+        toast.error(`Mã ${res.voucherStatus.code} không áp dụng được: ${formatVoucherReason(res.voucherStatus.reason)}.`);
       }
     }
   };
@@ -160,8 +173,8 @@ export function CheckoutPage() {
       toast.success(`Đặt hàng thành công! Mã đơn ${order.order_code}.`);
       navigate(`/order-success/${order.order_id}`);
     } catch (err) {
-      if (err.code === 'PRICE_CHANGED') {
-        toast.error('Giá hoặc ưu đãi vừa thay đổi. Hệ thống đang cập nhật lại bảng tính mới nhất.');
+      if (['PRICE_CHANGED', 'GIFT_OUT_OF_STOCK', 'FLASH_SALE_QUOTA_EXCEEDED'].includes(err.code)) {
+        toast.error(err.message || 'Giá hoặc ưu đãi vừa thay đổi. Hệ thống đang cập nhật lại bảng tính mới nhất.');
         await loadPreview(appliedVoucherCode);
       } else {
         toast.error(err.message);
@@ -339,7 +352,7 @@ export function CheckoutPage() {
               >
                 {preview.voucherStatus.applied
                   ? `✓ Đã áp dụng voucher ${preview.voucherStatus.code}.`
-                  : `✗ Không áp dụng được mã ${preview.voucherStatus.code} (${preview.voucherStatus.reason}).`}
+                  : `✗ Không áp dụng được mã ${preview.voucherStatus.code}: ${formatVoucherReason(preview.voucherStatus.reason)}.`}
               </p>
             )}
           </section>

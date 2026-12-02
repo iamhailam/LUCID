@@ -100,6 +100,29 @@ export async function listLowStock() {
   return res.rows.map(formatInventoryRow);
 }
 
+export async function searchVariants({ search = '', limit = 50, includeCost = false }) {
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+  const params = [];
+  let where = '';
+  if (search && search.trim()) {
+    params.push(`%${search.trim().toLowerCase()}%`);
+    where = 'WHERE LOWER(sku) LIKE $1 OR LOWER(product_name) LIKE $1 OR LOWER(brand_name) LIKE $1';
+  }
+  params.push(safeLimit);
+  const res = await pool.query(
+    `SELECT * FROM vw_inventory_summary ${where} ORDER BY variant_id ASC LIMIT $${params.length}`,
+    params
+  );
+  return res.rows.map((r) => {
+    const row = formatInventoryRow(r);
+    if (!includeCost) {
+      delete row.averageCost;
+      delete row.inventoryValue;
+    }
+    return row;
+  });
+}
+
 export async function updateLowStockThreshold(variantId, lowStockThreshold) {
   const res = await pool.query(
     `UPDATE inventory SET low_stock_threshold = $1 WHERE variant_id = $2 RETURNING *`,

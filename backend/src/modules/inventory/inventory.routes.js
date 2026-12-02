@@ -6,6 +6,11 @@ import { parsePagination } from '../../utils/pagination.js';
 import * as inventoryService from './inventory.service.js';
 
 const WH_ROLES = ['WAREHOUSE_STAFF', 'ADMIN'];
+const STAFF_READ_ROLES = ['ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
+const optionalBigIntQuery = z
+  .union([z.string().regex(/^\d+$/), z.literal('')])
+  .optional()
+  .transform((v) => (v ? v : undefined));
 
 export function createInventoryRouter() {
   const router = Router();
@@ -85,16 +90,40 @@ export function createInventoryRouter() {
     }
   );
 
-  router.get('/admin/inventory/movements', authenticate, requireRoles(...WH_ROLES), async (req, res) => {
-    const pg = parsePagination(req.query);
-    res.status(200).json(
-      await inventoryService.listMovements({
-        variantId: req.query.variantId,
-        movementType: req.query.movementType,
-        ...pg,
-      })
-    );
+  router.get('/admin/variants/search', authenticate, requireRoles(...STAFF_READ_ROLES), async (req, res) => {
+    const includeCost = req.user.roles.includes('ADMIN') || req.user.roles.includes('WAREHOUSE_STAFF');
+    res.status(200).json({
+      data: await inventoryService.searchVariants({
+        search: req.query.q || req.query.search || '',
+        limit: req.query.limit,
+        includeCost,
+      }),
+    });
   });
+
+  router.get(
+    '/admin/inventory/movements',
+    authenticate,
+    requireRoles(...WH_ROLES),
+    validate({
+      query: z.object({
+        variantId: optionalBigIntQuery,
+        movementType: z.string().max(40).optional(),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const pg = parsePagination(req.query);
+      res.status(200).json(
+        await inventoryService.listMovements({
+          variantId: req.validatedQuery.variantId,
+          movementType: req.validatedQuery.movementType || undefined,
+          ...pg,
+        })
+      );
+    }
+  );
 
   // Stock receipts (T09)
   router.get('/admin/stock-receipts', authenticate, requireRoles(...WH_ROLES), async (req, res) => {
@@ -178,6 +207,16 @@ export function createInventoryRouter() {
     res.status(200).json(await inventoryService.listStockIssues(parsePagination(req.query)));
   });
 
+  router.get(
+    '/admin/stock-issues/:issueId',
+    authenticate,
+    requireRoles(...WH_ROLES),
+    validate({ params: z.object({ issueId: bigIntIdSchema }) }),
+    async (req, res) => {
+      res.status(200).json(await inventoryService.getStockIssueDetail(req.validatedParams.issueId));
+    }
+  );
+
   router.post(
     '/admin/stock-issues',
     authenticate,
@@ -214,6 +253,16 @@ export function createInventoryRouter() {
   router.get('/admin/stock-checks', authenticate, requireRoles(...WH_ROLES), async (req, res) => {
     res.status(200).json(await inventoryService.listStockChecks(parsePagination(req.query)));
   });
+
+  router.get(
+    '/admin/stock-checks/:checkId',
+    authenticate,
+    requireRoles(...WH_ROLES),
+    validate({ params: z.object({ checkId: bigIntIdSchema }) }),
+    async (req, res) => {
+      res.status(200).json(await inventoryService.getStockCheckDetail(req.validatedParams.checkId));
+    }
+  );
 
   router.post(
     '/admin/stock-checks',

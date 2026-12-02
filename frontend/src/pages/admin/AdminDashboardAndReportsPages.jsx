@@ -19,6 +19,7 @@ import {
   ErrorState,
   Input,
   LoadingSkeleton,
+  Pagination,
   Select,
   StatusBadge,
 } from '../../components/ui/UIKit.jsx';
@@ -219,6 +220,52 @@ export function AdminDashboardPage() {
             )}
           </section>
         )}
+
+        {data?.promotions && (
+          <section className="border border-border bg-canvas p-6 lg:col-span-2">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-xl font-semibold text-ink">
+                Hiệu suất Khuyến mãi đang theo dõi ({data.promotions.length})
+              </h2>
+              <Link to="/admin/promotions" className="text-xs font-medium text-bronze-text hover:underline">
+                Quản lý khuyến mãi →
+              </Link>
+            </div>
+            {data.promotions.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-strong">Chưa có chương trình khuyến mãi nào.</p>
+            ) : (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[600px] text-left text-xs">
+                  <thead className="border-b border-border bg-cream/60 uppercase">
+                    <tr>
+                      <th className="px-3 py-2.5">Chương trình</th>
+                      <th className="px-3 py-2.5">Loại</th>
+                      <th className="px-3 py-2.5">Trạng thái</th>
+                      <th className="px-3 py-2.5 text-right">Lượt dùng</th>
+                      <th className="px-3 py-2.5 text-right">Tổng giảm</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {data.promotions.map((p) => (
+                      <tr key={p.promotion_id}>
+                        <td className="px-3 py-2.5 font-medium">{p.name}</td>
+                        <td className="px-3 py-2.5">{PROMO_TYPE_LABELS[p.type] || p.type}</td>
+                        <td className="px-3 py-2.5">
+                          <StatusBadge status={p.status} />
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          {p.active_usage_count}
+                          {p.usage_limit ? ` / ${p.usage_limit}` : ''}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-bronze-text">{formatVnd(p.total_discount_amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );
@@ -242,27 +289,48 @@ export function AdminReportsPage() {
   const [granularity, setGranularity] = useState('day');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [reportData, setReportData] = useState(null);
+  const [custPage, setCustPage] = useState(1);
+  const [reportState, setReportState] = useState({ tab: null, data: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const reportData = reportState.tab === tab ? reportState.data : null;
+
+  useEffect(() => {
+    if (availableTabs.length > 0 && !availableTabs.some((t) => t.key === tab)) {
+      setTab(availableTabs[0].key);
+    }
+  }, [availableTabs, tab]);
+
+  const handleSelectTab = (nextTab) => {
+    if (nextTab === tab) return;
+    setLoading(true);
+    setError(null);
+    setReportState({ tab: null, data: null });
+    setTab(nextTab);
+  };
+
   const loadReport = useCallback(async () => {
     setLoading(true);
-    setReportData(null);
+    setReportState({ tab: null, data: null });
     setError(null);
     try {
       const query = {};
       if (from) query.from = from;
       if (to) query.to = to;
       if (tab === 'revenue') query.granularity = granularity;
+      if (tab === 'customers') {
+        query.page = custPage;
+        query.limit = 20;
+      }
       const res = await api.get(`/admin/reports/${tab}`, { query });
-      setReportData(res);
+      setReportState({ tab, data: res });
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [tab, granularity, from, to]);
+  }, [tab, granularity, from, to, custPage]);
 
   useEffect(() => {
     loadReport();
@@ -283,7 +351,7 @@ export function AdminReportsPage() {
           <button
             key={t.key}
             type="button"
-            onClick={() => setTab(t.key)}
+            onClick={() => handleSelectTab(t.key)}
             className={`px-3.5 py-2 text-xs font-medium transition-colors ${
               tab === t.key ? 'bg-ink text-canvas' : 'border border-border bg-canvas text-ink hover:border-ink'
             }`}
@@ -301,6 +369,7 @@ export function AdminReportsPage() {
               <Select label="Kỳ gộp" value={granularity} onChange={(e) => setGranularity(e.target.value)}>
                 <option value="day">Theo ngày</option>
                 <option value="month">Theo tháng</option>
+                <option value="year">Theo năm</option>
               </Select>
             </div>
           )}
@@ -323,7 +392,7 @@ export function AdminReportsPage() {
       ) : !reportData ? null : (
         <div className="space-y-6">
           {/* REVENUE TAB */}
-          {tab === 'revenue' && (
+          {tab === 'revenue' && reportData.summary && (
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <KpiCard accent label="Doanh thu hàng thuần" value={formatVnd(reportData.summary.netMerchandiseRevenue)} />
@@ -347,7 +416,7 @@ export function AdminReportsPage() {
                     {(reportData.series || []).map((r, i) => (
                       <tr key={i}>
                         <td className="px-4 py-3 font-medium">
-                          {r.report_month || formatDate(r.report_date)}
+                          {r.report_year || r.report_month || formatDate(r.report_date)}
                         </td>
                         <td className="px-4 py-3 text-right">{r.order_count}</td>
                         <td className="px-4 py-3 text-right">{formatVnd(r.gross_merchandise_revenue)}</td>
@@ -363,7 +432,7 @@ export function AdminReportsPage() {
           )}
 
           {/* PROFIT TAB */}
-          {tab === 'profit' && (
+          {tab === 'profit' && reportData.summary && (
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <KpiCard accent label="Lợi nhuận gộp" value={formatVnd(reportData.summary.grossProfit)} />
@@ -478,32 +547,35 @@ export function AdminReportsPage() {
 
           {/* CUSTOMERS TAB */}
           {tab === 'customers' && (
-            <div className="overflow-x-auto border border-border bg-canvas">
-              <table className="w-full min-w-[640px] text-left text-xs">
-                <thead className="border-b border-border bg-cream/60 uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Khách hàng</th>
-                    <th className="px-4 py-3">Email</th>
-                    <th className="px-4 py-3 text-right">Đơn hoàn tất</th>
-                    <th className="px-4 py-3 text-right">Chi tiêu thuần</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border tabular-nums">
-                  {(reportData.data || []).map((c) => (
-                    <tr key={c.user_id}>
-                      <td className="px-4 py-3 font-medium">{c.full_name}</td>
-                      <td className="px-4 py-3">{c.email}</td>
-                      <td className="px-4 py-3 text-right">{c.completed_order_count}</td>
-                      <td className="px-4 py-3 text-right font-semibold">{formatVnd(c.net_spend)}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={c.status} />
-                      </td>
+            <>
+              <div className="overflow-x-auto border border-border bg-canvas">
+                <table className="w-full min-w-[640px] text-left text-xs">
+                  <thead className="border-b border-border bg-cream/60 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Khách hàng</th>
+                      <th className="px-4 py-3">Email</th>
+                      <th className="px-4 py-3 text-right">Đơn hoàn tất</th>
+                      <th className="px-4 py-3 text-right">Chi tiêu thuần</th>
+                      <th className="px-4 py-3">Trạng thái</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {(reportData.data || []).map((c) => (
+                      <tr key={c.user_id}>
+                        <td className="px-4 py-3 font-medium">{c.full_name}</td>
+                        <td className="px-4 py-3">{c.email}</td>
+                        <td className="px-4 py-3 text-right">{c.completed_order_count}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(c.net_spend)}</td>
+                        <td className="px-4 py-3">
+                          <StatusBadge status={c.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination pagination={reportData.pagination} onPageChange={setCustPage} />
+            </>
           )}
 
           {/* PROMOTIONS TAB */}

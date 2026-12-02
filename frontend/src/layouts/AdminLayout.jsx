@@ -142,7 +142,15 @@ function SidebarContent({ groups, onNavigate }) {
         ))}
       </nav>
 
-      <div className="border-t border-white/10 p-4">
+      <div className="space-y-1 border-t border-white/10 p-4">
+        <Link
+          to="/admin/profile"
+          onClick={onNavigate}
+          className="flex items-center gap-2.5 px-3 py-2 text-xs text-neutral-300 transition-colors hover:text-canvas"
+        >
+          <UserCog className="h-4 w-4" />
+          Hồ sơ &amp; Đổi mật khẩu
+        </Link>
         <Link
           to="/"
           className="flex items-center gap-2.5 px-3 py-2 text-xs text-neutral-300 transition-colors hover:text-canvas"

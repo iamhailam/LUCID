@@ -449,6 +449,7 @@ export function AdminReturnsPage() {
 
   const [isStoreFault, setIsStoreFault] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [resolveOpen, setResolveOpen] = useState(false);
   const [inspectDrafts, setInspectDrafts] = useState({});
 
   const load = useCallback(async () => {
@@ -639,15 +640,7 @@ export function AdminReturnsPage() {
                     size="xs"
                     variant="bronze"
                     loading={busy}
-                    onClick={() =>
-                      handleStep(
-                        'resolve',
-                        {},
-                        detail.type === 'EXCHANGE'
-                          ? 'Đã hoàn tất đổi hàng và tạo đơn thay thế!'
-                          : 'Đã xác nhận hoàn tiền và hoàn tất phiếu trả hàng!'
-                      )
-                    }
+                    onClick={() => setResolveOpen(true)}
                   >
                     {detail.type === 'EXCHANGE' ? 'Tạo đơn đổi thay thế & Hoàn tất' : 'Hoàn tiền & Hoàn tất'}
                   </Button>
@@ -729,6 +722,33 @@ export function AdminReturnsPage() {
                           })
                         }
                       />
+                      <div className="sm:col-span-2">
+                        <Input
+                          label="Khấu trừ quà tặng không hoàn (đ)"
+                          type="number"
+                          min={0}
+                          value={d.giftDeductionAmount}
+                          onChange={(e) =>
+                            setInspectDrafts({
+                              ...inspectDrafts,
+                              [it.return_item_id]: { ...d, giftDeductionAmount: e.target.value },
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <Input
+                          label="Ghi chú kiểm định"
+                          placeholder="Tình trạng tem mác, bao bì..."
+                          value={d.inspectionNote || ''}
+                          onChange={(e) =>
+                            setInspectDrafts({
+                              ...inspectDrafts,
+                              [it.return_item_id]: { ...d, inspectionNote: e.target.value },
+                            })
+                          }
+                        />
+                      </div>
                     </div>
                   );
                 })}
@@ -813,6 +833,25 @@ export function AdminReturnsPage() {
         requireReason
         danger
         confirmLabel="Xác nhận từ chối"
+        loading={busy}
+      />
+
+      <ConfirmDialog
+        open={resolveOpen}
+        onClose={() => setResolveOpen(false)}
+        onConfirm={async () => {
+          setResolveOpen(false);
+          await handleStep(
+            'resolve',
+            {},
+            detail?.type === 'EXCHANGE'
+              ? 'Đã hoàn tất đổi hàng và tạo đơn thay thế!'
+              : 'Đã xác nhận hoàn tiền và hoàn tất phiếu trả hàng!'
+          );
+        }}
+        title={detail?.type === 'EXCHANGE' ? 'Xác nhận tạo đơn đổi thay thế' : 'Xác nhận hoàn tiền & hoàn tất'}
+        description="Thao tác này không thể hoàn tác và sẽ cập nhật trực tiếp báo cáo doanh thu / công nợ hoàn tiền."
+        confirmLabel="Xác nhận thực hiện"
         loading={busy}
       />
     </div>

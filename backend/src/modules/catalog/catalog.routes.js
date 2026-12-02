@@ -14,49 +14,90 @@ const upload = multer({
 
 const STAFF_READ_ROLES = ['ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
 
+const optionalPositiveBigInt = z
+  .union([z.string().regex(/^\d+$/), z.literal('')])
+  .optional()
+  .transform((v) => (v ? v : undefined));
+
+const optionalPriceQuery = z
+  .union([z.string().regex(/^\d+(\.\d+)?$/), z.literal('')])
+  .optional()
+  .transform((v) => (v ? Number(v) : undefined));
+
+function setPublicCache(res, { browserMaxAge = 15, cdnMaxAge = 30, swr = 120 } = {}) {
+  res.set('Cache-Control', `public, max-age=${browserMaxAge}, stale-while-revalidate=${swr}`);
+  res.set('Netlify-CDN-Cache-Control', `public, max-age=${cdnMaxAge}, stale-while-revalidate=${swr * 2}`);
+}
+
 export function createCatalogRouter() {
   const router = Router();
 
   // ==================== PUBLIC CATALOG ====================
   router.get('/categories', async (_req, res) => {
+    setPublicCache(res, { browserMaxAge: 60, cdnMaxAge: 180, swr: 600 });
     res.status(200).json({ data: await catalogService.listPublicCategories() });
   });
 
   router.get('/brands', async (_req, res) => {
+    setPublicCache(res, { browserMaxAge: 60, cdnMaxAge: 180, swr: 600 });
     res.status(200).json({ data: await catalogService.listPublicBrands() });
   });
 
-  router.get('/products', async (req, res) => {
-    const pg = parsePagination(req.query, { defaultLimit: 12 });
-    const result = await catalogService.listPublicProducts({
-      search: req.query.search,
-      category: req.query.category,
-      brand: req.query.brand,
-      gender: req.query.gender,
-      colorId: req.query.colorId,
-      sizeId: req.query.sizeId,
-      minPrice: req.query.minPrice !== undefined ? Number(req.query.minPrice) : undefined,
-      maxPrice: req.query.maxPrice !== undefined ? Number(req.query.maxPrice) : undefined,
-      sort: req.query.sort,
-      ...pg,
-    });
-    res.status(200).json(result);
-  });
+  router.get(
+    '/products',
+    validate({
+      query: z.object({
+        search: z.string().max(120).optional(),
+        category: z.string().max(140).optional(),
+        brand: z.string().max(140).optional(),
+        gender: z.enum(['MEN', 'WOMEN', 'UNISEX', '']).optional(),
+        colorId: optionalPositiveBigInt,
+        sizeId: optionalPositiveBigInt,
+        minPrice: optionalPriceQuery,
+        maxPrice: optionalPriceQuery,
+        sort: z.enum(['newest', 'price_asc', 'price_desc', '']).optional(),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const q = req.validatedQuery;
+      const pg = parsePagination(req.query, { defaultLimit: 12 });
+      const result = await catalogService.listPublicProducts({
+        search: q.search,
+        category: q.category,
+        brand: q.brand,
+        gender: q.gender || undefined,
+        colorId: q.colorId,
+        sizeId: q.sizeId,
+        minPrice: q.minPrice,
+        maxPrice: q.maxPrice,
+        sort: q.sort || undefined,
+        ...pg,
+      });
+      setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
+      res.status(200).json(result);
+    }
+  );
 
   router.get('/products/:slug', async (req, res) => {
     const product = await catalogService.getPublicProductBySlug(req.params.slug);
+    setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
     res.status(200).json(product);
   });
 
   router.get('/flash-sales', async (_req, res) => {
+    setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
     res.status(200).json({ data: await catalogService.listActiveFlashSales() });
   });
 
   router.get('/colors', async (_req, res) => {
+    setPublicCache(res, { browserMaxAge: 60, cdnMaxAge: 300, swr: 600 });
     res.status(200).json({ data: await catalogService.listColors() });
   });
 
   router.get('/sizes', async (_req, res) => {
+    setPublicCache(res, { browserMaxAge: 60, cdnMaxAge: 300, swr: 600 });
     res.status(200).json({ data: await catalogService.listSizes() });
   });
 

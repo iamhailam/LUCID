@@ -309,6 +309,17 @@ export function AdminVariantsPage() {
   const [newVar, setNewVar] = useState({ colorId: '', sizeId: '', sku: '', sellingPrice: '590000.00', lowStockThreshold: 5 });
   const [creatingVar, setCreatingVar] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [prodSearch, setProdSearch] = useState('');
+
+  const searchAdminProducts = async (keyword) => {
+    setProdSearch(keyword);
+    try {
+      const pRes = await api.get('/admin/products', { query: { search: keyword, limit: 100 } });
+      setProducts(pRes?.data || []);
+    } catch {
+      // ignore transient error
+    }
+  };
 
   useEffect(() => {
     Promise.all([
@@ -420,7 +431,13 @@ export function AdminVariantsPage() {
         <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Biến thể SKU &amp; Hình ảnh</h1>
       </div>
 
-      <div className="max-w-md">
+      <div className="grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
+        <Input
+          label="Tìm nhanh sản phẩm (trong toàn bộ 121 SP)"
+          placeholder="Nhập tên sản phẩm, Nike, Adidas..."
+          value={prodSearch}
+          onChange={(e) => searchAdminProducts(e.target.value)}
+        />
         <Select
           label="Chọn sản phẩm"
           value={selectedProductId}
@@ -429,6 +446,11 @@ export function AdminVariantsPage() {
             setSearchParams({ productId: e.target.value });
           }}
         >
+          {detail && !products.some((p) => String(p.productId) === String(selectedProductId)) && (
+            <option value={selectedProductId}>
+              {detail.name} ({detail.brandName || ''})
+            </option>
+          )}
           {products.map((p) => (
             <option key={p.productId} value={p.productId}>
               {p.name} ({p.brandName})

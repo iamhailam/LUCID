@@ -3,9 +3,71 @@ import { Decimal, toVndString } from '../../utils/money.js';
 import { formatPaginated } from '../../utils/pagination.js';
 
 export async function getRevenueReport({ granularity = 'day', from = null, to = null }) {
-  const isMonth = granularity === 'month';
   const conditions = [];
   const params = [];
+
+  if (granularity === 'year') {
+    if (from) {
+      params.push(from.slice(0, 4));
+      conditions.push(`LEFT(report_month, 4) >= $${params.length}`);
+    }
+    if (to) {
+      params.push(to.slice(0, 4));
+      conditions.push(`LEFT(report_month, 4) <= $${params.length}`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const res = await pool.query(
+      `SELECT LEFT(report_month, 4) AS report_year,
+              SUM(order_count)::int AS order_count,
+              SUM(gross_merchandise_revenue)::numeric(15,2) AS gross_merchandise_revenue,
+              SUM(merchandise_refunded)::numeric(15,2) AS merchandise_refunded,
+              SUM(net_merchandise_revenue)::numeric(15,2) AS net_merchandise_revenue,
+              SUM(shipping_collected)::numeric(15,2) AS shipping_collected,
+              SUM(shipping_refunded)::numeric(15,2) AS shipping_refunded,
+              SUM(net_shipping_revenue)::numeric(15,2) AS net_shipping_revenue
+       FROM vw_monthly_revenue
+       ${where}
+       GROUP BY LEFT(report_month, 4)
+       ORDER BY report_year ASC`,
+      params
+    );
+    const summary = res.rows.reduce(
+      (acc, r) => ({
+        orderCount: acc.orderCount + Number(r.order_count),
+        grossMerchandiseRevenue: acc.grossMerchandiseRevenue.plus(r.gross_merchandise_revenue),
+        merchandiseRefunded: acc.merchandiseRefunded.plus(r.merchandise_refunded),
+        netMerchandiseRevenue: acc.netMerchandiseRevenue.plus(r.net_merchandise_revenue),
+        shippingCollected: acc.shippingCollected.plus(r.shipping_collected),
+        shippingRefunded: acc.shippingRefunded.plus(r.shipping_refunded),
+        netShippingRevenue: acc.netShippingRevenue.plus(r.net_shipping_revenue),
+      }),
+      {
+        orderCount: 0,
+        grossMerchandiseRevenue: new Decimal(0),
+        merchandiseRefunded: new Decimal(0),
+        netMerchandiseRevenue: new Decimal(0),
+        shippingCollected: new Decimal(0),
+        shippingRefunded: new Decimal(0),
+        netShippingRevenue: new Decimal(0),
+      }
+    );
+    return {
+      granularity: 'year',
+      timezone: 'Asia/Ho_Chi_Minh',
+      summary: {
+        orderCount: summary.orderCount,
+        grossMerchandiseRevenue: toVndString(summary.grossMerchandiseRevenue),
+        merchandiseRefunded: toVndString(summary.merchandiseRefunded),
+        netMerchandiseRevenue: toVndString(summary.netMerchandiseRevenue),
+        shippingCollected: toVndString(summary.shippingCollected),
+        shippingRefunded: toVndString(summary.shippingRefunded),
+        netShippingRevenue: toVndString(summary.netShippingRevenue),
+      },
+      series: res.rows,
+    };
+  }
+
+  const isMonth = granularity === 'month';
 
   if (isMonth) {
     if (from) {

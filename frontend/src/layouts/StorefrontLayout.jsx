@@ -119,7 +119,7 @@ export function StorefrontLayout() {
                 >
                   <Heart className="h-[18px] w-[18px]" />
                   {wishlistCount > 0 && (
-                    <span className="absolute top-1.5 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-bronze px-1 text-[10px] font-medium text-canvas">
+                    <span className="absolute top-1.5 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-bronze-text px-1 text-[10px] font-medium text-canvas">
                       {wishlistCount}
                     </span>
                   )}

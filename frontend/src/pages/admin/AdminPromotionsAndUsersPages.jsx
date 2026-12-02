@@ -15,19 +15,25 @@ import { formatDateTime, formatVnd, getStatusMeta, PROMO_TYPE_LABELS, ROLE_LABEL
 
 const ALL_ROLES = ['CUSTOMER', 'ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
 
+function toLocalDateTimeInput(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 // ==================== AD-13: PROMOTIONS (5-TYPE BUILDER) ====================
 export function AdminPromotionsPage() {
   const toast = useToast();
   const [promos, setPromos] = useState([]);
   const [skus, setSkus] = useState([]);
+  const [skuSearch, setSkuSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState(() => {
-    const nowIso = new Date().toISOString().slice(0, 16);
-    const nextMonthIso = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16);
+    const nowLocal = toLocalDateTimeInput(new Date());
+    const nextMonthLocal = toLocalDateTimeInput(new Date(Date.now() + 30 * 86400000));
     return {
       name: '',
       description: '',
@@ -36,8 +42,8 @@ export function AdminPromotionsPage() {
       discountValue: '15.00',
       minOrderValue: '0.00',
       maxDiscount: '',
-      startAt: nowIso,
-      endAt: nextMonthIso,
+      startAt: nowLocal,
+      endAt: nextMonthLocal,
       usageLimit: '',
       perUserLimit: '',
       priority: 10,
@@ -51,30 +57,33 @@ export function AdminPromotionsPage() {
     };
   });
 
+  const searchPromotionSkus = async (keyword) => {
+    setSkuSearch(keyword);
+    try {
+      const res = await api.get('/admin/variants/search', { query: { q: keyword, limit: 80 } });
+      const flat = (res?.data || []).map((v) => ({
+        variantId: String(v.variantId),
+        label: `${v.sku} — ${v.productName} (${v.colorName}/${v.sizeCode})`,
+      }));
+      setSkus(flat);
+    } catch {
+      // ignore transient error
+    }
+  };
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [pRes, prodRes] = await Promise.all([
+      const [pRes, skuRes] = await Promise.all([
         api.get('/admin/promotions', { query: { type: typeFilter, limit: 40 } }),
-        api.get('/admin/products', { query: { limit: 30 } }),
+        api.get('/admin/variants/search', { query: { limit: 80 } }),
       ]);
       setPromos(pRes?.data || []);
-      // Load variants from first few products so PROMOTION_STAFF (without inventory access) can pick SKUs cleanly
-      const list = prodRes?.data || [];
-      if (skus.length === 0 && list.length > 0) {
-        const details = await Promise.all(
-          list.slice(0, 8).map((p) => api.get(`/admin/products/${p.productId}`).catch(() => null))
-        );
-        const flat = [];
-        for (const d of details) {
-          if (!d) continue;
-          for (const v of d.variants || []) {
-            flat.push({
-              variantId: String(v.variantId),
-              label: `${v.sku} — ${d.name} (${v.colorName}/${v.sizeCode})`,
-            });
-          }
-        }
+      const flat = (skuRes?.data || []).map((v) => ({
+        variantId: String(v.variantId),
+        label: `${v.sku} — ${v.productName} (${v.colorName}/${v.sizeCode})`,
+      }));
+      if (skus.length === 0 && flat.length > 0) {
         setSkus(flat);
         if (flat[0]) {
           setForm((prev) => ({
@@ -305,6 +314,15 @@ export function AdminPromotionsPage() {
                 onChange={(e) => setForm({ ...form, maxDiscount: e.target.value })}
               />
             </div>
+          )}
+
+          {['PERCENTAGE', 'FLASH_SALE', 'BUY_X_GET_Y'].includes(form.type) && (
+            <Input
+              label="Tìm nhanh SKU áp dụng (tìm trong toàn bộ 765 SKU)"
+              placeholder="Nhập mã SKU, Nike, Adidas, The North Face..."
+              value={skuSearch}
+              onChange={(e) => searchPromotionSkus(e.target.value)}
+            />
           )}
 
           {['PERCENTAGE', 'FLASH_SALE'].includes(form.type) && (
