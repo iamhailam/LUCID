@@ -1,0 +1,216 @@
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { Button, Input } from '../../components/ui/UIKit.jsx';
+
+const STAFF_ROLES = ['ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
+
+export function LoginPage() {
+  const { login } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const intended = location.state?.from || null;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const user = await login(email.trim(), password);
+      toast.success(`Chào mừng ${user.fullName || user.email} quay trở lại!`);
+      const roles = user.roles || [];
+      if (intended) {
+        navigate(intended, { replace: true });
+      } else if (roles.some((r) => STAFF_ROLES.includes(r))) {
+        navigate('/admin', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
+    } catch (err) {
+      setError(err.message || 'Email hoặc mật khẩu không chính xác.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
+      <div className="border border-border bg-canvas p-8">
+        <p className="text-center text-[11px] font-medium tracking-[0.24em] text-bronze-text uppercase">
+          Thành viên LUCID
+        </p>
+        <h1 className="mt-2 text-center font-serif text-4xl font-semibold text-ink">Đăng nhập</h1>
+
+        <form onSubmit={handleSubmit} className="mt-7 space-y-5">
+          {error && (
+            <div role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800">
+              {error}
+            </div>
+          )}
+
+          <Input
+            label="Email"
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="customer1@lucid.local"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+
+          <Input
+            label="Mật khẩu"
+            type="password"
+            required
+            autoComplete="current-password"
+            placeholder="Nhập mật khẩu..."
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+
+          <Button type="submit" size="lg" className="w-full" loading={loading}>
+            Đăng nhập
+          </Button>
+        </form>
+
+        <p className="mt-6 text-center text-sm text-muted-strong">
+          Chưa có tài khoản?{' '}
+          <Link to="/register" className="font-medium text-ink underline hover:text-bronze-text">
+            Đăng ký ngay
+          </Link>
+        </p>
+
+        {/* Transparent non-secret demo role hints */}
+        <div className="mt-8 border-t border-border pt-5 text-xs text-muted-strong">
+          <p className="font-medium tracking-wider text-ink uppercase">Tài khoản mẫu theo 5 vai trò (môi trường cục bộ)</p>
+          <ul className="mt-2 space-y-1 font-mono text-[11px]">
+            <li>CUSTOMER: customer1@lucid.local</li>
+            <li>ADMIN: admin@lucid.local</li>
+            <li>WAREHOUSE_STAFF: warehouse@lucid.local</li>
+            <li>ORDER_STAFF: orders@lucid.local</li>
+            <li>PROMOTION_STAFF: promo@lucid.local</li>
+          </ul>
+          <p className="mt-2 text-[11px]">
+            (Mật khẩu khởi tạo được cấu hình cục bộ trong biến môi trường SEED_DEMO_PASSWORD.)
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function RegisterPage() {
+  const { register } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+
+  const [form, setForm] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+  });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (form.password.length < 8) {
+      setError('Mật khẩu cần tối thiểu 8 ký tự.');
+      return;
+    }
+    if (form.password !== form.confirmPassword) {
+      setError('Mật khẩu xác nhận không khớp.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await register({
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim() || null,
+        password: form.password,
+      });
+      toast.success('Đăng ký tài khoản khách hàng thành công!');
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(err.message || 'Đăng ký không thành công.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
+      <div className="border border-border bg-canvas p-8">
+        <p className="text-center text-[11px] font-medium tracking-[0.24em] text-bronze-text uppercase">
+          Khách hàng mới
+        </p>
+        <h1 className="mt-2 text-center font-serif text-4xl font-semibold text-ink">Tạo tài khoản</h1>
+
+        <form onSubmit={handleSubmit} className="mt-7 space-y-4">
+          {error && (
+            <div role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800">
+              {error}
+            </div>
+          )}
+
+          <Input
+            label="Họ và tên"
+            required
+            value={form.fullName}
+            onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+          />
+          <Input
+            label="Email"
+            type="email"
+            required
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+          />
+          <Input
+            label="Số điện thoại"
+            value={form.phone}
+            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+          />
+          <Input
+            label="Mật khẩu"
+            type="password"
+            required
+            hint="Tối thiểu 8 ký tự"
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+          />
+          <Input
+            label="Xác nhận mật khẩu"
+            type="password"
+            required
+            value={form.confirmPassword}
+            onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+          />
+
+          <Button type="submit" size="lg" className="w-full" loading={loading}>
+            Đăng ký tài khoản
+          </Button>
+        </form>
+
+        <p className="mt-6 text-center text-sm text-muted-strong">
+          Đã có tài khoản?{' '}
+          <Link to="/login" className="font-medium text-ink underline hover:text-bronze-text">
+            Đăng nhập
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
+}

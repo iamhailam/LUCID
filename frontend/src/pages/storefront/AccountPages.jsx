@@ -1,0 +1,1124 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  User,
+  MapPin,
+  ShoppingBag,
+  RotateCcw,
+  Star,
+  Plus,
+  Trash2,
+  Edit3,
+  Gift,
+  ArrowLeft,
+} from 'lucide-react';
+import { api } from '../../services/apiClient.js';
+import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Input,
+  LoadingSkeleton,
+  Modal,
+  Pagination,
+  Select,
+  StatusBadge,
+  Textarea,
+} from '../../components/ui/UIKit.jsx';
+import { formatDateTime, formatVnd } from '../../utils/format.js';
+
+const ACCOUNT_LINKS = [
+  { to: '/account', label: 'Hồ sơ & Mật khẩu', icon: User, end: true },
+  { to: '/account/addresses', label: 'Sổ địa chỉ', icon: MapPin },
+  { to: '/account/orders', label: 'Đơn hàng của tôi', icon: ShoppingBag },
+  { to: '/account/returns', label: 'Đổi trả & Hoàn tiền', icon: RotateCcw },
+  { to: '/account/reviews', label: 'Đánh giá sản phẩm', icon: Star },
+];
+
+export function AccountLayout() {
+  const { user } = useAuth();
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="border-b border-border pb-5">
+        <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Tài khoản khách hàng</p>
+        <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">
+          Xin chào, {user?.fullName || user?.full_name || user?.email}
+        </h1>
+      </div>
+
+      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <aside className="lg:col-span-3">
+          <nav className="flex flex-row gap-1 overflow-x-auto border border-border bg-cream/40 p-2 lg:flex-col">
+            {ACCOUNT_LINKS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `flex shrink-0 items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium transition-colors ${
+                      isActive ? 'bg-ink text-canvas' : 'text-ink hover:bg-canvas'
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+          </nav>
+        </aside>
+
+        <div className="min-w-0 lg:col-span-9">
+          <Outlet />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==================== SF-12: PROFILE & CHANGE PASSWORD ====================
+export function AccountProfilePage() {
+  const { user, refreshUser } = useAuth();
+  const toast = useToast();
+  const [fullName, setFullName] = useState(user?.fullName || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [saving, setSaving] = useState(false);
+
+  const [pwd, setPwd] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [changingPwd, setChangingPwd] = useState(false);
+
+  useEffect(() => {
+    setFullName(user?.fullName || '');
+    setPhone(user?.phone || '');
+  }, [user]);
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await api.patch('/users/me', { fullName: fullName.trim(), phone: phone.trim() || null });
+      await refreshUser();
+      toast.success('Đã cập nhật thông tin hồ sơ.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (pwd.newPassword.length < 8) {
+      toast.error('Mật khẩu mới cần tối thiểu 8 ký tự.');
+      return;
+    }
+    if (pwd.newPassword !== pwd.confirmPassword) {
+      toast.error('Mật khẩu xác nhận không khớp.');
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      await api.post('/auth/change-password', {
+        currentPassword: pwd.currentPassword,
+        newPassword: pwd.newPassword,
+      });
+      setPwd({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      toast.success('Đổi mật khẩu thành công. Các phiên đăng nhập cũ đã được thu hồi.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setChangingPwd(false);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <section className="border border-border bg-canvas p-6">
+        <h2 className="font-serif text-2xl font-semibold text-ink">Thông tin cá nhân</h2>
+        <form onSubmit={handleSaveProfile} className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input label="Email đăng nhập" value={user?.email || ''} disabled />
+          <Input label="Họ và tên" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          <Input label="Số điện thoại" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <div className="sm:col-span-2 flex justify-end">
+            <Button type="submit" loading={saving}>
+              Lưu thay đổi
+            </Button>
+          </div>
+        </form>
+      </section>
+
+      <section className="border border-border bg-canvas p-6">
+        <h2 className="font-serif text-2xl font-semibold text-ink">Đổi mật khẩu</h2>
+        <form onSubmit={handleChangePassword} className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Input
+            label="Mật khẩu hiện tại"
+            type="password"
+            required
+            value={pwd.currentPassword}
+            onChange={(e) => setPwd({ ...pwd, currentPassword: e.target.value })}
+          />
+          <Input
+            label="Mật khẩu mới"
+            type="password"
+            required
+            value={pwd.newPassword}
+            onChange={(e) => setPwd({ ...pwd, newPassword: e.target.value })}
+          />
+          <Input
+            label="Xác nhận mật khẩu mới"
+            type="password"
+            required
+            value={pwd.confirmPassword}
+            onChange={(e) => setPwd({ ...pwd, confirmPassword: e.target.value })}
+          />
+          <div className="sm:col-span-3 flex justify-end">
+            <Button type="submit" variant="secondary" loading={changingPwd}>
+              Cập nhật mật khẩu
+            </Button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+// ==================== SF-13: ADDRESSES CRUD ====================
+export function AccountAddressesPage() {
+  const toast = useToast();
+  const [addresses, setAddresses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    recipientName: '',
+    phone: '',
+    province: '',
+    district: '',
+    ward: '',
+    streetAddress: '',
+    isDefault: false,
+  });
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get('/addresses');
+      setAddresses(res?.data || []);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({
+      recipientName: '',
+      phone: '',
+      province: 'TP. Hồ Chí Minh',
+      district: '',
+      ward: '',
+      streetAddress: '',
+      isDefault: addresses.length === 0,
+    });
+    setModalOpen(true);
+  };
+
+  const openEdit = (addr) => {
+    setEditing(addr);
+    setForm({
+      recipientName: addr.recipientName,
+      phone: addr.phone,
+      province: addr.province,
+      district: addr.district,
+      ward: addr.ward,
+      streetAddress: addr.streetAddress,
+      isDefault: addr.isDefault,
+    });
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      if (editing) {
+        await api.patch(`/addresses/${editing.addressId}`, form);
+        toast.success('Đã cập nhật địa chỉ.');
+      } else {
+        await api.post('/addresses', form);
+        toast.success('Đã thêm địa chỉ mới.');
+      }
+      setModalOpen(false);
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (addressId) => {
+    try {
+      await api.delete(`/addresses/${addressId}`);
+      toast.success('Đã xóa địa chỉ.');
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between border-b border-border pb-4">
+        <h2 className="font-serif text-2xl font-semibold text-ink">Sổ địa chỉ giao hàng</h2>
+        <Button size="sm" onClick={openCreate}>
+          <Plus className="h-4 w-4" />
+          Thêm địa chỉ
+        </Button>
+      </div>
+
+      <div className="mt-6">
+        {loading ? (
+          <LoadingSkeleton rows={3} />
+        ) : addresses.length === 0 ? (
+          <EmptyState
+            title="Chưa có địa chỉ giao hàng"
+            description="Thêm địa chỉ để thanh toán COD nhanh hơn."
+            action={<Button onClick={openCreate}>Thêm địa chỉ đầu tiên</Button>}
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {addresses.map((a) => (
+              <div key={a.addressId} className="flex flex-col justify-between border border-border bg-canvas p-5">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-medium text-ink">{a.recipientName}</p>
+                    {a.isDefault && (
+                      <span className="border border-bronze bg-cream px-2 py-0.5 text-[10px] font-medium text-bronze-text uppercase">
+                        Mặc định
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-strong">{a.phone}</p>
+                  <p className="mt-2 text-sm text-muted-strong">
+                    {a.streetAddress}, {a.ward}, {a.district}, {a.province}
+                  </p>
+                </div>
+                <div className="mt-4 flex gap-2 border-t border-border pt-3">
+                  <Button variant="subtle" size="xs" onClick={() => openEdit(a)}>
+                    <Edit3 className="h-3.5 w-3.5" />
+                    Sửa
+                  </Button>
+                  <Button variant="ghost" size="xs" onClick={() => handleDelete(a.addressId)}>
+                    <Trash2 className="h-3.5 w-3.5 text-red-700" />
+                    Xóa
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? 'Chỉnh sửa địa chỉ' : 'Thêm địa chỉ giao hàng'}
+      >
+        <form onSubmit={handleSave} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input
+            label="Người nhận"
+            required
+            value={form.recipientName}
+            onChange={(e) => setForm({ ...form, recipientName: e.target.value })}
+          />
+          <Input
+            label="Số điện thoại"
+            required
+            value={form.phone}
+            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+          />
+          <Input
+            label="Tỉnh / Thành phố"
+            required
+            value={form.province}
+            onChange={(e) => setForm({ ...form, province: e.target.value })}
+          />
+          <Input
+            label="Quận / Huyện"
+            required
+            value={form.district}
+            onChange={(e) => setForm({ ...form, district: e.target.value })}
+          />
+          <Input
+            label="Phường / Xã"
+            required
+            value={form.ward}
+            onChange={(e) => setForm({ ...form, ward: e.target.value })}
+          />
+          <Input
+            label="Số nhà, tên đường"
+            required
+            value={form.streetAddress}
+            onChange={(e) => setForm({ ...form, streetAddress: e.target.value })}
+          />
+          <label className="sm:col-span-2 flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.isDefault}
+              onChange={(e) => setForm({ ...form, isDefault: e.target.checked })}
+              className="accent-ink"
+            />
+            Đặt làm địa chỉ giao hàng mặc định
+          </label>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" loading={saving}>
+              Lưu địa chỉ
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+// ==================== SF-14: ORDER HISTORY ====================
+export function AccountOrdersPage() {
+  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [orders, setOrders] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/orders', { query: { status: statusFilter, page, limit: 10 } });
+      setOrders(res?.data || []);
+      setPagination(res?.pagination || null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, page]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const STATUS_TABS = [
+    { value: '', label: 'Tất cả' },
+    { value: 'PENDING', label: 'Chờ xác nhận' },
+    { value: 'CONFIRMED', label: 'Đã xác nhận' },
+    { value: 'PACKING', label: 'Đang đóng gói' },
+    { value: 'SHIPPING', label: 'Đang giao' },
+    { value: 'DELIVERED', label: 'Đã giao' },
+    { value: 'COMPLETED', label: 'Hoàn thành' },
+    { value: 'CANCELLED', label: 'Đã hủy' },
+  ];
+
+  return (
+    <div>
+      <h2 className="font-serif text-2xl font-semibold text-ink">Lịch sử đơn hàng</h2>
+
+      <div className="mt-4 flex flex-wrap gap-2 border-b border-border pb-4">
+        {STATUS_TABS.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            onClick={() => {
+              setStatusFilter(t.value);
+              setPage(1);
+            }}
+            className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+              statusFilter === t.value
+                ? 'bg-ink text-canvas'
+                : 'border border-border bg-canvas text-ink hover:border-ink'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-6">
+        {loading ? (
+          <LoadingSkeleton rows={4} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={load} />
+        ) : orders.length === 0 ? (
+          <EmptyState
+            title="Chưa có đơn hàng nào"
+            description="Đơn hàng của bạn sẽ hiển thị tại đây ngay sau khi đặt hàng COD."
+            action={
+              <Link to="/products">
+                <Button>Mua sắm ngay</Button>
+              </Link>
+            }
+          />
+        ) : (
+          <div className="space-y-4">
+            {orders.map((o) => (
+              <Link
+                key={o.order_id}
+                to={`/account/orders/${o.order_id}`}
+                className="block border border-border bg-canvas p-5 transition-colors hover:border-ink"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-sm font-semibold text-ink">{o.order_code}</span>
+                    <span className="ml-3 text-xs text-muted-strong">{formatDateTime(o.created_at)}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={o.status} />
+                    <StatusBadge status={o.payment_status} />
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="text-muted-strong">{o.total_quantity} sản phẩm</span>
+                  <span className="font-semibold text-ink tabular-nums">
+                    Tổng COD: {formatVnd(o.total_amount)}
+                  </span>
+                </div>
+              </Link>
+            ))}
+            <Pagination pagination={pagination} onPageChange={setPage} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ==================== SF-15: ORDER DETAIL + TIMELINE + SELF CANCEL ====================
+export function AccountOrderDetailPage() {
+  const { orderId } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.get(`/orders/${orderId}`);
+      setOrder(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [orderId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleCancel = async (reason) => {
+    setCancelling(true);
+    try {
+      await api.post(`/orders/${orderId}/cancel`, { reason });
+      toast.success('Đã hủy đơn hàng và giải phóng tồn giữ thành công.');
+      setCancelOpen(false);
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  if (loading) return <LoadingSkeleton rows={5} />;
+  if (error || !order) return <ErrorState message={error || 'Không tìm thấy đơn hàng.'} onRetry={load} />;
+
+  const canCustomerCancel = ['PENDING', 'CONFIRMED'].includes(order.status);
+  const canRequestReturn = ['DELIVERED', 'COMPLETED'].includes(order.status);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <Link to="/account/orders" className="inline-flex items-center gap-1 text-xs text-muted-strong hover:text-ink">
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Quay lại danh sách đơn hàng
+          </Link>
+          <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">Đơn hàng {order.order_code}</h2>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={order.status} />
+          <StatusBadge status={order.payment_status} />
+          {canCustomerCancel && (
+            <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>
+              Hủy đơn hàng
+            </Button>
+          )}
+          {canRequestReturn && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate(`/account/returns?orderId=${order.order_id}`)}
+            >
+              Yêu cầu đổi / trả
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Shipping & Summary */}
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+        <div className="border border-border bg-canvas p-5 text-sm">
+          <p className="text-xs font-semibold tracking-wider text-muted uppercase">Thông tin nhận hàng</p>
+          <p className="mt-2 font-medium text-ink">{order.recipient_name}</p>
+          <p className="text-muted-strong">{order.recipient_phone}</p>
+          <p className="mt-1 text-muted-strong">{order.shipping_address_snapshot}</p>
+        </div>
+
+        <div className="border border-border bg-cream/40 p-5 text-sm tabular-nums">
+          <p className="text-xs font-semibold tracking-wider text-muted uppercase">Chi tiết thanh toán COD</p>
+          <div className="mt-2 space-y-1.5">
+            <div className="flex justify-between">
+              <span className="text-muted-strong">Tạm tính</span>
+              <span>{formatVnd(order.subtotal)}</span>
+            </div>
+            <div className="flex justify-between text-bronze-text">
+              <span>Giảm giá trực tiếp + Voucher</span>
+              <span>−{formatVnd(order.discount_amount)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-strong">Phí vận chuyển</span>
+              <span>{formatVnd(Number(order.shipping_fee) - Number(order.shipping_discount))}</span>
+            </div>
+            {Number(order.exchange_credit_amount) > 0 && (
+              <div className="flex justify-between text-emerald-800">
+                <span>Khấu trừ đổi hàng</span>
+                <span>−{formatVnd(order.exchange_credit_amount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between border-t border-border pt-2 font-semibold text-ink">
+              <span>Tổng thanh toán</span>
+              <span>{formatVnd(order.total_amount)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Items */}
+      <div className="border border-border bg-canvas p-5">
+        <h3 className="font-serif text-xl font-semibold text-ink">Sản phẩm trong đơn</h3>
+        <div className="mt-4 divide-y divide-border">
+          {(order.items || []).map((it) => (
+            <div key={it.order_item_id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+              <div>
+                <p className="font-medium text-ink">
+                  {it.is_gift && <Gift className="mr-1.5 inline h-4 w-4 text-bronze-text" />}
+                  {it.product_name_snapshot}
+                </p>
+                <p className="text-xs text-muted-strong">
+                  SKU: {it.sku_snapshot} • {it.color_name_snapshot} / {it.size_code_snapshot} × {it.quantity}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="font-medium tabular-nums">
+                  {it.is_gift ? 'Quà tặng (0 ₫)' : formatVnd(it.line_total)}
+                </span>
+                {canRequestReturn && !it.is_gift && !it.has_review && (
+                  <Link to="/account/reviews">
+                    <Button variant="subtle" size="xs">
+                      Đánh giá
+                    </Button>
+                  </Link>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Status Timeline */}
+      <div className="border border-border bg-canvas p-5">
+        <h3 className="font-serif text-xl font-semibold text-ink">Lịch sử trạng thái</h3>
+        <ol className="mt-4 space-y-3 border-l-2 border-border pl-4">
+          {(order.statusHistory || []).map((h) => (
+            <li key={h.history_id} className="text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={h.new_status} />
+                <span className="text-xs text-muted-strong">{formatDateTime(h.created_at)}</span>
+              </div>
+              {h.reason && <p className="mt-1 text-xs text-muted-strong">{h.reason}</p>}
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <ConfirmDialog
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        onConfirm={handleCancel}
+        title="Xác nhận hủy đơn hàng"
+        description="Đơn hàng chưa đóng gói có thể hủy ngay. Tồn giữ kho và lượt khuyến mãi sẽ được tự động hoàn lại."
+        confirmLabel="Xác nhận hủy đơn"
+        danger
+        requireReason
+        reasonLabel="Lý do hủy đơn"
+        loading={cancelling}
+      />
+    </div>
+  );
+}
+
+// ==================== SF-16: CUSTOMER RETURNS & EXCHANGE ====================
+export function AccountReturnsPage() {
+  const [searchParams] = useSearchParams();
+  const toast = useToast();
+  const [returns, setReturns] = useState([]);
+  const [deliveredOrders, setDeliveredOrders] = useState([]);
+  const [catalogVariants, setCatalogVariants] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const [selectedOrderId, setSelectedOrderId] = useState(searchParams.get('orderId') || '');
+  const [orderDetail, setOrderDetail] = useState(null);
+  const [reqType, setReqType] = useState('RETURN');
+  const [reqReason, setReqReason] = useState('');
+  const [selectedItems, setSelectedItems] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [retRes, delRes, compRes] = await Promise.all([
+        api.get('/returns', { query: { limit: 30 } }),
+        api.get('/orders', { query: { status: 'DELIVERED', limit: 20 } }),
+        api.get('/orders', { query: { status: 'COMPLETED', limit: 20 } }),
+      ]);
+      setReturns(retRes?.data || []);
+      setDeliveredOrders([...(delRes?.data || []), ...(compRes?.data || [])]);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const preOrderId = searchParams.get('orderId');
+    if (preOrderId) {
+      setSelectedOrderId(preOrderId);
+      setCreateOpen(true);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!selectedOrderId) {
+      setOrderDetail(null);
+      return;
+    }
+    api
+      .get(`/orders/${selectedOrderId}`)
+      .then((d) => {
+        setOrderDetail(d);
+        setSelectedItems({});
+      })
+      .catch(() => setOrderDetail(null));
+  }, [selectedOrderId]);
+
+  // Load candidate variants for EXCHANGE dropdown when modal opens in EXCHANGE mode
+  useEffect(() => {
+    if (!createOpen || reqType !== 'EXCHANGE' || catalogVariants.length > 0) return;
+    api
+      .get('/products', { query: { limit: 12 } })
+      .then(async (res) => {
+        const list = res?.data || [];
+        const details = await Promise.all(list.slice(0, 6).map((p) => api.get(`/products/${p.slug}`).catch(() => null)));
+        const flat = [];
+        for (const d of details) {
+          if (!d) continue;
+          for (const v of d.variants || []) {
+            if (v.quantityAvailable > 0) {
+              flat.push({
+                variantId: v.variantId,
+                label: `${d.name} (${v.colorName}/${v.sizeCode}) — ${formatVnd(v.sellingPrice)}`,
+              });
+            }
+          }
+        }
+        setCatalogVariants(flat);
+      })
+      .catch(() => {});
+  }, [createOpen, reqType, catalogVariants.length]);
+
+  const handleSubmitReturn = async (e) => {
+    e.preventDefault();
+    const items = Object.entries(selectedItems)
+      .filter(([, cfg]) => cfg.checked && cfg.quantity > 0)
+      .map(([orderItemId, cfg]) => ({
+        orderItemId,
+        quantity: Number(cfg.quantity),
+        exchangeVariantId: reqType === 'EXCHANGE' ? cfg.exchangeVariantId || null : null,
+      }));
+    if (items.length === 0) {
+      toast.error('Vui lòng chọn ít nhất 1 sản phẩm để đổi trả.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const created = await api.post('/returns', {
+        orderId: selectedOrderId,
+        type: reqType,
+        reason: reqReason.trim(),
+        items,
+      });
+      toast.success(`Đã gửi yêu cầu ${created.return_code}.`);
+      if (created.giftNotice) toast.info(created.giftNotice);
+      setCreateOpen(false);
+      setReqReason('');
+      setSelectedItems({});
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <h2 className="font-serif text-2xl font-semibold text-ink">Yêu cầu Đổi trả &amp; Hoàn tiền</h2>
+          <p className="text-xs text-muted-strong">Áp dụng trong vòng 07 ngày kể từ ngày nhận hàng.</p>
+        </div>
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
+          <Plus className="h-4 w-4" />
+          Tạo yêu cầu đổi / trả
+        </Button>
+      </div>
+
+      <div className="mt-6">
+        {loading ? (
+          <LoadingSkeleton rows={3} />
+        ) : returns.length === 0 ? (
+          <EmptyState
+            title="Chưa có yêu cầu đổi trả nào"
+            description="Nếu sản phẩm có lỗi hoặc cần đổi kích cỡ trong 7 ngày sau khi nhận, bạn có thể tạo yêu cầu tại đây."
+          />
+        ) : (
+          <div className="space-y-4">
+            {returns.map((r) => (
+              <div key={r.return_id} className="border border-border bg-canvas p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-sm font-semibold text-ink">{r.return_code}</span>
+                    <span className="ml-2 text-xs text-muted-strong">Đơn {r.order_code}</span>
+                    <span className="ml-2 border border-border px-2 py-0.5 text-[10px] uppercase">
+                      {r.type === 'EXCHANGE' ? 'Đổi hàng' : 'Trả & Hoàn tiền'}
+                    </span>
+                  </div>
+                  <StatusBadge status={r.status} />
+                </div>
+                <p className="mt-2 text-sm text-muted-strong">Lý do: {r.reason}</p>
+                {r.rejection_reason && (
+                  <p className="mt-1 text-xs text-red-700">Lý do từ chối: {r.rejection_reason}</p>
+                )}
+                <div className="mt-3 flex flex-wrap justify-between text-xs text-muted-strong">
+                  <span>Gửi lúc: {formatDateTime(r.requested_at)}</span>
+                  {r.refunded_amount && (
+                    <span className="font-semibold text-emerald-800 tabular-nums">
+                      Đã hoàn: {formatVnd(r.refunded_amount)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Gửi yêu cầu Đổi / Trả hàng" size="lg">
+        <form onSubmit={handleSubmitReturn} className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Select
+              label="Chọn đơn hàng đã nhận"
+              required
+              value={selectedOrderId}
+              onChange={(e) => setSelectedOrderId(e.target.value)}
+            >
+              <option value="">-- Chọn đơn hàng --</option>
+              {deliveredOrders.map((o) => (
+                <option key={o.order_id} value={o.order_id}>
+                  {o.order_code} — {formatVnd(o.total_amount)}
+                </option>
+              ))}
+            </Select>
+
+            <Select label="Hình thức yêu cầu" value={reqType} onChange={(e) => setReqType(e.target.value)}>
+              <option value="RETURN">Trả hàng &amp; Hoàn tiền</option>
+              <option value="EXCHANGE">Đổi sang biến thể / sản phẩm khác</option>
+            </Select>
+          </div>
+
+          {orderDetail && (
+            <div className="space-y-3 border border-border bg-cream/40 p-4">
+              <p className="text-xs font-semibold tracking-wider text-ink uppercase">Chọn sản phẩm đổi / trả</p>
+              {(orderDetail.items || []).map((oi) => {
+                const remain = oi.quantity - Number(oi.requested_return_qty || 0);
+                if (remain <= 0) return null;
+                const state = selectedItems[oi.order_item_id] || {
+                  checked: false,
+                  quantity: 1,
+                  exchangeVariantId: '',
+                };
+                return (
+                  <div key={oi.order_item_id} className="space-y-2 border border-border bg-canvas p-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 font-medium">
+                        <input
+                          type="checkbox"
+                          checked={state.checked}
+                          onChange={(e) =>
+                            setSelectedItems({
+                              ...selectedItems,
+                              [oi.order_item_id]: { ...state, checked: e.target.checked },
+                            })
+                          }
+                          className="accent-ink"
+                        />
+                        <span>
+                          {oi.product_name_snapshot} ({oi.color_name_snapshot}/{oi.size_code_snapshot})
+                          {oi.is_gift ? ' [Quà tặng]' : ''}
+                        </span>
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted-strong">SL tối đa {remain}:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={remain}
+                          disabled={!state.checked}
+                          value={state.quantity}
+                          onChange={(e) =>
+                            setSelectedItems({
+                              ...selectedItems,
+                              [oi.order_item_id]: { ...state, quantity: Number(e.target.value) },
+                            })
+                          }
+                          className="w-16 border border-border px-2 py-1 text-center text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    {state.checked && reqType === 'EXCHANGE' && !oi.is_gift && (
+                      <Select
+                        label="Đổi sang phiên bản"
+                        required
+                        value={state.exchangeVariantId}
+                        onChange={(e) =>
+                          setSelectedItems({
+                            ...selectedItems,
+                            [oi.order_item_id]: { ...state, exchangeVariantId: e.target.value },
+                          })
+                        }
+                      >
+                        <option value="">-- Chọn SKU muốn đổi sang --</option>
+                        {catalogVariants.map((v) => (
+                          <option key={v.variantId} value={v.variantId}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <Textarea
+            label="Lý do đổi / trả chi tiết"
+            required
+            rows={3}
+            placeholder="Mô tả lý do (ví dụ: không vừa kích cỡ, sản phẩm lỗi đường may...)"
+            value={reqReason}
+            onChange={(e) => setReqReason(e.target.value)}
+          />
+
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" loading={submitting}>
+              Gửi yêu cầu
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+// ==================== SF-17: CUSTOMER REVIEWS ====================
+export function AccountReviewsPage() {
+  const toast = useToast();
+  const [data, setData] = useState({ reviews: [], pendingItems: [] });
+  const [loading, setLoading] = useState(true);
+  const [drafts, setDrafts] = useState({});
+  const [submittingId, setSubmittingId] = useState(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get('/reviews/mine');
+      setData(res || { reviews: [], pendingItems: [] });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const submitReview = async (orderItemId) => {
+    const draft = drafts[orderItemId] || { rating: 5, content: '' };
+    setSubmittingId(orderItemId);
+    try {
+      await api.post('/reviews', {
+        orderItemId,
+        rating: Number(draft.rating || 5),
+        content: draft.content?.trim() || null,
+      });
+      toast.success('Cảm ơn bạn đã gửi đánh giá sản phẩm!');
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSubmittingId(null);
+    }
+  };
+
+  if (loading) return <LoadingSkeleton rows={4} />;
+
+  return (
+    <div className="space-y-8">
+      <section>
+        <h2 className="font-serif text-2xl font-semibold text-ink">Sản phẩm chờ đánh giá</h2>
+        {data.pendingItems.length === 0 ? (
+          <p className="mt-3 border border-border bg-cream/40 p-5 text-sm text-muted-strong">
+            Không có sản phẩm nào đang chờ đánh giá. Đánh giá mở sau khi đơn hàng được giao thành công.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-4">
+            {data.pendingItems.map((item) => {
+              const draft = drafts[item.order_item_id] || { rating: 5, content: '' };
+              return (
+                <div key={item.order_item_id} className="border border-border bg-canvas p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-serif text-xl font-medium text-ink">{item.product_name_snapshot}</p>
+                      <p className="text-xs text-muted-strong">
+                        Đơn {item.order_code} • {item.color_name_snapshot} / {item.size_code_snapshot}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          aria-label={`Chọn ${star} sao`}
+                          onClick={() =>
+                            setDrafts({ ...drafts, [item.order_item_id]: { ...draft, rating: star } })
+                          }
+                          className="p-1"
+                        >
+                          <Star
+                            className={`h-5 w-5 ${
+                              star <= draft.rating ? 'fill-bronze text-bronze' : 'text-border'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+                    <div className="flex-1">
+                      <Input
+                        aria-label="Nội dung đánh giá"
+                        placeholder="Chia sẻ cảm nhận về chất liệu, phom dáng..."
+                        value={draft.content}
+                        onChange={(e) =>
+                          setDrafts({ ...drafts, [item.order_item_id]: { ...draft, content: e.target.value } })
+                        }
+                      />
+                    </div>
+                    <Button
+                      loading={submittingId === item.order_item_id}
+                      onClick={() => submitReview(item.order_item_id)}
+                    >
+                      Gửi đánh giá
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="font-serif text-2xl font-semibold text-ink">Đánh giá đã gửi ({data.reviews.length})</h2>
+        {data.reviews.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-strong">Bạn chưa gửi đánh giá nào.</p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {data.reviews.map((rv) => (
+              <div key={rv.review_id} className="border border-border bg-canvas p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Link to={`/products/${rv.product_slug}`} className="font-serif text-xl font-medium hover:text-bronze-text">
+                    {rv.product_name}
+                  </Link>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-bronze-text">{rv.rating} ★</span>
+                    <StatusBadge status={rv.status} />
+                  </div>
+                </div>
+                {rv.content && <p className="mt-2 text-sm text-muted-strong">{rv.content}</p>}
+                <p className="mt-2 text-xs text-muted">{formatDateTime(rv.created_at)}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

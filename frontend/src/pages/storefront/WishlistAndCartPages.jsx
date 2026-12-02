@@ -1,0 +1,282 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Trash2, ArrowRight, AlertTriangle } from 'lucide-react';
+import { api } from '../../services/apiClient.js';
+import { useCart } from '../../contexts/CartContext.jsx';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { Button, EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
+import { formatVnd } from '../../utils/format.js';
+
+export function WishlistPage() {
+  const { refreshWishlist } = useCart();
+  const toast = useToast();
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/wishlists');
+      setItems(res?.data || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const handleRemove = async (productId) => {
+    try {
+      await api.delete(`/wishlists/${productId}`);
+      setItems((prev) => prev.filter((i) => i.productId !== productId));
+      await refreshWishlist();
+      toast.success('Đã xóa khỏi danh sách yêu thích.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="border-b border-border pb-5">
+        <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Lưu trữ cá nhân</p>
+        <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">Danh sách yêu thích</h1>
+      </div>
+
+      <div className="mt-8">
+        {loading ? (
+          <LoadingSkeleton rows={4} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={load} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title="Chưa có sản phẩm yêu thích"
+            description="Lưu lại những thiết kế bạn quan tâm để dễ dàng chọn kích cỡ và đặt mua sau."
+            action={
+              <Link to="/products">
+                <Button>Khám phá bộ sưu tập</Button>
+              </Link>
+            }
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {items.map((item) => (
+              <div key={item.productId} className="flex flex-col border border-border bg-canvas">
+                <Link to={`/products/${item.slug}`} className="aspect-[3/4] overflow-hidden bg-cream">
+                  {item.primaryImageUrl && (
+                    <img
+                      src={item.primaryImageUrl}
+                      alt={item.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  )}
+                </Link>
+                <div className="flex flex-1 flex-col justify-between p-4">
+                  <div>
+                    <p className="text-[11px] tracking-widest text-bronze-text uppercase">{item.brandName}</p>
+                    <Link to={`/products/${item.slug}`} className="mt-1 block font-serif text-lg font-medium text-ink">
+                      {item.name}
+                    </Link>
+                    <p className="mt-1 text-sm font-medium tabular-nums">{formatVnd(item.minPrice)}</p>
+                  </div>
+                  <div className="mt-4 flex gap-2">
+                    <Link to={`/products/${item.slug}`} className="flex-1">
+                      <Button size="sm" className="w-full">
+                        Chọn size
+                      </Button>
+                    </Link>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label="Xóa khỏi yêu thích"
+                      onClick={() => handleRemove(item.productId)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function CartPage() {
+  const { cart, loadingCart, refreshCart } = useCart();
+  const toast = useToast();
+  const [busyId, setBusyId] = useState(null);
+
+  useEffect(() => {
+    refreshCart();
+  }, [refreshCart]);
+
+  const items = cart?.items || [];
+  const hasStockIssue = items.some((it) => !it.isActive || it.quantity > it.availableQuantity);
+  const estimatedSubtotal = items.reduce((sum, it) => sum + Number(it.sellingPrice) * Number(it.quantity), 0);
+
+  const updateQty = async (cartItemId, newQty) => {
+    if (newQty < 1) return;
+    setBusyId(cartItemId);
+    try {
+      await api.patch(`/cart/items/${cartItemId}`, { quantity: newQty });
+      await refreshCart();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const removeItem = async (cartItemId) => {
+    setBusyId(cartItemId);
+    try {
+      await api.delete(`/cart/items/${cartItemId}`);
+      await refreshCart();
+      toast.success('Đã xóa sản phẩm khỏi giỏ hàng.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="border-b border-border pb-5">
+        <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Shopping Bag</p>
+        <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">Giỏ hàng của bạn</h1>
+      </div>
+
+      <div className="mt-8">
+        {loadingCart && items.length === 0 ? (
+          <LoadingSkeleton rows={4} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title="Giỏ hàng đang trống"
+            description="Thêm sản phẩm vào giỏ hàng để kiểm tra ưu đãi trực tiếp, voucher và phí giao hàng."
+            action={
+              <Link to="/products">
+                <Button>Tiếp tục mua sắm</Button>
+              </Link>
+            }
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="divide-y divide-border border-y border-border lg:col-span-8">
+              {items.map((it) => {
+                const overStock = it.quantity > it.availableQuantity || !it.isActive;
+                return (
+                  <div key={it.cartItemId} className="flex gap-4 py-5 sm:gap-6">
+                    <Link
+                      to={`/products/${it.slug}`}
+                      className="h-28 w-22 shrink-0 overflow-hidden border border-border bg-cream"
+                    >
+                      {it.imageUrl && <img src={it.imageUrl} alt={it.productName} className="h-full w-full object-cover" />}
+                    </Link>
+
+                    <div className="flex min-w-0 flex-1 flex-col justify-between">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <Link to={`/products/${it.slug}`} className="font-serif text-xl font-medium text-ink hover:text-bronze-text">
+                            {it.productName}
+                          </Link>
+                          <p className="mt-0.5 text-xs text-muted-strong">
+                            Màu: {it.colorName} • Size: {it.sizeCode} • SKU: <span className="font-mono">{it.sku}</span>
+                          </p>
+                        </div>
+                        <p className="text-sm font-semibold text-ink tabular-nums">
+                          {formatVnd(Number(it.sellingPrice) * it.quantity)}
+                        </p>
+                      </div>
+
+                      {overStock && (
+                        <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-red-700">
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                          {!it.isActive
+                            ? 'Sản phẩm đã ngừng kinh doanh.'
+                            : `Chỉ còn ${it.availableQuantity} sản phẩm khả dụng. Vui lòng giảm số lượng.`}
+                        </p>
+                      )}
+
+                      <div className="mt-4 flex items-center justify-between">
+                        <div className="flex items-center border border-border">
+                          <button
+                            type="button"
+                            disabled={busyId === it.cartItemId || it.quantity <= 1}
+                            onClick={() => updateQty(it.cartItemId, it.quantity - 1)}
+                            aria-label="Giảm số lượng"
+                            className="flex h-9 w-9 items-center justify-center hover:bg-cream disabled:opacity-40"
+                          >
+                            −
+                          </button>
+                          <span className="flex h-9 w-10 items-center justify-center text-xs font-medium tabular-nums">
+                            {it.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busyId === it.cartItemId || it.quantity >= it.availableQuantity}
+                            onClick={() => updateQty(it.cartItemId, it.quantity + 1)}
+                            aria-label="Tăng số lượng"
+                            className="flex h-9 w-9 items-center justify-center hover:bg-cream disabled:opacity-40"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={busyId === it.cartItemId}
+                          onClick={() => removeItem(it.cartItemId)}
+                          className="inline-flex items-center gap-1 text-xs text-muted-strong hover:text-red-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Xóa
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <aside className="lg:col-span-4">
+              <div className="sticky top-24 border border-border bg-cream/40 p-6">
+                <h2 className="font-serif text-2xl font-semibold text-ink">Tạm tính giỏ hàng</h2>
+                <div className="mt-4 space-y-2.5 border-b border-border pb-4 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-strong">Tổng tiền hàng (chưa KM)</span>
+                    <span className="font-medium tabular-nums">{formatVnd(estimatedSubtotal)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-strong">Phí vận chuyển chuẩn</span>
+                    <span className="tabular-nums">30.000 ₫</span>
+                  </div>
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-muted-strong">
+                  Khuyến mãi trực tiếp, quà tặng kèm, mã Voucher và miễn phí vận chuyển sẽ được máy chủ tính chính xác ở bước Thanh toán.
+                </p>
+
+                <Link to="/checkout" className="mt-6 block">
+                  <Button size="lg" className="w-full" disabled={hasStockIssue}>
+                    Tiến hành thanh toán COD
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </Link>
+              </div>
+            </aside>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

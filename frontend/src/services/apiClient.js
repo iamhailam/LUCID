@@ -6,6 +6,137 @@ export function getApiBaseUrl(customEnv = import.meta.env) {
   return '/api/v1';
 }
 
+let inMemoryCsrfToken = null;
+let refreshPromise = null;
+
+export function setCsrfToken(token) {
+  if (token) inMemoryCsrfToken = token;
+}
+
+export function readCsrfCookie() {
+  if (typeof document === 'undefined') return inMemoryCsrfToken;
+  const match = document.cookie
+    .split('; ')
+    .find((row) => row.startsWith('lucid_csrf_token='));
+  if (match) {
+    return decodeURIComponent(match.split('=')[1]);
+  }
+  return inMemoryCsrfToken;
+}
+
+export class ApiError extends Error {
+  constructor(status, code, message, details = null) {
+    super(message || 'Đã xảy ra lỗi khi gọi máy chủ.');
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code || 'API_ERROR';
+    this.details = details;
+  }
+}
+
+async function tryRefreshSession() {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          Accept: 'application/json',
+          ...(readCsrfCookie() ? { 'X-CSRF-Token': readCsrfCookie() } : {}),
+        },
+      });
+      if (!res.ok) return false;
+      const body = await res.json().catch(() => null);
+      if (body?.csrfToken) setCsrfToken(body.csrfToken);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
+}
+
+export async function apiRequest(
+  path,
+  { method = 'GET', body, headers = {}, query, skipAuthRefresh = false } = {}
+) {
+  let url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
+  if (query && typeof query === 'object') {
+    const searchParams = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v !== undefined && v !== null && v !== '') {
+        searchParams.set(k, String(v));
+      }
+    }
+    const qs = searchParams.toString();
+    if (qs) url += `${url.includes('?') ? '&' : '?'}${qs}`;
+  }
+
+  const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+
+  const finalHeaders = {
+    Accept: 'application/json',
+    ...(!isFormData && body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...(isMutation && readCsrfCookie() ? { 'X-CSRF-Token': readCsrfCookie() } : {}),
+    ...headers,
+  };
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      credentials: 'include',
+      headers: finalHeaders,
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Không thể kết nối tới máy chủ API. Vui lòng thử lại.');
+  }
+
+  if (
+    response.status === 401 &&
+    !skipAuthRefresh &&
+    !path.includes('/auth/login') &&
+    !path.includes('/auth/refresh') &&
+    !path.includes('/auth/register')
+  ) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      return apiRequest(path, { method, body, headers, query, skipAuthRefresh: true });
+    }
+  }
+
+  if (response.status === 204) return null;
+
+  const payload = await response.json().catch(() => null);
+  if (payload?.csrfToken) {
+    setCsrfToken(payload.csrfToken);
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      payload?.code || `HTTP_${response.status}`,
+      payload?.message || 'Thao tác không thành công.',
+      payload?.details || null
+    );
+  }
+
+  return payload;
+}
+
+export const api = {
+  get: (path, opts) => apiRequest(path, { ...opts, method: 'GET' }),
+  post: (path, body, opts) => apiRequest(path, { ...opts, method: 'POST', body }),
+  patch: (path, body, opts) => apiRequest(path, { ...opts, method: 'PATCH', body }),
+  put: (path, body, opts) => apiRequest(path, { ...opts, method: 'PUT', body }),
+  delete: (path, opts) => apiRequest(path, { ...opts, method: 'DELETE' }),
+};
+
 export async function fetchApiStatus(endpoint) {
   const url = `${getApiBaseUrl()}${endpoint}`;
   try {

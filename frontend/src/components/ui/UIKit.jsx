@@ -1,0 +1,398 @@
+import { useEffect, useId, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Heart, AlertTriangle, RefreshCw, X, ChevronLeft, ChevronRight, PackageOpen } from 'lucide-react';
+import { formatVnd, getStatusMeta } from '../../utils/format.js';
+
+export function Button({
+  children,
+  variant = 'primary',
+  size = 'md',
+  className = '',
+  loading = false,
+  disabled = false,
+  type = 'button',
+  ...props
+}) {
+  const base =
+    'inline-flex items-center justify-center gap-2 font-sans font-medium tracking-[0.06em] uppercase transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
+  const variants = {
+    primary: 'bg-ink text-canvas hover:bg-neutral-800 border border-ink',
+    secondary: 'bg-canvas text-ink border border-ink hover:bg-cream',
+    ghost: 'bg-transparent text-ink border border-transparent hover:bg-cream',
+    bronze: 'bg-bronze text-canvas border border-bronze hover:bg-bronze-text',
+    danger: 'bg-red-700 text-canvas border border-red-700 hover:bg-red-800',
+    subtle: 'bg-cream text-ink border border-border hover:border-ink',
+  };
+  const sizes = {
+    xs: 'min-h-[32px] px-2.5 py-1 text-[11px]',
+    sm: 'min-h-[38px] px-3.5 py-2 text-xs',
+    md: 'min-h-[42px] px-5 py-2.5 text-xs',
+    lg: 'min-h-[48px] px-7 py-3 text-xs',
+  };
+
+  return (
+    <button
+      type={type}
+      disabled={disabled || loading}
+      className={`${base} ${variants[variant] || variants.primary} ${sizes[size] || sizes.md} ${className}`}
+      {...props}
+    >
+      {loading && (
+        <span
+          className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+          aria-hidden="true"
+        />
+      )}
+      {children}
+    </button>
+  );
+}
+
+export function Input({ label, error, hint, id, className = '', ...props }) {
+  const generatedId = useId();
+  const inputId = id || generatedId;
+  return (
+    <div className="space-y-1.5">
+      {label && (
+        <label htmlFor={inputId} className="block text-xs font-medium tracking-wider text-ink uppercase">
+          {label}
+          {props.required && <span className="ml-0.5 text-red-700">*</span>}
+        </label>
+      )}
+      <input
+        id={inputId}
+        className={`w-full min-h-[42px] border bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none ${
+          error ? 'border-red-600' : 'border-border'
+        } ${className}`}
+        {...props}
+      />
+      {error && <p className="text-xs text-red-700">{error}</p>}
+      {!error && hint && <p className="text-xs text-muted-strong">{hint}</p>}
+    </div>
+  );
+}
+
+export function Select({ label, error, id, children, className = '', ...props }) {
+  const generatedId = useId();
+  const selectId = id || generatedId;
+  return (
+    <div className="space-y-1.5">
+      {label && (
+        <label htmlFor={selectId} className="block text-xs font-medium tracking-wider text-ink uppercase">
+          {label}
+          {props.required && <span className="ml-0.5 text-red-700">*</span>}
+        </label>
+      )}
+      <select
+        id={selectId}
+        className={`w-full min-h-[42px] border bg-canvas px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none ${
+          error ? 'border-red-600' : 'border-border'
+        } ${className}`}
+        {...props}
+      >
+        {children}
+      </select>
+      {error && <p className="text-xs text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+export function Textarea({ label, error, id, className = '', ...props }) {
+  const generatedId = useId();
+  const textareaId = id || generatedId;
+  return (
+    <div className="space-y-1.5">
+      {label && (
+        <label htmlFor={textareaId} className="block text-xs font-medium tracking-wider text-ink uppercase">
+          {label}
+          {props.required && <span className="ml-0.5 text-red-700">*</span>}
+        </label>
+      )}
+      <textarea
+        id={textareaId}
+        className={`w-full border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none ${
+          error ? 'border-red-600' : 'border-border'
+        } ${className}`}
+        {...props}
+      />
+      {error && <p className="text-xs text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+const TONE_CLASSES = {
+  green: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+  blue: 'border-blue-200 bg-blue-50 text-blue-900',
+  sky: 'border-sky-200 bg-sky-50 text-sky-900',
+  indigo: 'border-indigo-200 bg-indigo-50 text-indigo-900',
+  amber: 'border-amber-200 bg-amber-50 text-amber-900',
+  orange: 'border-orange-200 bg-orange-50 text-orange-900',
+  red: 'border-red-200 bg-red-50 text-red-900',
+  neutral: 'border-border bg-cream text-muted-strong',
+};
+
+export function StatusBadge({ status, label }) {
+  const meta = getStatusMeta(status);
+  return (
+    <span
+      className={`inline-flex items-center border px-2.5 py-0.5 text-[11px] font-medium tracking-wide whitespace-nowrap ${
+        TONE_CLASSES[meta.tone] || TONE_CLASSES.neutral
+      }`}
+    >
+      {label || meta.label}
+    </span>
+  );
+}
+
+export function Modal({ open, onClose, title, subtitle, children, size = 'md' }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  const maxWidth =
+    size === 'lg' ? 'max-w-3xl' : size === 'xl' ? 'max-w-5xl' : size === 'sm' ? 'max-w-md' : 'max-w-xl';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
+      <div className={`max-h-[90vh] w-full overflow-y-auto border border-border bg-canvas shadow-2xl ${maxWidth}`}>
+        <div className="sticky top-0 z-10 flex items-start justify-between border-b border-border bg-canvas px-6 py-4">
+          <div>
+            <h2 className="font-serif text-2xl font-semibold text-ink">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-xs text-muted-strong">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng hộp thoại"
+            className="flex h-9 w-9 items-center justify-center text-muted hover:text-ink"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="p-6">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel = 'Xác nhận',
+  danger = false,
+  requireReason = false,
+  reasonLabel = 'Lý do thực hiện',
+  reasonPlaceholder = 'Nhập lý do chi tiết...',
+  loading = false,
+}) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+
+  const handleClose = () => {
+    setReason('');
+    setError('');
+    onClose?.();
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (requireReason && reason.trim().length < 3) {
+      setError('Vui lòng nhập lý do tối thiểu 3 ký tự.');
+      return;
+    }
+    setError('');
+    await onConfirm(reason.trim());
+    setReason('');
+  };
+
+  return (
+    <Modal open={open} onClose={handleClose} title={title} size="sm">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {description && <p className="text-sm leading-relaxed text-muted-strong">{description}</p>}
+        {requireReason && (
+          <Textarea
+            label={reasonLabel}
+            required
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder={reasonPlaceholder}
+            error={error}
+          />
+        )}
+        <div className="flex justify-end gap-2.5 pt-2">
+          <Button variant="secondary" onClick={handleClose} disabled={loading}>
+            Hủy bỏ
+          </Button>
+          <Button type="submit" variant={danger ? 'danger' : 'primary'} loading={loading}>
+            {confirmLabel}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function LoadingSkeleton({ rows = 4, className = '' }) {
+  return (
+    <div className={`space-y-3 ${className}`} role="status" aria-label="Đang tải dữ liệu">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="h-12 w-full animate-pulse bg-cream" />
+      ))}
+    </div>
+  );
+}
+
+export function ProductGridSkeleton({ count = 8 }) {
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4" role="status" aria-label="Đang tải sản phẩm">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="space-y-3">
+          <div className="aspect-[3/4] w-full animate-pulse bg-cream" />
+          <div className="h-3 w-1/3 animate-pulse bg-cream" />
+          <div className="h-4 w-3/4 animate-pulse bg-cream" />
+          <div className="h-4 w-1/2 animate-pulse bg-cream" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function EmptyState({ title = 'Chưa có dữ liệu', description, action }) {
+  return (
+    <div className="flex flex-col items-center justify-center border border-border bg-cream/40 px-6 py-14 text-center">
+      <PackageOpen className="h-10 w-10 stroke-[1.2] text-muted" />
+      <h3 className="mt-4 font-serif text-2xl font-medium text-ink">{title}</h3>
+      {description && <p className="mt-2 max-w-md text-sm text-muted-strong">{description}</p>}
+      {action && <div className="mt-6">{action}</div>}
+    </div>
+  );
+}
+
+export function ErrorState({ message = 'Không thể tải dữ liệu.', onRetry }) {
+  return (
+    <div className="flex flex-col items-center justify-center border border-red-200 bg-red-50/40 px-6 py-12 text-center">
+      <AlertTriangle className="h-9 w-9 stroke-[1.4] text-red-700" />
+      <p className="mt-3 text-sm font-medium text-red-900">{message}</p>
+      {onRetry && (
+        <Button variant="secondary" size="sm" className="mt-4" onClick={onRetry}>
+          <RefreshCw className="h-3.5 w-3.5" />
+          Thử lại
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function Pagination({ pagination, onPageChange }) {
+  if (!pagination || pagination.totalPages <= 1) return null;
+  const { page, totalPages, total } = pagination;
+  return (
+    <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5 text-xs text-muted-strong">
+      <span>
+        Trang <strong className="text-ink">{page}</strong> / {totalPages} ({total} mục)
+      </span>
+      <div className="flex items-center gap-2">
+        <Button
+          variant="secondary"
+          size="xs"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+          aria-label="Trang trước"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          Trước
+        </Button>
+        <Button
+          variant="secondary"
+          size="xs"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(page + 1)}
+          aria-label="Trang sau"
+        >
+          Sau
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function ProductCard({ product, isWishlisted = false, onToggleWishlist }) {
+  const minP = Number(product.minPrice ?? product.min_price ?? 0);
+  const maxP = Number(product.maxPrice ?? product.max_price ?? minP);
+  const imgUrl = product.primaryImageUrl || product.primary_image_url;
+  const inStock = product.inStock ?? Number(product.totalAvailable ?? product.total_available ?? 0) > 0;
+
+  return (
+    <article className="group flex flex-col">
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-cream">
+        <Link to={`/products/${product.slug}`} className="block h-full w-full">
+          {imgUrl ? (
+            <img
+              src={imgUrl}
+              alt={product.name}
+              loading="lazy"
+              className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.04]"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center font-serif text-lg tracking-widest text-muted">
+              LUCID
+            </div>
+          )}
+        </Link>
+        {!inStock && (
+          <span className="absolute top-3 left-3 bg-ink/85 px-2.5 py-1 text-[10px] tracking-[0.14em] text-canvas uppercase">
+            Hết hàng
+          </span>
+        )}
+        {onToggleWishlist && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              onToggleWishlist(product.productId || product.product_id);
+            }}
+            aria-label={isWishlisted ? 'Bỏ khỏi yêu thích' : 'Thêm vào yêu thích'}
+            className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center bg-canvas/90 text-ink transition-colors hover:bg-ink hover:text-canvas"
+          >
+            <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-red-600 text-red-600' : ''}`} />
+          </button>
+        )}
+      </div>
+
+      <div className="mt-3.5 flex flex-1 flex-col space-y-1">
+        <p className="text-[11px] font-medium tracking-[0.14em] text-bronze-text uppercase">
+          {product.brandName || product.brand_name}
+        </p>
+        <Link
+          to={`/products/${product.slug}`}
+          className="line-clamp-2 font-serif text-lg leading-snug font-medium text-ink transition-colors hover:text-bronze-text"
+        >
+          {product.name}
+        </Link>
+        <p className="pt-1 text-sm font-medium text-ink tabular-nums">
+          {minP === maxP ? formatVnd(minP) : `${formatVnd(minP)} — ${formatVnd(maxP)}`}
+        </p>
+      </div>
+    </article>
+  );
+}

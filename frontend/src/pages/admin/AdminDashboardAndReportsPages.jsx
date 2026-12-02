@@ -1,0 +1,572 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Legend,
+} from 'recharts';
+import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { api } from '../../services/apiClient.js';
+import { useAuth } from '../../contexts/AuthContext.jsx';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  Input,
+  LoadingSkeleton,
+  Select,
+  StatusBadge,
+} from '../../components/ui/UIKit.jsx';
+import { formatDate, formatVnd, PROMO_TYPE_LABELS } from '../../utils/format.js';
+
+function KpiCard({ label, value, subtext, accent = false }) {
+  return (
+    <div className={`border p-5 ${accent ? 'border-ink bg-ink text-canvas' : 'border-border bg-canvas text-ink'}`}>
+      <p className={`text-[11px] font-medium tracking-[0.14em] uppercase ${accent ? 'text-bronze' : 'text-muted-strong'}`}>
+        {label}
+      </p>
+      <p className="mt-2 font-serif text-3xl font-semibold tabular-nums">{value}</p>
+      {subtext && (
+        <p className={`mt-1 text-xs ${accent ? 'text-neutral-300' : 'text-muted-strong'}`}>{subtext}</p>
+      )}
+    </div>
+  );
+}
+
+// ==================== AD-01: ROLE-SCOPED DASHBOARD ====================
+export function AdminDashboardPage() {
+  const { hasRole } = useAuth();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/admin/dashboard');
+      setData(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  if (loading) return <LoadingSkeleton rows={6} />;
+  if (error || !data) return <ErrorState message={error} onRetry={load} />;
+
+  const profitSeries = (data.profit?.series || []).map((row) => ({
+    month: row.report_month,
+    revenue: Number(row.net_merchandise_revenue),
+    cogs: Number(row.net_cogs),
+    profit: Number(row.gross_profit),
+  }));
+
+  const totalOrders = (data.orderStatus || []).reduce((acc, s) => acc + Number(s.order_count || 0), 0);
+  const pendingOrders = (data.orderStatus || []).find((s) => s.status === 'PENDING')?.order_count || 0;
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
+            Vận hành thời gian thực
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Bảng điều khiển LUCID</h1>
+        </div>
+        <Link to="/admin/reports">
+          <Button variant="secondary" size="sm">
+            Mở Trung tâm Báo cáo
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+        </Link>
+      </div>
+
+      {/* Role-scoped KPI cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {hasRole('ADMIN') && data.revenue && (
+          <>
+            <KpiCard
+              accent
+              label="Doanh thu hàng thuần"
+              value={formatVnd(data.revenue.summary.netMerchandiseRevenue)}
+              subtext={`${data.revenue.summary.orderCount} đơn đã ghi nhận COD`}
+            />
+            <KpiCard
+              label="Lợi nhuận gộp"
+              value={formatVnd(data.profit?.summary?.grossProfit || 0)}
+              subtext={`COGS ròng: ${formatVnd(data.profit?.summary?.netCogs || 0)}`}
+            />
+          </>
+        )}
+
+        {data.orderStatus && (
+          <KpiCard
+            label="Tổng đơn hàng"
+            value={String(totalOrders)}
+            subtext={`${pendingOrders} đơn đang chờ xác nhận`}
+          />
+        )}
+
+        {data.inventory && (
+          <KpiCard
+            label="Giá trị tồn kho"
+            value={formatVnd(data.inventory.summary.total_inventory_value)}
+            subtext={`${data.inventory.summary.total_on_hand} SP • ${data.inventory.summary.low_stock_count} SKU sắp hết`}
+          />
+        )}
+
+        {data.promotions && !hasRole('ADMIN') && (
+          <KpiCard
+            label="Chương trình khuyến mãi"
+            value={String(data.promotions.length)}
+            subtext="Dữ liệu thống kê thực từ vw_promotion_performance"
+          />
+        )}
+      </div>
+
+      {/* Revenue & Profit Chart (ADMIN) */}
+      {hasRole('ADMIN') && profitSeries.length > 0 && (
+        <section className="border border-border bg-canvas p-6">
+          <h2 className="font-serif text-2xl font-semibold text-ink">
+            Doanh thu thuần — Giá vốn — Lợi nhuận gộp theo tháng
+          </h2>
+          <div className="mt-5 h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={profitSeries}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E2DC" />
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip formatter={(val) => formatVnd(val)} />
+                <Legend />
+                <Bar dataKey="revenue" name="Doanh thu thuần" fill="#111111" />
+                <Bar dataKey="cogs" name="Giá vốn ròng" fill="#858585" />
+                <Bar dataKey="profit" name="Lợi nhuận gộp" fill="#B49B72" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Order Status Breakdown */}
+        {data.orderStatus && (
+          <section className="border border-border bg-canvas p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-2xl font-semibold text-ink">Trạng thái đơn hàng</h2>
+              <Link to="/admin/orders" className="text-xs font-medium text-bronze-text hover:underline">
+                Xem đơn hàng →
+              </Link>
+            </div>
+            {data.orderStatus.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-strong">Chưa có đơn hàng nào trong hệ thống.</p>
+            ) : (
+              <div className="mt-4 divide-y divide-border">
+                {data.orderStatus.map((row) => (
+                  <div key={row.status} className="flex items-center justify-between py-2.5 text-sm">
+                    <StatusBadge status={row.status} />
+                    <div className="text-right tabular-nums">
+                      <span className="font-semibold text-ink">{row.order_count} đơn</span>
+                      <span className="ml-3 text-xs text-muted-strong">{formatVnd(row.total_amount)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Low Stock Alert */}
+        {data.inventory && (
+          <section className="border border-border bg-canvas p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="inline-flex items-center gap-2 font-serif text-2xl font-semibold text-ink">
+                <AlertTriangle className="h-5 w-5 text-amber-700" />
+                Cảnh báo sắp hết hàng ({data.inventory.summary.low_stock_count})
+              </h2>
+              <Link to="/admin/inventory" className="text-xs font-medium text-bronze-text hover:underline">
+                Quản lý kho →
+              </Link>
+            </div>
+            {data.inventory.lowStock.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-strong">Toàn bộ SKU đang có tồn khả dụng trên ngưỡng cảnh báo.</p>
+            ) : (
+              <div className="mt-4 divide-y divide-border">
+                {data.inventory.lowStock.map((item) => (
+                  <div key={item.variant_id} className="flex items-center justify-between py-2.5 text-sm">
+                    <div>
+                      <p className="font-medium text-ink">{item.product_name}</p>
+                      <p className="font-mono text-xs text-muted-strong">
+                        {item.sku} • {item.color_name}/{item.size_code}
+                      </p>
+                    </div>
+                    <span className="font-semibold text-red-700 tabular-nums">
+                      Còn {item.quantity_available} (ngưỡng {item.low_stock_threshold})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ==================== AD-17: REPORTS CENTER (7 TABS BY RBAC) ====================
+export function AdminReportsPage() {
+  const { hasRole } = useAuth();
+
+  const availableTabs = [
+    { key: 'revenue', label: 'Doanh thu', roles: ['ADMIN'] },
+    { key: 'profit', label: 'Lợi nhuận & COGS', roles: ['ADMIN'] },
+    { key: 'best-sellers', label: 'Bán chạy', roles: ['ADMIN', 'ORDER_STAFF'] },
+    { key: 'inventory', label: 'Tồn kho & Định giá', roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
+    { key: 'customers', label: 'Khách hàng', roles: ['ADMIN'] },
+    { key: 'promotions', label: 'Khuyến mãi', roles: ['ADMIN', 'PROMOTION_STAFF'] },
+    { key: 'order-status', label: 'Trạng thái đơn', roles: ['ADMIN', 'ORDER_STAFF', 'WAREHOUSE_STAFF'] },
+  ].filter((t) => hasRole(...t.roles));
+
+  const [tab, setTab] = useState(availableTabs[0]?.key || 'order-status');
+  const [granularity, setGranularity] = useState('day');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [reportData, setReportData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const loadReport = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const query = {};
+      if (from) query.from = from;
+      if (to) query.to = to;
+      if (tab === 'revenue') query.granularity = granularity;
+      const res = await api.get(`/admin/reports/${tab}`, { query });
+      setReportData(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [tab, granularity, from, to]);
+
+  useEffect(() => {
+    loadReport();
+  }, [loadReport]);
+
+  return (
+    <div className="space-y-6">
+      <div className="border-b border-border pb-4">
+        <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
+          Múi giờ Asia/Ho_Chi_Minh • Dữ liệu từ 10 SQL Views
+        </p>
+        <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Trung tâm Báo cáo &amp; Thống kê</h1>
+      </div>
+
+      {/* Role-scoped Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {availableTabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            className={`px-3.5 py-2 text-xs font-medium transition-colors ${
+              tab === t.key ? 'bg-ink text-canvas' : 'border border-border bg-canvas text-ink hover:border-ink'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Date Filters where applicable */}
+      {['revenue', 'profit', 'order-status'].includes(tab) && (
+        <div className="flex flex-wrap items-end gap-3 border border-border bg-canvas p-4">
+          {tab === 'revenue' && (
+            <div className="w-40">
+              <Select label="Kỳ gộp" value={granularity} onChange={(e) => setGranularity(e.target.value)}>
+                <option value="day">Theo ngày</option>
+                <option value="month">Theo tháng</option>
+              </Select>
+            </div>
+          )}
+          <div className="w-44">
+            <Input label="Từ ngày" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </div>
+          <div className="w-44">
+            <Input label="Đến ngày" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => { setFrom(''); setTo(''); }}>
+            Đặt lại
+          </Button>
+        </div>
+      )}
+
+      {loading ? (
+        <LoadingSkeleton rows={5} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadReport} />
+      ) : !reportData ? null : (
+        <div className="space-y-6">
+          {/* REVENUE TAB */}
+          {tab === 'revenue' && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiCard accent label="Doanh thu hàng thuần" value={formatVnd(reportData.summary.netMerchandiseRevenue)} />
+                <KpiCard label="Doanh thu hàng gộp" value={formatVnd(reportData.summary.grossMerchandiseRevenue)} />
+                <KpiCard label="Hoàn tiền hàng" value={formatVnd(reportData.summary.merchandiseRefunded)} />
+                <KpiCard label="Phí vận chuyển ròng" value={formatVnd(reportData.summary.netShippingRevenue)} />
+              </div>
+              <div className="overflow-x-auto border border-border bg-canvas">
+                <table className="w-full min-w-[700px] text-left text-xs">
+                  <thead className="border-b border-border bg-cream/60 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Kỳ</th>
+                      <th className="px-4 py-3 text-right">Số đơn</th>
+                      <th className="px-4 py-3 text-right">Hàng gộp</th>
+                      <th className="px-4 py-3 text-right">Hoàn tiền hàng</th>
+                      <th className="px-4 py-3 text-right">Doanh thu thuần</th>
+                      <th className="px-4 py-3 text-right">Ship ròng</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {(reportData.series || []).map((r, i) => (
+                      <tr key={i}>
+                        <td className="px-4 py-3 font-medium">
+                          {r.report_month || formatDate(r.report_date)}
+                        </td>
+                        <td className="px-4 py-3 text-right">{r.order_count}</td>
+                        <td className="px-4 py-3 text-right">{formatVnd(r.gross_merchandise_revenue)}</td>
+                        <td className="px-4 py-3 text-right text-red-700">{formatVnd(r.merchandise_refunded)}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.net_merchandise_revenue)}</td>
+                        <td className="px-4 py-3 text-right">{formatVnd(r.net_shipping_revenue)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {/* PROFIT TAB */}
+          {tab === 'profit' && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiCard accent label="Lợi nhuận gộp" value={formatVnd(reportData.summary.grossProfit)} />
+                <KpiCard label="Doanh thu hàng thuần" value={formatVnd(reportData.summary.netMerchandiseRevenue)} />
+                <KpiCard label="Giá vốn xuất bán" value={formatVnd(reportData.summary.grossCogs)} />
+                <KpiCard label="Đảo giá vốn (Restock)" value={formatVnd(reportData.summary.reversedCogs)} />
+              </div>
+              <div className="overflow-x-auto border border-border bg-canvas">
+                <table className="w-full min-w-[700px] text-left text-xs">
+                  <thead className="border-b border-border bg-cream/60 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Tháng</th>
+                      <th className="px-4 py-3 text-right">Doanh thu thuần</th>
+                      <th className="px-4 py-3 text-right">COGS gộp</th>
+                      <th className="px-4 py-3 text-right">Đảo COGS</th>
+                      <th className="px-4 py-3 text-right">COGS ròng</th>
+                      <th className="px-4 py-3 text-right">Lợi nhuận gộp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {(reportData.series || []).map((r) => (
+                      <tr key={r.report_month}>
+                        <td className="px-4 py-3 font-medium">{r.report_month}</td>
+                        <td className="px-4 py-3 text-right">{formatVnd(r.net_merchandise_revenue)}</td>
+                        <td className="px-4 py-3 text-right">{formatVnd(r.gross_cogs)}</td>
+                        <td className="px-4 py-3 text-right text-emerald-800">{formatVnd(r.reversed_cogs)}</td>
+                        <td className="px-4 py-3 text-right">{formatVnd(r.net_cogs)}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.gross_profit)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {/* BEST SELLERS TAB */}
+          {tab === 'best-sellers' && (
+            <div className="overflow-x-auto border border-border bg-canvas">
+              {(reportData.data || []).length === 0 ? (
+                <div className="p-6">
+                  <EmptyState title="Chưa có dữ liệu bán hàng hoàn tất" />
+                </div>
+              ) : (
+                <table className="w-full min-w-[640px] text-left text-xs">
+                  <thead className="border-b border-border bg-cream/60 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">SKU</th>
+                      <th className="px-4 py-3">Sản phẩm</th>
+                      <th className="px-4 py-3 text-right">SL bán ròng</th>
+                      <th className="px-4 py-3 text-right">SL quà tặng</th>
+                      <th className="px-4 py-3 text-right">Doanh số ròng</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {reportData.data.map((r) => (
+                      <tr key={r.variant_id}>
+                        <td className="px-4 py-3 font-mono">{r.sku}</td>
+                        <td className="px-4 py-3 font-medium">{r.product_name}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{r.net_sold_qty}</td>
+                        <td className="px-4 py-3 text-right text-bronze-text">{r.gift_qty}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.net_sales_amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {/* INVENTORY TAB */}
+          {tab === 'inventory' && reportData.summary && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiCard accent label="Tổng giá trị tồn kho" value={formatVnd(reportData.summary.total_inventory_value)} />
+                <KpiCard label="Tổng tồn thực tế" value={String(reportData.summary.total_on_hand)} subtext={`${reportData.summary.total_skus} SKU`} />
+                <KpiCard label="Đang giữ cho đơn" value={String(reportData.summary.total_reserved)} />
+                <KpiCard label="SKU dưới ngưỡng" value={String(reportData.summary.low_stock_count)} />
+              </div>
+              <div className="overflow-x-auto border border-border bg-canvas">
+                <table className="w-full min-w-[760px] text-left text-xs">
+                  <thead className="border-b border-border bg-cream/60 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">SKU</th>
+                      <th className="px-4 py-3">Sản phẩm</th>
+                      <th className="px-4 py-3 text-right">Tồn thực</th>
+                      <th className="px-4 py-3 text-right">Đang giữ</th>
+                      <th className="px-4 py-3 text-right">Khả dụng</th>
+                      <th className="px-4 py-3 text-right">Giá vốn BQ</th>
+                      <th className="px-4 py-3 text-right">Giá trị tồn</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {(reportData.topValuation || []).map((r) => (
+                      <tr key={r.variant_id}>
+                        <td className="px-4 py-3 font-mono">{r.sku}</td>
+                        <td className="px-4 py-3">
+                          {r.product_name} ({r.color_name}/{r.size_code})
+                        </td>
+                        <td className="px-4 py-3 text-right">{r.quantity_on_hand}</td>
+                        <td className="px-4 py-3 text-right">{r.quantity_reserved}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{r.quantity_available}</td>
+                        <td className="px-4 py-3 text-right">{formatVnd(r.average_cost)}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.inventory_value)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {/* CUSTOMERS TAB */}
+          {tab === 'customers' && (
+            <div className="overflow-x-auto border border-border bg-canvas">
+              <table className="w-full min-w-[640px] text-left text-xs">
+                <thead className="border-b border-border bg-cream/60 uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Khách hàng</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3 text-right">Đơn hoàn tất</th>
+                    <th className="px-4 py-3 text-right">Chi tiêu thuần</th>
+                    <th className="px-4 py-3">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border tabular-nums">
+                  {(reportData.data || []).map((c) => (
+                    <tr key={c.user_id}>
+                      <td className="px-4 py-3 font-medium">{c.full_name}</td>
+                      <td className="px-4 py-3">{c.email}</td>
+                      <td className="px-4 py-3 text-right">{c.completed_order_count}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{formatVnd(c.net_spend)}</td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={c.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* PROMOTIONS TAB */}
+          {tab === 'promotions' && (
+            <div className="overflow-x-auto border border-border bg-canvas">
+              <table className="w-full min-w-[740px] text-left text-xs">
+                <thead className="border-b border-border bg-cream/60 uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Chương trình</th>
+                    <th className="px-4 py-3">Loại</th>
+                    <th className="px-4 py-3">Trạng thái</th>
+                    <th className="px-4 py-3 text-right">Lượt dùng</th>
+                    <th className="px-4 py-3 text-right">Tổng tiền giảm</th>
+                    <th className="px-4 py-3 text-right">Doanh thu liên quan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border tabular-nums">
+                  {(reportData.data || []).map((p) => (
+                    <tr key={p.promotion_id}>
+                      <td className="px-4 py-3 font-medium">{p.name}</td>
+                      <td className="px-4 py-3">{PROMO_TYPE_LABELS[p.type] || p.type}</td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={p.status} />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {p.active_usage_count}
+                        {p.usage_limit ? ` / ${p.usage_limit}` : ''}
+                      </td>
+                      <td className="px-4 py-3 text-right text-bronze-text">{formatVnd(p.total_discount_amount)}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{formatVnd(p.related_merchandise_revenue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* ORDER STATUS TAB */}
+          {tab === 'order-status' && (
+            <div className="overflow-x-auto border border-border bg-canvas">
+              <table className="w-full min-w-[500px] text-left text-xs">
+                <thead className="border-b border-border bg-cream/60 uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Trạng thái đơn</th>
+                    <th className="px-4 py-3 text-right">Số lượng đơn</th>
+                    <th className="px-4 py-3 text-right">Tổng giá trị COD</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border tabular-nums">
+                  {(reportData.data || []).map((r) => (
+                    <tr key={r.status}>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={r.status} />
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold">{r.order_count}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.total_amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
