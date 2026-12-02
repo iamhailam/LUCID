@@ -16,6 +16,7 @@ function parseIntOrDefault(value, fallback) {
 const isTest = process.env.NODE_ENV === 'test';
 
 export const env = {
+  backendRoot,
   nodeEnv: process.env.NODE_ENV || 'development',
   isTest,
   isProduction: process.env.NODE_ENV === 'production',
@@ -37,8 +38,19 @@ export const env = {
       ? process.env.TEST_DB_APP_PASSWORD || process.env.TEST_DB_PASSWORD || ''
       : process.env.DB_APP_PASSWORD || process.env.DB_PASSWORD || '',
     ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
-    max: parseIntOrDefault(process.env.DB_POOL_MAX, 10),
+    max: parseIntOrDefault(process.env.DB_POOL_MAX, 15),
     idleTimeoutMillis: parseIntOrDefault(process.env.DB_IDLE_TIMEOUT_MS, 30000),
     connectionTimeoutMillis: parseIntOrDefault(process.env.DB_CONNECTION_TIMEOUT_MS, 5000),
+  },
+  jwt: {
+    accessSecret: process.env.JWT_ACCESS_SECRET || 'dev_fallback_access_secret_replace_in_env_32chars',
+    refreshSecret: process.env.JWT_REFRESH_SECRET || 'dev_fallback_refresh_secret_replace_in_env_32chars',
+    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '30m',
+    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
+  },
+  storage: {
+    driver: process.env.STORAGE_DRIVER || 'local',
+    maxSizeBytes: parseIntOrDefault(process.env.UPLOAD_MAX_SIZE_MB, 5) * 1024 * 1024,
+    uploadDir: path.join(backendRoot, 'uploads'),
   },
 };

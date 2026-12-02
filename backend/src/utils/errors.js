@@ -1,0 +1,116 @@
+export class AppError extends Error {
+  constructor(statusCode, code, message, details = undefined) {
+    super(message);
+    this.name = 'AppError';
+    this.statusCode = statusCode;
+    this.code = code;
+    if (details) this.details = details;
+  }
+
+  static badRequest(code, message, details) {
+    return new AppError(400, code, message, details);
+  }
+  static unauthorized(code = 'UNAUTHORIZED', message = 'Vui lòng đăng nhập để tiếp tục.') {
+    return new AppError(401, code, message);
+  }
+  static forbidden(code = 'FORBIDDEN', message = 'Bạn không có quyền thực hiện thao tác này.') {
+    return new AppError(403, code, message);
+  }
+  static notFound(code = 'NOT_FOUND', message = 'Không tìm thấy dữ liệu yêu cầu.') {
+    return new AppError(404, code, message);
+  }
+  static conflict(code, message, details) {
+    return new AppError(409, code, message, details);
+  }
+  static unprocessable(code, message, details) {
+    return new AppError(422, code, message, details);
+  }
+}
+
+const CUSTOM_PG_CODE_STATUS = {
+  INSUFFICIENT_STOCK: 409,
+  INSUFFICIENT_AVAILABLE_STOCK: 409,
+  GIFT_OUT_OF_STOCK: 409,
+  VOUCHER_LIMIT_EXCEEDED: 409,
+  FLASH_SALE_QUOTA_EXCEEDED: 409,
+  ORDER_ALREADY_ISSUED: 409,
+  ORDER_ALREADY_CANCELLED: 409,
+  ORDER_CANNOT_BE_CANCELLED: 409,
+  STOCK_NOT_ISSUED: 409,
+  RETURN_NOT_RECONCILED: 409,
+  ALREADY_RECONCILED: 409,
+  MAX_DELIVERY_ATTEMPTS_EXCEEDED: 409,
+  PAYMENT_ALREADY_COLLECTED: 409,
+  RECEIPT_ALREADY_POSTED: 409,
+  ISSUE_ALREADY_POSTED: 409,
+  STALE_STOCK_COUNT: 409,
+  ADJUSTMENT_BELOW_RESERVED: 409,
+  INVALID_STATUS_TRANSITION: 409,
+  RETURN_WINDOW_EXPIRED: 422,
+  RETURN_QUANTITY_EXCEEDED: 409,
+  REFUND_EXCEEDS_PAID_AMOUNT: 409,
+  ALREADY_REFUNDED: 409,
+  REVIEW_NOT_ELIGIBLE: 422,
+  REVIEW_ALREADY_EXISTS: 409,
+  INVALID_RETURN_ITEM: 400,
+  DIRECT_INVENTORY_MUTATION_FORBIDDEN: 403,
+};
+
+export function mapPgError(err) {
+  if (!err || !err.code) return null;
+
+  // Custom RAISE EXCEPTION 'CODE::Message' từ Procedures/Triggers LUCID
+  if (err.code === 'P0001' && typeof err.message === 'string') {
+    const parts = err.message.split('::');
+    if (parts.length >= 2) {
+      const code = parts[0].trim();
+      const message = parts.slice(1).join('::').trim();
+      const status = CUSTOM_PG_CODE_STATUS[code] || 409;
+      return new AppError(status, code, message);
+    }
+    return new AppError(409, 'BUSINESS_RULE_VIOLATION', err.message);
+  }
+
+  if (err.code === '23505') {
+    const constraint = err.constraint || '';
+    if (constraint.includes('email')) {
+      return AppError.conflict('EMAIL_ALREADY_EXISTS', 'Email đã được đăng ký.');
+    }
+    if (constraint.includes('sku')) {
+      return AppError.conflict('DUPLICATE_SKU', 'Mã SKU đã tồn tại trong hệ thống.');
+    }
+    if (constraint.includes('product_variants_product_id_color_id_size_id')) {
+      return AppError.conflict('DUPLICATE_VARIANT', 'Biến thể cùng sản phẩm, màu và kích cỡ đã tồn tại.');
+    }
+    if (constraint.includes('vouchers_code')) {
+      return AppError.conflict('DUPLICATE_VOUCHER_CODE', 'Mã voucher đã tồn tại.');
+    }
+    if (constraint.includes('reviews_order_item_id')) {
+      return AppError.conflict('REVIEW_ALREADY_EXISTS', 'Sản phẩm trong đơn này đã được đánh giá.');
+    }
+    if (constraint.includes('stock_issues_order_posted')) {
+      return AppError.conflict('ORDER_ALREADY_ISSUED', 'Đơn hàng này đã được xuất kho trước đó.');
+    }
+    if (constraint.includes('refunds_return_id')) {
+      return AppError.conflict('ALREADY_REFUNDED', 'Yêu cầu trả hàng này đã được hoàn tiền.');
+    }
+    return AppError.conflict('DUPLICATE_RESOURCE', 'Dữ liệu đã tồn tại (trùng khóa duy nhất).');
+  }
+
+  if (err.code === '23503') {
+    return AppError.conflict(
+      'FOREIGN_KEY_VIOLATION',
+      'Dữ liệu tham chiếu không hợp lệ hoặc đang được sử dụng bởi giao dịch khác.'
+    );
+  }
+
+  if (err.code === '23514') {
+    const constraint = err.constraint || '';
+    if (constraint.includes('reserved_le_on_hand') || constraint.includes('inventory')) {
+      return AppError.conflict('INSUFFICIENT_STOCK', 'Tồn kho không đủ hoặc vi phạm ràng buộc 0 <= reserved <= on_hand.');
+    }
+    return AppError.unprocessable('CONSTRAINT_VIOLATION', 'Dữ liệu vi phạm ràng buộc nghiệp vụ.');
+  }
+
+  return null;
+}
