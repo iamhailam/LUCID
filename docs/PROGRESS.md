@@ -9,10 +9,10 @@
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
 | **Giai đoạn hiện tại** | **HOÀN TẤT TOÀN BỘ (`T00–T31` & Gate 1–6)** |
-| **Task gần nhất** | `T30` — Đã triển khai live HTTPS tại `https://lucid-fashion-boutique.netlify.app` (Netlify + Supabase `LUCID`) & hoàn tất smoke test production |
+| **Task gần nhất** | `2026-12-03` — Đã chuyển đổi & triển khai live HTTPS Full-Stack lên **`https://lucid-fashion-boutique.vercel.app`** (Vercel Singapore `sin1` + Vercel Blob + Supabase `LUCID`) & hoàn tất 10 cải tiến UX |
 | **Số task `DONE`** | **`32 / 32`** (`100%` — `T00` → `T31` đều `DONE`) |
 | **Blocker hiện tại** | **Không có** (`BLK-01` đã `RESOLVED` ngày `2026-12-02` — xem [BLOCKERS.md](BLOCKERS.md)) |
-| **URL Production HTTPS** | **`https://lucid-fashion-boutique.netlify.app`** (Supabase `LUCID` · Singapore `ap-southeast-1` · Netlify Blobs) |
+| **URL Production HTTPS** | **`https://lucid-fashion-boutique.vercel.app`** (Vercel `sin1` · Vercel Blob `lucid-product-uploads` · Supabase `LUCID` `ap-southeast-1`) |
 
 ---
 
@@ -218,4 +218,8 @@
   - `node -e "import('./api/index.mjs')..."` xác nhận `VERCEL_HANDLER_TYPE=function`.
   - Supabase `get_advisors(security)` = **`0` lints**.
   - Playwright Chromium kiểm chứng thực tế toàn bộ luồng Desktop (`1440px`) + Mobile (`375px`): `0` console error, `0` page error, `0` tràn ngang, `0` ảnh vỡ, chụp kiểm chứng đủ 7 màn hình.
-- **Trạng thái Vercel Deploy**: Toàn bộ mã nguồn & cấu hình Vercel đã sẵn sàng trên `main`; chờ kết nối plugin/tài khoản Vercel từ Project Owner để kích hoạt deploy trực tiếp lên URL Vercel.
+- **Trạng thái Vercel Deploy (`DONE` — `2026-12-03`)**:
+  - Đã tạo và liên kết GitHub `iamhailam/LUCID` với Vercel Project **`lucid-fashion-boutique`** (`prj_h9YdwktAY2gmA71LntJC1gIQgNba`, team `Hailam1206`, Node `24.x`, Serverless region Singapore `sin1`, Production public & Preview SSO-protected).
+  - Đã tạo & gắn **Vercel Blob store** `lucid-product-uploads` (`store_fPMzrh7mkVpNp7KZ`, region `sin1`, `STORAGE_DRIVER=vercel-blob`), tích hợp `attachDatabasePool(pool)` (`@vercel/functions`) và cấp role hạn quyền `lucid_vercel` (thừa hưởng `lucid_app`) kết nối Supavisor `:6543` trên Supabase `LUCID`.
+  - **Live Production URL**: **`https://lucid-fashion-boutique.vercel.app`** (Deployment `dpl_DWgukCreBsFXWX4oTDYKqJ4ouwsH`, commit `87c5d19`, state **`READY`**, `0` runtime errors).
+  - Smoke test trực tiếp trên HTTPS Vercel đạt **100% PASS** (`ready = 31ms`, `121` sản phẩm, `5` áo thun khớp sạch, `10/10` Flash Sale độc nhất, 5/5 vai trò đăng nhập `200 OK` + 3 cookies, `savedVouchers = ["WELCOME50K", "LUCID10"]`, Vercel Blob `POST 201 → GET 200 image/png → DELETE 204`, Playwright Desktop `1440px` + Mobile `375px` `0` console error / `0` ảnh vỡ / `0` tràn ngang).
