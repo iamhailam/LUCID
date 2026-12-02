@@ -105,7 +105,7 @@ export function AdminDashboardPage() {
             <KpiCard
               label="Lợi nhuận gộp"
               value={formatVnd(data.profit?.summary?.grossProfit || 0)}
-              subtext={`COGS ròng: ${formatVnd(data.profit?.summary?.netCogs || 0)}`}
+              subtext={`Giá vốn ròng: ${formatVnd(data.profit?.summary?.netCogs || 0)}`}
             />
           </>
         )}
@@ -130,7 +130,7 @@ export function AdminDashboardPage() {
           <KpiCard
             label="Chương trình khuyến mãi"
             value={String(data.promotions.length)}
-            subtext="Dữ liệu thống kê thực từ vw_promotion_performance"
+            subtext="Theo dõi hiệu quả các chương trình đang hoạt động"
           />
         )}
       </div>
@@ -230,7 +230,7 @@ export function AdminReportsPage() {
 
   const availableTabs = [
     { key: 'revenue', label: 'Doanh thu', roles: ['ADMIN'] },
-    { key: 'profit', label: 'Lợi nhuận & COGS', roles: ['ADMIN'] },
+    { key: 'profit', label: 'Lợi nhuận & Giá vốn', roles: ['ADMIN'] },
     { key: 'best-sellers', label: 'Bán chạy', roles: ['ADMIN', 'ORDER_STAFF'] },
     { key: 'inventory', label: 'Tồn kho & Định giá', roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
     { key: 'customers', label: 'Khách hàng', roles: ['ADMIN'] },
@@ -272,7 +272,7 @@ export function AdminReportsPage() {
     <div className="space-y-6">
       <div className="border-b border-border pb-4">
         <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
-          Múi giờ Asia/Ho_Chi_Minh • Dữ liệu từ 10 SQL Views
+          Báo cáo kinh doanh • Múi giờ Việt Nam (UTC+7)
         </p>
         <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Trung tâm Báo cáo &amp; Thống kê</h1>
       </div>
@@ -369,7 +369,7 @@ export function AdminReportsPage() {
                 <KpiCard accent label="Lợi nhuận gộp" value={formatVnd(reportData.summary.grossProfit)} />
                 <KpiCard label="Doanh thu hàng thuần" value={formatVnd(reportData.summary.netMerchandiseRevenue)} />
                 <KpiCard label="Giá vốn xuất bán" value={formatVnd(reportData.summary.grossCogs)} />
-                <KpiCard label="Đảo giá vốn (Restock)" value={formatVnd(reportData.summary.reversedCogs)} />
+                <KpiCard label="Hoàn nhập giá vốn" value={formatVnd(reportData.summary.reversedCogs)} />
               </div>
               <div className="overflow-x-auto border border-border bg-canvas">
                 <table className="w-full min-w-[700px] text-left text-xs">
@@ -377,9 +377,9 @@ export function AdminReportsPage() {
                     <tr>
                       <th className="px-4 py-3">Tháng</th>
                       <th className="px-4 py-3 text-right">Doanh thu thuần</th>
-                      <th className="px-4 py-3 text-right">COGS gộp</th>
-                      <th className="px-4 py-3 text-right">Đảo COGS</th>
-                      <th className="px-4 py-3 text-right">COGS ròng</th>
+                      <th className="px-4 py-3 text-right">Giá vốn xuất</th>
+                      <th className="px-4 py-3 text-right">Hoàn giá vốn</th>
+                      <th className="px-4 py-3 text-right">Giá vốn ròng</th>
                       <th className="px-4 py-3 text-right">Lợi nhuận gộp</th>
                     </tr>
                   </thead>

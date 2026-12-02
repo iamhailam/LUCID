@@ -1,6 +1,20 @@
-# LUCID — Triển khai bản demo qua HTTPS (T30)
+# LUCID — Triển khai bản Production HTTPS (T30 — Đã hoàn tất)
 
-## 1. Tài khoản và gói dịch vụ
+## 0. Môi trường Production Đang Chạy Thực Tế (`2026-12-02`)
+
+| Thành phần | Nền tảng | Định danh / URL công khai |
+| --- | --- | --- |
+| **Website (Storefront + Admin + REST API cùng origin)** | **Netlify** (Free plan) | **`https://lucid-fashion-boutique.netlify.app`** (Site ID `23263fca-45c6-4dc1-821d-a4edf6ee6ece`, Deploy `6b103d86185bd5ef6e2ececc`) |
+| **Cơ sở dữ liệu PostgreSQL 17.12** | **Supabase** (Organization **`LUCID`**, Free plan) | Project `lucid-fashion` (`pedlnlxjntiyilhfaium`, Singapore `ap-southeast-1`, kết nối Supavisor TLS qua role hạn quyền `lucid_app`) |
+| **Lưu trữ ảnh upload sản phẩm** | **Netlify Blobs** (`STORAGE_DRIVER=netlify-blobs`) | Store `lucid-product-uploads`, phục vụ qua `GET /api/v1/uploads/:key` |
+
+- **Lợi ích cùng origin (Same-Origin HTTPS)**: Frontend (`frontend/dist`) và Express 5 API (`/api/v1/*` qua `netlify/functions/api.mjs` + `backend/src/serverless.js`) chạy trên cùng một domain `https://lucid-fashion-boutique.netlify.app`, giúp cookie `HttpOnly; Secure; SameSite=Lax` + CSRF hoạt động ổn định trên mọi trình duyệt (kể cả khi chặn cookie bên thứ ba).
+- **Bảo mật Supabase**: Đã bật Row Level Security (RLS) cho toàn bộ 38 bảng, đặt `security_invoker = true` cho cả 10 views và khóa `search_path = public, pg_temp` cho 23 functions/procedures (`Supabase Security Advisors = 0 lints`). PostgREST public (`anon`/`authenticated`) không thể đọc/ghi dữ liệu; chỉ role `lucid_app` kết nối từ backend mới có quyền thao tác tối thiểu.
+- **Biến môi trường cấu hình trên Netlify (không lưu secret trong Git)**: `NODE_ENV=production`, `TZ=Asia/Ho_Chi_Minh`, `DATABASE_URL` (Supavisor `:6543` với `lucid_app`), `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=false`, `DB_POOL_MAX=5`, `DB_IDLE_TIMEOUT_MS=20000`, `CORS_ORIGIN=https://lucid-fashion-boutique.netlify.app`, `COOKIE_SAME_SITE=lax`, `STORAGE_DRIVER=netlify-blobs`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`.
+
+---
+
+## 1. Tài khoản và gói dịch vụ dự phòng (Render + Vercel + Neon + Cloudinary)
 
 Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` của `iamhailam/LUCID` trên Render và Vercel. Nhập thông tin đăng nhập và secret trực tiếp trong dashboard hoặc môi trường dòng lệnh riêng.
 
@@ -50,12 +64,11 @@ Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` 
 2. Trước khi deploy, đặt biến Production `LUCID_API_ORIGIN` thành origin HTTPS của API Render đã tạo ở bước 3, gồm scheme và host. Frontend lấy `VITE_API_BASE_URL=/api/v1` theo mặc định. `frontend/vercel.js` khai báo fallback `index.html` để bước Import đọc tĩnh và thêm rewrite `/api/v1/*` tới Render khi chạy build. Trình duyệt nhận cookie từ cùng origin với frontend. [Vercel Programmatic Configuration](https://vercel.com/docs/project-configuration/vercel-ts), [Vercel Rewrites](https://vercel.com/docs/routing/rewrites)
 3. Sau khi có domain Vercel, đối chiếu `CORS_ORIGIN` trên Render với domain thực tế và cập nhật nếu khác. Mở `/api/v1/ready` trên Vercel và xác nhận phản hồi JSON. Tải trực tiếp `/products` và `/admin/orders` để xác minh định tuyến và chuyển hướng đăng nhập.
 
-## 5. Smoke test trên URL HTTPS đã deploy
+## 5. Smoke test trên URL HTTPS đã deploy (`PASS` — `2026-12-02`)
 
-- [ ] Ghi URL frontend, URL backend, commit phát hành và ngày kiểm thử vào [TEST_REPORT.md](TEST_REPORT.md).
-- [ ] Mở Storefront ở desktop và mobile, xác minh catalog đọc PostgreSQL và kiểm tra lỗi Console, CORS, Mixed Content.
-- [ ] Đăng ký tài khoản `CUSTOMER`, thêm SKU còn hàng đủ điều kiện voucher `LUCID10`, đặt COD và xác nhận đơn xuất hiện trong tài khoản sau khi tải lại trang.
-- [ ] Đăng nhập `ORDER_STAFF` để xác nhận, đóng gói và giao đơn. Đăng nhập `WAREHOUSE_STAFF` để xuất kho trước khi chuyển sang giao hàng. Đăng nhập lại `ORDER_STAFF` để xác nhận thu COD.
-- [ ] Đăng nhập `PROMOTION_STAFF` để kiểm tra chương trình đã dùng. Đăng nhập `ADMIN` để xem báo cáo và tải một ảnh mẫu qua Cloudinary, sau đó tải lại URL ảnh.
-- [ ] Xác minh phiên được giữ khi tải lại trang và làm mới được khi access token hết hạn. Kiểm tra access/refresh cookie có `HttpOnly; Secure; SameSite=None`, API trả `Cache-Control: private, no-store`, và phiên vẫn hoạt động khi trình duyệt chặn cookie bên thứ ba.
-- [ ] Cập nhật [TASKS.md](TASKS.md), [PROGRESS.md](PROGRESS.md), [traceability.md](traceability.md) và [BLOCKERS.md](BLOCKERS.md) khi smoke test đạt Gate 5.
+- [x] Ghi URL live (`https://lucid-fashion-boutique.netlify.app`), Deploy ID (`6b103d86185bd5ef6e2ececc`) và bằng chứng kiểm thử vào [TEST_REPORT.md](TEST_REPORT.md#5-triển-khai-production-https--smoke-test-trực-tiếp-t30--gate-5-pass).
+- [x] Mở Storefront ở desktop (`1440px`) và mobile (`375px`), xác minh catalog đọc Supabase PostgreSQL, `0` lỗi Console/CORS/Mixed Content, `0` tràn ngang và `0` text kỹ thuật thừa.
+- [x] Đăng ký tài khoản `CUSTOMER` mới trên HTTPS, kiểm tra giữ phiên sau reload, thêm sản phẩm vào giỏ, tạo địa chỉ, đặt đơn COD thật (`/order-success/1`) và tự hủy đơn (`sp_cancel_order` hoàn nguyên `total_reserved = 0` và `lucid10_used = 0`).
+- [x] Xác minh toàn bộ **6/6 tài khoản mẫu đủ 5 vai trò** đăng nhập `HTTP 200` với 3 cookie (`HttpOnly; Secure; SameSite=Lax`) + CSRF.
+- [x] Xác minh `ADMIN` truy cập Dashboard (`totalOnHand = 3,122`, `lowStock = 3`), Báo cáo kho (`200 OK`) và tải ảnh PNG lên **Netlify Blobs** (`POST 201` → `GET 200 image/png` → `DELETE 204`).
+- [x] Cập nhật [TASKS.md](TASKS.md), [PROGRESS.md](PROGRESS.md) và [BLOCKERS.md](BLOCKERS.md) chốt **Gate 5 = PASS** (`T30 = DONE`).

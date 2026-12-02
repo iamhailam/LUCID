@@ -104,7 +104,7 @@ function SidebarContent({ groups, onNavigate }) {
     <div className="flex h-full flex-col bg-ink text-cream">
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
         <Link to="/admin" onClick={onNavigate} className="font-serif text-xl font-semibold tracking-[0.28em]">
-          LUCID <span className="font-sans text-[10px] font-normal tracking-widest text-bronze uppercase">OPS</span>
+          LUCID <span className="font-sans text-[10px] font-normal tracking-widest text-bronze uppercase">QUẢN TRỊ</span>
         </Link>
       </div>
 
@@ -148,7 +148,7 @@ function SidebarContent({ groups, onNavigate }) {
           className="flex items-center gap-2.5 px-3 py-2 text-xs text-neutral-300 transition-colors hover:text-canvas"
         >
           <Store className="h-4 w-4" />
-          Xem cửa hàng (Storefront)
+          Về cửa hàng
         </Link>
       </div>
     </div>

@@ -15,6 +15,22 @@ import {
 } from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd } from '../../utils/format.js';
 
+const MOVEMENT_TYPE_LABELS = {
+  RECEIPT_IN: 'Nhập kho',
+  ORDER_RESERVE: 'Giữ hàng cho đơn',
+  ORDER_ISSUE: 'Xuất bán đơn hàng',
+  ORDER_CANCEL_RELEASE: 'Giải phóng giữ hàng',
+  MANUAL_OUT: 'Xuất kho ngoài đơn',
+  CHECK_ADJUST: 'Điều chỉnh kiểm kê',
+  RETURN_RESTOCK: 'Nhập lại hàng trả',
+  FAILED_DELIVERY_RECONCILE: 'Nhập hàng giao thất bại',
+};
+
+const ISSUE_TYPE_LABELS = {
+  ORDER_FULFILLMENT: 'Xuất theo đơn hàng',
+  MANUAL_OUT: 'Xuất ngoài đơn',
+};
+
 // ==================== AD-06: INVENTORY & MOVEMENTS ====================
 export function AdminInventoryPage() {
   const toast = useToast();
@@ -69,7 +85,7 @@ export function AdminInventoryPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
-            0 &lt;= reserved &lt;= on_hand • MAC Costing
+            Quản lý kho hàng
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Tồn kho SKU &amp; Lịch sử Biến động</h1>
         </div>
@@ -78,7 +94,7 @@ export function AdminInventoryPage() {
             Bảng tồn kho
           </Button>
           <Button variant={tab === 'movements' ? 'primary' : 'secondary'} size="sm" onClick={() => { setTab('movements'); setPage(1); }}>
-            Sổ biến động (Audit)
+            Lịch sử biến động
           </Button>
         </div>
       </div>
@@ -185,7 +201,7 @@ export function AdminInventoryPage() {
                 <tr key={m.movementId}>
                   <td className="px-4 py-3 text-muted-strong">{formatDateTime(m.createdAt)}</td>
                   <td className="px-4 py-3 font-mono font-medium">{m.sku}</td>
-                  <td className="px-4 py-3 font-mono text-[11px]">{m.movementType}</td>
+                  <td className="px-4 py-3 text-[11px] font-medium">{MOVEMENT_TYPE_LABELS[m.movementType] || m.movementType}</td>
                   <td className={`px-4 py-3 text-right font-semibold ${m.deltaOnHand > 0 ? 'text-emerald-700' : m.deltaOnHand < 0 ? 'text-red-700' : ''}`}>
                     {m.deltaOnHand > 0 ? `+${m.deltaOnHand}` : m.deltaOnHand}
                   </td>
@@ -262,7 +278,7 @@ export function AdminStockReceiptsPage() {
           unitCost: l.unitCost,
         })),
       });
-      toast.success('Đã tạo phiếu nhập kho trạng thái NHÁP (DRAFT).');
+      toast.success('Đã tạo phiếu nhập kho ở trạng thái nháp.');
       setCreateOpen(false);
       setNote('');
       await load();
@@ -278,7 +294,7 @@ export function AdminStockReceiptsPage() {
     setPostingId(confirmPostId);
     try {
       await api.post(`/admin/stock-receipts/${confirmPostId}/post`, {});
-      toast.success('Đã chốt phiếu nhập kho (POSTED), cập nhật tồn & giá vốn bình quân gia quyền!');
+      toast.success('Đã chốt phiếu nhập kho và cập nhật tồn kho, giá vốn bình quân.');
       setConfirmPostId(null);
       await load();
     } catch (err) {
@@ -291,7 +307,7 @@ export function AdminStockReceiptsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Phiếu nhập kho (Moving Average Cost)</h1>
+        <h1 className="font-serif text-3xl font-semibold text-ink">Phiếu nhập kho</h1>
         <Button size="sm" onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" />
           Tạo phiếu nhập kho
@@ -329,10 +345,10 @@ export function AdminStockReceiptsPage() {
                     {r.status === 'DRAFT' ? (
                       <Button size="xs" onClick={() => setConfirmPostId(r.receiptId)}>
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Chốt phiếu (POST)
+                        Chốt phiếu
                       </Button>
                     ) : (
-                      <span className="text-[11px] text-muted">Bất biến sau chốt</span>
+                      <span className="text-[11px] text-muted">Đã chốt</span>
                     )}
                   </td>
                 </tr>
@@ -342,7 +358,7 @@ export function AdminStockReceiptsPage() {
         </div>
       )}
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu nhập kho (DRAFT)" size="lg">
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu nhập kho" size="lg">
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Select label="Nhà cung cấp" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
@@ -442,7 +458,7 @@ export function AdminStockReceiptsPage() {
         open={Boolean(confirmPostId)}
         onClose={() => setConfirmPostId(null)}
         onConfirm={handlePost}
-        title="Xác nhận chốt phiếu nhập kho (POSTED)"
+        title="Xác nhận chốt phiếu nhập kho"
         description="Sau khi chốt, hệ thống sẽ cộng tồn thực tế và tính lại giá vốn bình quân gia quyền di động. Phiếu đã chốt không thể chỉnh sửa."
         confirmLabel="Chốt phiếu nhập"
         loading={Boolean(postingId)}
@@ -494,7 +510,7 @@ export function AdminStockIssuesPage() {
         reason: reason.trim(),
         items: [{ variantId, quantity: Number(quantity) }],
       });
-      toast.success('Đã tạo phiếu xuất ngoài đơn (DRAFT).');
+      toast.success('Đã tạo phiếu xuất kho ở trạng thái nháp.');
       setCreateOpen(false);
       setReason('');
       await load();
@@ -508,7 +524,7 @@ export function AdminStockIssuesPage() {
   const handlePost = async () => {
     try {
       await api.post(`/admin/stock-issues/${confirmPostId}/post`, {});
-      toast.success('Đã chốt phiếu xuất kho (POSTED).');
+      toast.success('Đã chốt phiếu xuất kho.');
       setConfirmPostId(null);
       await load();
     } catch (err) {
@@ -545,7 +561,7 @@ export function AdminStockIssuesPage() {
               {issues.map((iss) => (
                 <tr key={iss.issueId}>
                   <td className="px-4 py-3 font-mono font-semibold">{iss.issueCode}</td>
-                  <td className="px-4 py-3">{iss.issueType}</td>
+                  <td className="px-4 py-3">{ISSUE_TYPE_LABELS[iss.issueType] || iss.issueType}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={iss.status} />
                   </td>
@@ -565,7 +581,7 @@ export function AdminStockIssuesPage() {
         </div>
       )}
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu xuất kho ngoài đơn (MANUAL_OUT)">
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu xuất kho ngoài đơn">
         <form onSubmit={handleCreate} className="space-y-4">
           <Select label="Chọn SKU" value={variantId} onChange={(e) => setVariantId(e.target.value)}>
             {skus.map((s) => (
@@ -651,7 +667,7 @@ export function AdminStockChecksPage() {
         reason: reason.trim(),
         items: [{ variantId, countedQty: Number(countedQty) }],
       });
-      toast.success('Đã tạo phiếu kiểm kê (DRAFT).');
+      toast.success('Đã tạo phiếu kiểm kê ở trạng thái nháp.');
       setCreateOpen(false);
       setReason('');
       await load();
@@ -768,7 +784,7 @@ export function AdminStockChecksPage() {
         onClose={() => setConfirmApproveId(null)}
         onConfirm={handleApprove}
         title="Xác nhận duyệt kiểm kê tồn kho"
-        description="Hệ thống kiểm tra chống sai lệch (STALE_STOCK_COUNT) và không cho phép điều chỉnh thấp hơn số lượng đang giữ cho đơn hàng."
+        description="Hệ thống tự động đối chiếu tồn kho mới nhất và không cho phép điều chỉnh thấp hơn số lượng đang giữ cho đơn hàng."
         confirmLabel="Duyệt kiểm kê"
       />
     </div>

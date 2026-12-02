@@ -263,7 +263,7 @@ export function CartPage() {
                   </div>
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-muted-strong">
-                  Khuyến mãi trực tiếp, quà tặng kèm, mã Voucher và miễn phí vận chuyển sẽ được máy chủ tính chính xác ở bước Thanh toán.
+                  Ưu đãi trực tiếp, quà tặng kèm và mã giảm giá sẽ được tự động áp dụng ở bước thanh toán.
                 </p>
 
                 <Link to="/checkout" className="mt-6 block">

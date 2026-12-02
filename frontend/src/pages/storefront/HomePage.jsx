@@ -68,7 +68,7 @@ export function HomePage() {
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-20">
           <div className="space-y-6 lg:col-span-6">
             <p className="text-xs font-medium tracking-[0.26em] text-bronze-text uppercase">
-              Bộ sưu tập Thu Đông — Multi-Brand Curated
+              Bộ sưu tập Thu Đông
             </p>
             <h1 className="font-serif text-4xl leading-[1.08] font-semibold tracking-tight text-ink sm:text-5xl lg:text-6xl">
               Tối giản tinh tế,

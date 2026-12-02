@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import { checkDatabaseHealth } from './config/db.js';
 import { createApiV1Router } from './routes/index.js';
+import { readUploadedImage } from './services/storage.service.js';
 import { errorMiddleware, notFoundMiddleware } from './middlewares/error.middleware.js';
 
 export function createApp({ dbHealthCheck = checkDatabaseHealth } = {}) {
@@ -34,6 +35,23 @@ export function createApp({ dbHealthCheck = checkDatabaseHealth } = {}) {
 
   // Phục vụ ảnh upload cục bộ ở môi trường dev
   app.use('/uploads', express.static(env.storage.uploadDir));
+
+  // Phục vụ ảnh sản phẩm lưu trên Netlify Blobs / Local storage qua /api/v1/uploads/:key
+  app.get('/api/v1/uploads/:key', async (req, res, next) => {
+    try {
+      const asset = await readUploadedImage(req.params.key);
+      if (!asset) {
+        return res.status(404).json({
+          error: { code: 'NOT_FOUND', message: 'Không tìm thấy tệp hình ảnh.' },
+        });
+      }
+      res.set('Content-Type', asset.mime);
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.send(asset.buffer);
+    } catch (err) {
+      return next(err);
+    }
+  });
 
   app.use('/api/v1', (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');

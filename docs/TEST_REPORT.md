@@ -83,3 +83,23 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 - Form Import báo `rewrites[0]` thiếu `destination`. Trên bản cũ, `@vercel/static-config` 3.4.4 từ chối biểu thức `TemplateLiteral` ở đích rewrite API.
 - Bản sửa `PASS` với hai cách đọc. Bộ đọc tĩnh và `@vercel/routing-utils` chấp nhận fallback SPA khi thiếu biến build. Khi thực thi cấu hình với origin HTTPS hợp lệ, `/api/v1/auth/session` khớp rewrite Render trước fallback SPA.
 - Lint frontend, 9/9 bài test và build Vite đều `PASS`. Xác minh lại form Import và bản triển khai trên dashboard đang chờ.
+
+## 5. Triển khai Production HTTPS & Smoke Test Trực Tiếp (T30 — Gate 5 PASS)
+
+- **Ngày xác minh**: `2026-12-02`
+- **URL Production HTTPS**: **`https://lucid-fashion-boutique.netlify.app`** (Netlify Deploy `6b103d86185bd5ef6e2ececc`, Site ID `23263fca-45c6-4dc1-821d-a4edf6ee6ece`)
+- **Database Production**: Supabase PostgreSQL 17.12 (`ap-southeast-1`, organization **`LUCID`**, project `pedlnlxjntiyilhfaium`, role hạn quyền `lucid_app`, TLS + RLS 38 bảng + 10 views `security_invoker = true`, `Security Advisors = 0 lints`)
+- **Object Storage**: Netlify Blobs (`STORAGE_DRIVER=netlify-blobs`, store `lucid-product-uploads`)
+
+| Hạng mục kiểm thử thực tế | Kết quả | Bằng chứng đo thực tế |
+| --- | :---: | --- |
+| **Frontend Build sau code-splitting Admin** | **PASS** | Vite build sạch `2,832` modules (`790ms`), **0 cảnh báo chunk size** (Storefront `396 kB` / `114.9 kB` gzip; Admin chunks tải lười). |
+| **Backend Lint & Suite (`bcryptjs` + Netlify Blobs)** | **PASS** | ESLint `0` lỗi; `24 / 24` bài test (`7` suites) PASS trên `lucid_test`. |
+| **Frontend Lint & Unit Tests** | **PASS** | ESLint `0` lỗi; `9 / 9` bài test (`3` suites) PASS. |
+| **Live HTTPS Health & DB Readiness** | **PASS** | `GET /api/v1/health` → `200 OK`; `GET /api/v1/ready` → `200 OK` (`database.status: "connected"` trên Supabase `LUCID`). |
+| **Live HTTPS Public Catalog / Brands / Flash Sale** | **PASS** | `200 OK` đọc trực tiếp 24 sản phẩm, 6 thương hiệu, 5 khuyến mãi thật từ Supabase Postgres. |
+| **Live HTTPS Auth 6 Tài khoản (5 Vai trò)** | **PASS** | `admin`, `warehouse`, `orders`, `promo`, `customer1`, `customer2` đều `POST /api/v1/auth/login` → `200 OK`, trả đủ 3 cookie `HttpOnly; Secure; SameSite=Lax` + CSRF token. |
+| **Live HTTPS Admin Dashboard & Reports** | **PASS** | `GET /api/v1/admin/dashboard` → `200 OK` (`totalOnHand = 3,122`, `lowStock = 3`); `GET /api/v1/admin/reports/inventory` → `200 OK`. |
+| **Live HTTPS Upload / Serve / Delete Ảnh (Netlify Blobs)** | **PASS** | `POST /api/v1/admin/products/1/images` → `201 Created`; `GET /api/v1/uploads/<key>` → `200 OK` (`image/png`, `68 bytes`); `DELETE /api/v1/admin/images/:id` → `204 No Content`. |
+| **Live HTTPS Playwright E2E Storefront + Checkout + Hủy** | **PASS** | Đăng ký khách mới → giữ phiên qua reload → thêm giỏ hàng → tạo địa chỉ → đặt đơn COD (`/order-success/1`) → tự hủy (`200 CANCELLED`). Kiểm chứng SQL sau hủy: `total_reserved = 0`, `invariant_violations = 0`, `lucid10_used = 0`. |
+| **Live HTTPS Visual, Responsive & Cleanup Check** | **PASS** | `1440px` & `375px` `overflowX = false`, `consoleErrors = []`, `failedRequests = []`, `0` chuỗi kỹ thuật / dữ liệu thừa trên `/`, `/products`, `/brands`, `/flash-sale`, `/login`. |

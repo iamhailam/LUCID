@@ -4,17 +4,27 @@ import { env } from './env.js';
 const { Pool } = pg;
 
 // pg giữ mặc định BIGINT (OID 20) và NUMERIC (OID 1700) ở dạng string để tránh mất độ chính xác JS Number.
-export const pool = new Pool({
-  host: env.db.host,
-  port: env.db.port,
-  database: env.db.database,
-  user: env.db.user,
-  password: env.db.password,
-  ssl: env.db.ssl,
-  max: env.db.max,
-  idleTimeoutMillis: env.db.idleTimeoutMillis,
-  connectionTimeoutMillis: env.db.connectionTimeoutMillis,
-});
+const poolConfig = env.db.connectionString
+  ? {
+      connectionString: env.db.connectionString,
+      ssl: env.db.ssl,
+      max: env.db.max,
+      idleTimeoutMillis: env.db.idleTimeoutMillis,
+      connectionTimeoutMillis: env.db.connectionTimeoutMillis,
+    }
+  : {
+      host: env.db.host,
+      port: env.db.port,
+      database: env.db.database,
+      user: env.db.user,
+      password: env.db.password,
+      ssl: env.db.ssl,
+      max: env.db.max,
+      idleTimeoutMillis: env.db.idleTimeoutMillis,
+      connectionTimeoutMillis: env.db.connectionTimeoutMillis,
+    };
+
+export const pool = new Pool(poolConfig);
 
 pool.on('error', (err) => {
   console.error('[LUCID DB] Unexpected idle client error:', err.code || err.message);

@@ -14,6 +14,16 @@ dotenv.config({ path: path.join(backendRoot, '.env'), quiet: true });
 
 export function getMigrationDbConfig(target = 'dev') {
   const isTest = target === 'test';
+  const ssl =
+    process.env.DB_SSL === 'true'
+      ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' }
+      : false;
+  if (!isTest && process.env.DATABASE_URL) {
+    return {
+      connectionString: process.env.DATABASE_URL,
+      ssl,
+    };
+  }
   return {
     host: isTest ? process.env.TEST_DB_HOST || 'localhost' : process.env.DB_HOST || 'localhost',
     port: Number.parseInt(
@@ -23,7 +33,7 @@ export function getMigrationDbConfig(target = 'dev') {
     database: isTest ? process.env.TEST_DB_NAME || 'lucid_test' : process.env.DB_NAME || 'lucid_dev',
     user: isTest ? process.env.TEST_DB_USER || 'postgres' : process.env.DB_USER || 'postgres',
     password: isTest ? process.env.TEST_DB_PASSWORD || '' : process.env.DB_PASSWORD || '',
-    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : false,
+    ssl,
   };
 }
 

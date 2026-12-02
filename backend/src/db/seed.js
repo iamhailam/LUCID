@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import pg from 'pg';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import { getMigrationDbConfig } from './migrate.js';
 import { setupRolesAndGrants } from './setupRoles.js';
 
@@ -72,10 +72,10 @@ const SIZES = [
 ];
 
 const SUPPLIERS = [
-  ['Công ty Dệt May Thượng Hạng Sài Gòn (Mẫu)', '02838001101', 'supply.sg@lucid-demo.local', 'Quận 1, TP. Hồ Chí Minh'],
-  ['Xưởng Da Thủ Công Aurelia (Mẫu)', '02838001102', 'leather@lucid-demo.local', 'Quận 3, TP. Hồ Chí Minh'],
-  ['Nhà Phân Phối Thời Trang Maison (Mẫu)', '02439002203', 'maison@lucid-demo.local', 'Quận Hoàn Kiếm, Hà Nội'],
-  ['Tổ Hợp Vải & Phụ Kiện Kanso (Mẫu)', '02838001104', 'kanso@lucid-demo.local', 'TP. Thủ Đức, TP. Hồ Chí Minh'],
+  ['Công ty Dệt May Thượng Hạng Sài Gòn', '02838001101', 'supply.sg@lucid-demo.local', 'Quận 1, TP. Hồ Chí Minh'],
+  ['Xưởng Da Thủ Công Aurelia', '02838001102', 'leather@lucid-demo.local', 'Quận 3, TP. Hồ Chí Minh'],
+  ['Nhà Phân Phối Thời Trang Maison', '02439002203', 'maison@lucid-demo.local', 'Quận Hoàn Kiếm, Hà Nội'],
+  ['Tổ Hợp Vải & Phụ Kiện Kanso', '02838001104', 'kanso@lucid-demo.local', 'TP. Thủ Đức, TP. Hồ Chí Minh'],
 ];
 
 // 24 sản phẩm phủ đều 9 danh mục, đủ MEN/WOMEN/UNISEX, ảnh Unsplash hợp pháp (mẫu demo)
@@ -115,16 +115,18 @@ const PRODUCTS = [
 ];
 
 const DEMO_USERS = [
-  { email: 'admin@lucid.local', fullName: 'Quản Trị Viên LUCID (Mẫu)', phone: '0901000001', role: 'ADMIN' },
-  { email: 'warehouse@lucid.local', fullName: 'Nhân Viên Kho LUCID (Mẫu)', phone: '0901000002', role: 'WAREHOUSE_STAFF' },
-  { email: 'orders@lucid.local', fullName: 'Nhân Viên Đơn Hàng LUCID (Mẫu)', phone: '0901000003', role: 'ORDER_STAFF' },
-  { email: 'promo@lucid.local', fullName: 'Nhân Viên Khuyến Mãi LUCID (Mẫu)', phone: '0901000004', role: 'PROMOTION_STAFF' },
-  { email: 'customer1@lucid.local', fullName: 'Nguyễn Minh Anh (Khách Mẫu)', phone: '0902000001', role: 'CUSTOMER' },
-  { email: 'customer2@lucid.local', fullName: 'Trần Hoàng Nam (Khách Mẫu)', phone: '0902000002', role: 'CUSTOMER' },
+  { email: 'admin@lucid.local', fullName: 'Quản Trị Viên LUCID', phone: '0901000001', role: 'ADMIN' },
+  { email: 'warehouse@lucid.local', fullName: 'Nhân Viên Kho LUCID', phone: '0901000002', role: 'WAREHOUSE_STAFF' },
+  { email: 'orders@lucid.local', fullName: 'Nhân Viên Đơn Hàng LUCID', phone: '0901000003', role: 'ORDER_STAFF' },
+  { email: 'promo@lucid.local', fullName: 'Nhân Viên Khuyến Mãi LUCID', phone: '0901000004', role: 'PROMOTION_STAFF' },
+  { email: 'customer1@lucid.local', fullName: 'Nguyễn Minh Anh', phone: '0902000001', role: 'CUSTOMER' },
+  { email: 'customer2@lucid.local', fullName: 'Trần Hoàng Nam', phone: '0902000002', role: 'CUSTOMER' },
 ];
 
-export async function runSeed({ target = 'dev' } = {}) {
-  await setupRolesAndGrants({ target });
+export async function runSeed({ target = 'dev', skipRoles = process.env.SKIP_DB_ROLES === 'true' } = {}) {
+  if (!skipRoles) {
+    await setupRolesAndGrants({ target });
+  }
 
   const demoPassword = process.env.SEED_DEMO_PASSWORD;
   if (!demoPassword) {
@@ -212,6 +214,11 @@ export async function runSeed({ target = 'dev' } = {}) {
            VALUES ($1, $2, $3, $4, 'ACTIVE')`,
           [name, phone, email, address]
         );
+      } else {
+        await client.query(
+          'UPDATE suppliers SET name = $1, phone = $2, address = $3 WHERE supplier_id = $4',
+          [name, phone, address, ex.rows[0].supplier_id]
+        );
       }
     }
 
@@ -230,7 +237,7 @@ export async function runSeed({ target = 'dev' } = {}) {
           brandMap.get(p.brand),
           p.name,
           p.slug,
-          `${p.name} — dữ liệu mẫu đồ án LUCID (phong cách Luxury & Minimalism, chất liệu chọn lọc).`,
+          `${p.name} — thiết kế tối giản sang trọng với chất liệu tuyển chọn và đường may tinh xảo dành cho tủ đồ đương đại.`,
           p.gender,
         ]
       );
@@ -246,7 +253,7 @@ export async function runSeed({ target = 'dev' } = {}) {
         await client.query(
           `INSERT INTO product_images (product_id, image_url, alt_text, sort_order, is_primary)
            VALUES ($1, $2, $3, 1, TRUE)`,
-          [productId, p.img, `${p.name} - Ảnh mẫu Unsplash`]
+          [productId, p.img, p.name]
         );
       }
 
@@ -306,8 +313,16 @@ export async function runSeed({ target = 'dev' } = {}) {
         if (addrEx.rowCount === 0) {
           await client.query(
             `INSERT INTO addresses (user_id, recipient_name, phone, province, district, ward, street_address, is_default)
-             VALUES ($1, $2, $3, 'TP. Hồ Chí Minh', 'Quận 1', 'Phường Bến Nghé', '128 Đồng Khởi (Địa chỉ mẫu)', TRUE)`,
+             VALUES ($1, $2, $3, 'TP. Hồ Chí Minh', 'Quận 1', 'Phường Bến Nghé', '128 Đồng Khởi', TRUE)`,
             [userId, u.fullName, u.phone]
+          );
+        } else {
+          await client.query(
+            `UPDATE addresses
+             SET recipient_name = $1,
+                 street_address = REPLACE(street_address, ' (Địa chỉ mẫu)', '')
+             WHERE user_id = $2`,
+            [u.fullName, userId]
           );
         }
       }

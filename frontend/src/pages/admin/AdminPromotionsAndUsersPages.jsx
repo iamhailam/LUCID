@@ -11,7 +11,7 @@ import {
   Select,
   StatusBadge,
 } from '../../components/ui/UIKit.jsx';
-import { formatDateTime, formatVnd, PROMO_TYPE_LABELS, ROLE_LABELS } from '../../utils/format.js';
+import { formatDateTime, formatVnd, getStatusMeta, PROMO_TYPE_LABELS, ROLE_LABELS } from '../../utils/format.js';
 
 const ALL_ROLES = ['CUSTOMER', 'ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
 
@@ -165,7 +165,7 @@ export function AdminPromotionsPage() {
   const setStatus = async (promotionId, status) => {
     try {
       await api.patch(`/admin/promotions/${promotionId}/status`, { status });
-      toast.success(`Đã chuyển trạng thái sang ${status}.`);
+      toast.success(`Đã chuyển trạng thái chương trình sang "${getStatusMeta(status).label}".`);
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -177,7 +177,7 @@ export function AdminPromotionsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
-            5 Hình thức Khuyến mãi SRS
+            Ưu đãi &amp; Khuyến mãi
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Chương trình Khuyến mãi</h1>
         </div>
@@ -189,7 +189,7 @@ export function AdminPromotionsPage() {
 
       <div className="w-56">
         <Select aria-label="Lọc loại khuyến mãi" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-          <option value="">Tất cả 5 loại KM</option>
+          <option value="">Tất cả chương trình</option>
           {Object.entries(PROMO_TYPE_LABELS).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
@@ -224,7 +224,11 @@ export function AdminPromotionsPage() {
                       ? `${p.discountValue}%`
                       : p.discountType === 'FIXED_AMOUNT'
                         ? formatVnd(p.discountValue)
-                        : p.discountType}
+                        : p.discountType === 'FREE_SHIP'
+                          ? 'Miễn phí vận chuyển'
+                          : p.discountType === 'GIFT'
+                            ? 'Quà tặng kèm'
+                            : p.discountType}
                     {p.minOrderValue && Number(p.minOrderValue) > 0 && (
                       <p className="text-[11px] text-muted-strong">Đơn từ {formatVnd(p.minOrderValue)}</p>
                     )}
@@ -265,7 +269,7 @@ export function AdminPromotionsPage() {
         </div>
       )}
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo chương trình khuyến mãi (5 loại)" size="lg">
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo chương trình khuyến mãi" size="lg">
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input label="Tên chương trình" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -477,7 +481,7 @@ export function AdminVouchersPage() {
     const next = v.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
     try {
       await api.patch(`/admin/vouchers/${v.voucherId}`, { status: next });
-      toast.success(`Đã chuyển trạng thái voucher sang ${next}.`);
+      toast.success(`Đã chuyển trạng thái voucher sang "${getStatusMeta(next).label}".`);
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -491,7 +495,7 @@ export function AdminVouchersPage() {
       </div>
 
       <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 border border-border bg-canvas p-5 sm:grid-cols-4">
-        <Select label="Chương trình VOUCHER" value={promotionId} onChange={(e) => setPromotionId(e.target.value)}>
+        <Select label="Chương trình Voucher" value={promotionId} onChange={(e) => setPromotionId(e.target.value)}>
           {voucherPromos.map((p) => (
             <option key={p.promotionId} value={p.promotionId}>
               {p.name}
@@ -590,7 +594,7 @@ export function AdminCustomersPage() {
     const next = u.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
     try {
       await api.patch(`/admin/users/${u.userId}/status`, { status: next });
-      toast.success(next === 'LOCKED' ? 'Đã khóa tài khoản & thu hồi phiên JWT.' : 'Đã mở khóa tài khoản.');
+      toast.success(next === 'LOCKED' ? 'Đã khóa tài khoản và đăng xuất các phiên hiện tại.' : 'Đã mở khóa tài khoản.');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -722,7 +726,7 @@ export function AdminStaffPage() {
     setSaving(true);
     try {
       await api.patch(`/admin/users/${roleModalUser.userId}/roles`, { roles: selectedRoles });
-      toast.success('Đã cập nhật phân quyền & thu hồi phiên JWT cũ.');
+      toast.success('Đã cập nhật phân quyền thành công.');
       setRoleModalUser(null);
       await load();
     } catch (err) {
@@ -736,7 +740,7 @@ export function AdminStaffPage() {
     const next = u.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
     try {
       await api.patch(`/admin/users/${u.userId}/status`, { status: next });
-      toast.success(`Đã cập nhật trạng thái tài khoản sang ${next}.`);
+      toast.success(next === 'LOCKED' ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -748,7 +752,7 @@ export function AdminStaffPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
-            5-Role RBAC &amp; Token Revocation
+            Nhân sự &amp; Phân quyền
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Nhân sự &amp; Phân quyền</h1>
         </div>

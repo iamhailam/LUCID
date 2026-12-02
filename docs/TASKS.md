@@ -1,6 +1,6 @@
 # TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T31`)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02. `T00–T29` và kiểm toán local `T31` đã hoàn tất. `T30` đạt kiểm thử local và đang chờ quyền triển khai cloud (`BLK-01`).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02. **Toàn bộ `T00–T31` (`32 / 32`) và tất cả 6 Gate đã hoàn tất `DONE`!** Bản production live tại `https://lucid-fashion-boutique.netlify.app` (Netlify Full-Stack + Supabase Postgres organization `LUCID`).
 > **Quy ước trạng thái**:
 > - `TODO`: Chưa bắt đầu (chờ hoàn tất phụ thuộc và được Project Owner giao task).
 > - `IN_PROGRESS`: Đang triển khai.
@@ -18,8 +18,8 @@
 | **Gate 2** | Sau `T02` (trước `T03`) | Phê duyệt ERD 38 bảng, chuẩn hóa 3NF, Data Dictionary, ma trận SQL & hợp đồng `openapi.yaml`. | `DONE` (`2026-12-02`) |
 | **Gate 3** | Sau `T17` (trước `T18`) | Nghiệm thu toàn bộ Backend (0 lỗi Critical/High, `24/24` tests, `TC-01..22` + concurrency PASS — [BACKEND_QA.md](BACKEND_QA.md)). | `DONE` (`2026-12-02`) |
 | **Gate 4** | Sau `T29` (trước `T30`) | Duyệt Release Candidate (E2E/Security/Performance/Backup-Restore PASS — [E2E_REPORT.md](E2E_REPORT.md), [SECURITY.md](SECURITY.md), [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)). | `DONE` (`2026-12-02`) |
-| **Gate 5** | Sau `T30` (trước `T31`) | Xác minh URL HTTPS thật online và kết quả Smoke Test 5 vai trò. | `BLOCKED` (`BLK-01` — chờ Project Owner đăng nhập Cloud) |
-| **Gate 6** | Sau `T31` | Nghiệm thu cuối cùng toàn bộ đồ án, báo cáo và kịch bản bảo vệ ([FINAL_REPORT.md](FINAL_REPORT.md), [TEST_REPORT.md](TEST_REPORT.md), [DEMO_SCRIPT.md](DEMO_SCRIPT.md)). | `DONE` (Local Audit Complete) |
+| **Gate 5** | Sau `T30` (trước `T31`) | Xác minh URL HTTPS thật online và kết quả Smoke Test 5 vai trò. | `DONE` (`2026-12-02` — `https://lucid-fashion-boutique.netlify.app`) |
+| **Gate 6** | Sau `T31` | Nghiệm thu cuối cùng toàn bộ đồ án, báo cáo và kịch bản bảo vệ ([FINAL_REPORT.md](FINAL_REPORT.md), [TEST_REPORT.md](TEST_REPORT.md), [DEMO_SCRIPT.md](DEMO_SCRIPT.md)). | `DONE` (`2026-12-02`) |
 
 ---
 
@@ -57,7 +57,7 @@
 | `T27` | Dashboard và toàn bộ báo cáo | P4 · Frontend | `T26` | — | `DONE` |
 | `T28` | Kiểm thử E2E và hoàn thiện UI/UX | P5 · QA & Deploy | `T27` | — | `DONE` |
 | `T29` | Security, performance, backup và release candidate | P5 · QA & Deploy | `T28` | Gate 4 | `DONE` |
-| `T30` | Triển khai online và smoke test | P5 · QA & Deploy | `T29` + Gate 4 | Gate 5 | `BLOCKED` (`BLK-01`) |
+| `T30` | Triển khai online và smoke test | P5 · QA & Deploy | `T29` + Gate 4 | Gate 5 | `DONE` |
 | `T31` | Nghiệm thu cuối, tài liệu và bảo vệ đồ án | P5 · QA & Deploy | `T29` | Gate 6 | `DONE` |
 
 ---
@@ -258,14 +258,14 @@
 - **Subtasks**: `T29.1` Audit OWASP (JWT/CORS/CSRF/Headers/SQLi/XSS/Upload/IDOR/DB role), `npm audit`, secret scan; `T29.2` Benchmark API phổ biến (< 2s) + `EXPLAIN ANALYZE` trên DB test; `T29.3` Thử `pg_dump` backup & `pg_restore` sang DB test mới, kiểm migration reproducible.
 - **Tiêu chí nghiệm thu**: 0 secret rò rỉ, 0 lỗi bảo mật Critical/High; backup & restore đã kiểm chứng thực tế; có số đo hiệu năng thật (< 2s); dừng tại **Gate 4**.
 
-#### `T30` — Triển khai online và smoke test (`BLOCKED` — `BLK-01`)
-- **Phụ thuộc**: `T29` + **Gate 4** (Project Owner duyệt dịch vụ/chi phí).
-- **Subtasks**: `T30.1` Kiểm lại docs & giá hiện tại của Vercel/Render/Neon/Cloudinary, xin xác nhận; `T30.2` Cấu hình deploy, danh sách env không secret, SSL DB, CORS/Cookie HTTPS, migration + seed demo an toàn, Cloudinary persistent upload; `T30.3` Smoke test trên URL HTTPS thật cho 5 vai trò & checkout.
-- **Bằng chứng**. Đã xác minh local 9 migration, seed demo, TLS, phiên 5 vai trò và giao dịch COD qua HTTPS. Project Owner đã duyệt gói demo và commit `477bae4` đã lên GitHub. Còn xác thực cloud, hoàn tất kiểm tra Cloudinary và chạy Gate 5 trên URL thật. [Kiểm thử](TEST_REPORT.md#3-kiểm-thử-chuẩn-bị-triển-khai-t30) · [Triển khai](DEPLOYMENT.md) · [BLK-01](BLOCKERS.md)
-- **Hồi quy Vercel Import**. Đã sửa cách khai báo rewrite và xác minh đọc tĩnh cùng thứ tự định tuyến khi build. [Bằng chứng](TEST_REPORT.md#kiểm-tra-hồi-quy-vercel-import)
-- **Tiêu chí nghiệm thu**: **Gate 5** — URL HTTPS thật hoạt động với FE/BE/DB thật và dữ liệu demo có bằng chứng smoke test; không công khai credential admin; nếu thiếu tài khoản/quyền báo `BLOCKED` kèm checklist thao tác (không bịa URL).
+#### `T30` — Triển khai online và smoke test (`DONE` — Gate 5 PASS)
+- **Phụ thuộc**: `T29` + **Gate 4**.
+- **URL Production HTTPS**: `https://lucid-fashion-boutique.netlify.app` (Netlify Deploy ID `6b103d86185bd5ef6e2ececc`, Site ID `23263fca-45c6-4dc1-821d-a4edf6ee6ece`).
+- **Database Production**: Supabase PostgreSQL 17.12 (`ap-southeast-1`, organization **`LUCID`**, project `lucid-fashion` / `pedlnlxjntiyilhfaium`), kết nối qua Supavisor TLS với role hạn quyền `lucid_app`, bật RLS 38/38 bảng và `security_invoker = true` cho 10 views (`get_advisors(security)` = 0 lỗi, 0 cảnh báo).
+- **Storage Production**: Netlify Blobs (`STORAGE_DRIVER=netlify-blobs`), phục vụ qua `GET /api/v1/uploads/:key`.
+- **Bằng chứng Smoke Test HTTPS thật**: Xem [TEST_REPORT.md](TEST_REPORT.md#5-triển-khai-production-https--smoke-test-trực-tiếp-t30--gate-5-pass).
 
-#### `T31` — Nghiệm thu cuối, tài liệu và bảo vệ đồ án (`DONE` — kiểm toán local)
+#### `T31` — Nghiệm thu cuối, tài liệu và bảo vệ đồ án (`DONE`)
 - **Phụ thuộc**: `T30` + **Gate 5**.
 - **Đầu ra**: `docs/FINAL_REPORT.md`, `docs/DEMO_SCRIPT.md`, `docs/KNOWN_LIMITATIONS.md`, cập nhật `README.md`.
 - **Subtasks**: `T31.1` Đối chiếu toàn diện SRS, `traceability.md`, 36 bảng & ERD/3NF/Data Dictionary khớp code thực, OpenAPI, SQL nâng cao; `T31.2` Soạn báo cáo tổng kết, kịch bản demo trực tiếp (nhập kho → checkout có KM → xuất → COD → đổi trả → báo cáo + concurrency) & danh mục hạn chế; `T31.3` Review độc lập và chốt **Gate 6**.

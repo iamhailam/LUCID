@@ -30,7 +30,7 @@ function baseCookieOptions() {
   return {
     httpOnly: true,
     secure: env.isProduction,
-    sameSite: env.isProduction ? 'none' : 'lax',
+    sameSite: env.cookie.sameSite,
     path: '/',
   };
 }
@@ -49,7 +49,7 @@ export function setAuthCookies(res, { accessToken, refreshToken }) {
   res.cookie(CSRF_COOKIE, csrfToken, {
     httpOnly: false,
     secure: env.isProduction,
-    sameSite: env.isProduction ? 'none' : 'lax',
+    sameSite: env.cookie.sameSite,
     path: '/',
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
@@ -63,7 +63,7 @@ export function clearAuthCookies(res) {
   res.clearCookie(CSRF_COOKIE, {
     httpOnly: false,
     secure: env.isProduction,
-    sameSite: env.isProduction ? 'none' : 'lax',
+    sameSite: env.cookie.sameSite,
     path: '/',
   });
 }

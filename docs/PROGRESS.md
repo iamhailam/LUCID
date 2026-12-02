@@ -8,11 +8,11 @@
 
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
-| **Giai đoạn hiện tại** | P5, chuẩn bị triển khai HTTPS (`T30`) sau kiểm toán local `T31` |
-| **Task gần nhất** | `T30` — Bản phát hành `477bae4` đã lên GitHub, Gate 5 đang chờ `BLK-01` |
-| **Số task `DONE`** | **`31 / 32`** (`T00–T29` & `T31` = `DONE`; `T30` = `BLOCKED` `BLK-01` chờ Project Owner đăng nhập tài khoản Cloud) |
-| **Blocker hiện tại** | `BLK-01`. Gói demo đã được duyệt và GitHub đã nhận bản phát hành. Cần xác thực các dịch vụ cloud. [BLOCKERS.md](BLOCKERS.md) |
-| **Trạng thái hệ thống local** | Đã xác minh E2E với PostgreSQL 16.16, Express và bản Vite production. |
+| **Giai đoạn hiện tại** | **HOÀN TẤT TOÀN BỘ (`T00–T31` & Gate 1–6)** |
+| **Task gần nhất** | `T30` — Đã triển khai live HTTPS tại `https://lucid-fashion-boutique.netlify.app` (Netlify + Supabase `LUCID`) & hoàn tất smoke test production |
+| **Số task `DONE`** | **`32 / 32`** (`100%` — `T00` → `T31` đều `DONE`) |
+| **Blocker hiện tại** | **Không có** (`BLK-01` đã `RESOLVED` ngày `2026-12-02` — xem [BLOCKERS.md](BLOCKERS.md)) |
+| **URL Production HTTPS** | **`https://lucid-fashion-boutique.netlify.app`** (Supabase `LUCID` · Singapore `ap-southeast-1` · Netlify Blobs) |
 
 ---
 
@@ -162,3 +162,18 @@
 ### `[2026-12-02]` — `T30`: Sửa lỗi `destination` khi Vercel Import
 
 - Vercel đã đọc được repository và thư mục `frontend`. Đã chuyển rewrite động sang lúc build để form Import đọc được cấu hình SPA tĩnh. Bộ phân tích cấu hình của Vercel, lint, 9 bài test frontend và build đều đạt. Còn xác minh lại form Import và URL công khai. [TEST_REPORT.md](TEST_REPORT.md#kiểm-tra-hồi-quy-vercel-import)
+
+### `[2026-12-02]` — Hoàn thiện UI, bỏ chữ thừa & Triển khai Production HTTPS (`T30 = DONE`, Gate 5 PASS)
+
+- **Dọn dẹp chữ thừa & tối ưu bundle**:
+  - Loại bỏ toàn bộ chuỗi kỹ thuật nội bộ / dữ liệu mẫu thừa (`SEED_DEMO_PASSWORD` box ở `/login`, `[Mẫu]`/`(Mẫu)`/`(Khách Mẫu)`, `Server Preview`, tên SQL view/procedure/trigger nội bộ) trên Storefront, Admin và seed scripts (`seed.js`, `seedDemoOps.js`), giữ lại đúng 1 dòng ghi chú tinh tế ở footer tuân thủ `AGENTS.md`.
+  - Tách lazy-load toàn bộ màn hình Admin trong `frontend/src/routes/AppRoutes.jsx` → Vite build sạch `0` cảnh báo chunk size (Storefront main bundle giảm còn `396 kB` / `114.9 kB` gzip).
+  - Chuyển sang `bcryptjs` (pure JS chuẩn bcrypt cost 12, không lỗi native binary khi build cross-OS), bổ sung hỗ trợ `DATABASE_URL` + `@netlify/blobs` (`STORAGE_DRIVER=netlify-blobs`) + `netlify/functions/api.mjs` + `netlify.toml`.
+- **Cơ sở dữ liệu Supabase (Organization `LUCID`)**:
+  - Khởi tạo project `lucid-fashion` (`pedlnlxjntiyilhfaium`, Singapore `ap-southeast-1`, PostgreSQL 17.12).
+  - Áp dụng đầy đủ 38 bảng, 24 indexes, 8 functions, 8 stored procedures, 6 nhóm trigger, 10 views (`security_invoker = true`), khóa RLS toàn bộ 38 bảng, khóa `search_path` cho toàn bộ 23 routine (`get_advisors(security)` = **0 lỗi, 0 cảnh báo**).
+  - Seed đủ 24 sản phẩm, 118 SKU, 6 tài khoản mẫu (5 vai trò), phiếu nhập kho khai trương `RCP-DEMO-INIT-001` qua `sp_receive_stock` (`3,122` sản phẩm tồn thực) và 5 khuyến mãi đang hoạt động (`LUCID10`, Flash Sale 25%, Mua X tặng Y, Freeship 1.5M, Giảm 15%).
+- **Hosting Production HTTPS trên Netlify**:
+  - Site: **`https://lucid-fashion-boutique.netlify.app`** (Site ID `23263fca-45c6-4dc1-821d-a4edf6ee6ece`, Deploy ID `6b103d86185bd5ef6e2ececc`, public access).
+  - Smoke test thực tế trên HTTPS đạt `100% PASS` (chi tiết tại [TEST_REPORT.md](TEST_REPORT.md#5-triển-khai-production-https--smoke-test-trực-tiếp-t30--gate-5-pass)).
+- **Trạng thái cuối**: **`T00–T31 = 32 / 32 DONE`**, **`BLK-01 = RESOLVED`**.

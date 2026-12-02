@@ -1,7 +1,8 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { StorefrontLayout } from '../layouts/StorefrontLayout.jsx';
-import { AdminLayout } from '../layouts/AdminLayout.jsx';
 import { ProtectedRoute } from '../components/ProtectedRoute.jsx';
+import { LoadingSkeleton } from '../components/ui/UIKit.jsx';
 
 import { HomePage } from '../pages/storefront/HomePage.jsx';
 import { CatalogPage } from '../pages/storefront/CatalogPage.jsx';
@@ -20,35 +21,43 @@ import {
   AccountReviewsPage,
 } from '../pages/storefront/AccountPages.jsx';
 
-import { AdminDashboardPage, AdminReportsPage } from '../pages/admin/AdminDashboardAndReportsPages.jsx';
-import {
-  AdminProductsPage,
-  AdminVariantsPage,
-  AdminCategoriesPage,
-  AdminBrandsPage,
-  AdminReviewsPage,
-} from '../pages/admin/AdminCatalogPages.jsx';
-import {
-  AdminInventoryPage,
-  AdminStockReceiptsPage,
-  AdminStockIssuesPage,
-  AdminStockChecksPage,
-  AdminSuppliersPage,
-} from '../pages/admin/AdminInventoryPages.jsx';
-import { AdminOrdersPage, AdminReturnsPage } from '../pages/admin/AdminOrdersAndReturnsPages.jsx';
-import {
-  AdminPromotionsPage,
-  AdminVouchersPage,
-  AdminCustomersPage,
-  AdminStaffPage,
-} from '../pages/admin/AdminPromotionsAndUsersPages.jsx';
-import { SystemStatusPage } from '../pages/SystemStatusPage.jsx';
+const lazyNamed = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+
+const AdminLayout = lazyNamed(() => import('../layouts/AdminLayout.jsx'), 'AdminLayout');
+const AdminDashboardPage = lazyNamed(() => import('../pages/admin/AdminDashboardAndReportsPages.jsx'), 'AdminDashboardPage');
+const AdminReportsPage = lazyNamed(() => import('../pages/admin/AdminDashboardAndReportsPages.jsx'), 'AdminReportsPage');
+const AdminProductsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminProductsPage');
+const AdminVariantsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminVariantsPage');
+const AdminCategoriesPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminCategoriesPage');
+const AdminBrandsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminBrandsPage');
+const AdminReviewsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminReviewsPage');
+const AdminInventoryPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminInventoryPage');
+const AdminStockReceiptsPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminStockReceiptsPage');
+const AdminStockIssuesPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminStockIssuesPage');
+const AdminStockChecksPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminStockChecksPage');
+const AdminSuppliersPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminSuppliersPage');
+const AdminOrdersPage = lazyNamed(() => import('../pages/admin/AdminOrdersAndReturnsPages.jsx'), 'AdminOrdersPage');
+const AdminReturnsPage = lazyNamed(() => import('../pages/admin/AdminOrdersAndReturnsPages.jsx'), 'AdminReturnsPage');
+const AdminPromotionsPage = lazyNamed(() => import('../pages/admin/AdminPromotionsAndUsersPages.jsx'), 'AdminPromotionsPage');
+const AdminVouchersPage = lazyNamed(() => import('../pages/admin/AdminPromotionsAndUsersPages.jsx'), 'AdminVouchersPage');
+const AdminCustomersPage = lazyNamed(() => import('../pages/admin/AdminPromotionsAndUsersPages.jsx'), 'AdminCustomersPage');
+const AdminStaffPage = lazyNamed(() => import('../pages/admin/AdminPromotionsAndUsersPages.jsx'), 'AdminStaffPage');
+const SystemStatusPage = lazyNamed(() => import('../pages/SystemStatusPage.jsx'), 'SystemStatusPage');
+
+function RouteFallback() {
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <LoadingSkeleton rows={6} />
+    </div>
+  );
+}
 
 const STAFF_ROLES = ['ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
 
 export function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
       {/* Storefront (SF-01 → SF-17) */}
       <Route element={<StorefrontLayout />}>
         <Route index element={<HomePage />} />
@@ -258,6 +267,7 @@ export function AppRoutes() {
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }

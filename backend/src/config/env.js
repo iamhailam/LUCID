@@ -2,11 +2,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const backendRoot = path.resolve(__dirname, '../..');
+const backendRoot = import.meta.url
+  ? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+  : process.cwd();
 
-dotenv.config({ path: path.join(backendRoot, '.env'), quiet: true });
+if (!process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
+  dotenv.config({ path: path.join(backendRoot, '.env'), quiet: true });
+}
 
 function parseIntOrDefault(value, fallback) {
   const parsed = Number.parseInt(value ?? '', 10);
@@ -31,17 +33,29 @@ if (isProduction) {
   }
 }
 
+const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const dbSslEnabled = process.env.DB_SSL === 'true';
+const dbSslRejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false';
+const cookieSameSite = ['lax', 'strict', 'none'].includes((process.env.COOKIE_SAME_SITE || '').toLowerCase())
+  ? process.env.COOKIE_SAME_SITE.toLowerCase()
+  : 'lax';
+
 export const env = {
   backendRoot,
   nodeEnv,
   isTest,
   isProduction,
+  isServerless,
   port: parseIntOrDefault(process.env.PORT, 4000),
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),
+  cookie: {
+    sameSite: cookieSameSite,
+  },
   db: {
+    connectionString: isTest ? null : process.env.DATABASE_URL || null,
     host: isTest ? process.env.TEST_DB_HOST || 'localhost' : process.env.DB_HOST || 'localhost',
     port: parseIntOrDefault(isTest ? process.env.TEST_DB_PORT : process.env.DB_PORT, 5432),
     database: isTest
@@ -53,10 +67,10 @@ export const env = {
     password: isTest
       ? process.env.TEST_DB_APP_PASSWORD || process.env.TEST_DB_PASSWORD || ''
       : process.env.DB_APP_PASSWORD || process.env.DB_PASSWORD || '',
-    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : false,
-    max: parseIntOrDefault(process.env.DB_POOL_MAX, 15),
-    idleTimeoutMillis: parseIntOrDefault(process.env.DB_IDLE_TIMEOUT_MS, 30000),
-    connectionTimeoutMillis: parseIntOrDefault(process.env.DB_CONNECTION_TIMEOUT_MS, 5000),
+    ssl: dbSslEnabled ? { rejectUnauthorized: dbSslRejectUnauthorized } : false,
+    max: parseIntOrDefault(process.env.DB_POOL_MAX, isServerless ? 5 : 15),
+    idleTimeoutMillis: parseIntOrDefault(process.env.DB_IDLE_TIMEOUT_MS, 20000),
+    connectionTimeoutMillis: parseIntOrDefault(process.env.DB_CONNECTION_TIMEOUT_MS, 8000),
   },
   jwt: {
     accessSecret: accessSecret || 'dev_fallback_access_secret_replace_in_env_32chars',

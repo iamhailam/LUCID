@@ -127,7 +127,7 @@ export function AdminProductsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
-          <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Catalog Admin</p>
+          <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Danh mục sản phẩm</p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Sản phẩm</h1>
         </div>
         <Button size="sm" onClick={openCreate}>
@@ -362,7 +362,7 @@ export function AdminVariantsPage() {
         sellingPrice: newVar.sellingPrice,
         lowStockThreshold: Number(newVar.lowStockThreshold || 5),
       });
-      toast.success('Đã tạo SKU mới kèm bản ghi tồn kho 1-1.');
+      toast.success('Đã thêm biến thể SKU mới.');
       setNewVar((prev) => ({ ...prev, sku: '' }));
       await loadDetail();
     } catch (err) {
@@ -393,7 +393,7 @@ export function AdminVariantsPage() {
       formData.append('file', file);
       formData.append('isPrimary', String((detail?.images?.length || 0) === 0));
       await api.post(`/admin/products/${selectedProductId}/images`, formData);
-      toast.success('Đã tải ảnh sản phẩm lên thành công (đã kiểm tra magic bytes).');
+      toast.success('Đã tải ảnh sản phẩm lên thành công.');
       await loadDetail();
     } catch (err) {
       toast.error(err.message);
@@ -416,7 +416,7 @@ export function AdminVariantsPage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-border pb-4">
-        <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">SKU &amp; Media</p>
+        <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Biến thể &amp; Hình ảnh</p>
         <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Biến thể SKU &amp; Hình ảnh</h1>
       </div>
 
@@ -528,7 +528,7 @@ export function AdminVariantsPage() {
               <h2 className="font-serif text-2xl font-semibold text-ink">Hình ảnh sản phẩm</h2>
               <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 border border-ink bg-ink px-4 text-xs font-medium tracking-wider text-canvas uppercase hover:bg-neutral-800">
                 <Upload className="h-3.5 w-3.5" />
-                {uploading ? 'Đang tải...' : 'Tải ảnh (JPEG/PNG/WebP <= 5MB)'}
+                {uploading ? 'Đang tải...' : 'Tải ảnh lên'}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -617,7 +617,7 @@ export function AdminCategoriesPage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-border pb-4">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Quản lý Danh mục (9 danh mục cốt lõi)</h1>
+        <h1 className="font-serif text-3xl font-semibold text-ink">Quản lý Danh mục</h1>
       </div>
 
       <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 border border-border bg-canvas p-5 sm:grid-cols-3">

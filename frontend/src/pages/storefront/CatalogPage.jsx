@@ -140,7 +140,7 @@ export function CatalogPage() {
       </Select>
 
       <Select label="Danh mục" value={filters.category} onChange={(e) => updateFilter('category', e.target.value)}>
-        <option value="">Tất cả 9 danh mục</option>
+        <option value="">Tất cả danh mục</option>
         {facets.categories.map((c) => (
           <option key={c.categoryId} value={c.slug}>
             {c.name}
@@ -206,7 +206,7 @@ export function CatalogPage() {
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
         <div>
-          <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Catalog LUCID</p>
+          <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">LUCID Boutique</p>
           <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">Bộ sưu tập thời trang</h1>
           {pagination && (
             <p className="mt-1 text-xs text-muted-strong">Hiển thị {pagination.total} thiết kế phù hợp</p>

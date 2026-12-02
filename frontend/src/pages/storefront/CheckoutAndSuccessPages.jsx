@@ -304,16 +304,13 @@ export function CheckoutPage() {
           <section className="border border-border bg-canvas p-6">
             <h2 className="inline-flex items-center gap-2 font-serif text-2xl font-semibold">
               <Tag className="h-5 w-5 text-bronze-text" />
-              Mã giảm giá (Voucher)
+              Mã giảm giá
             </h2>
-            <p className="mt-1 text-xs text-muted-strong">
-              Gợi ý trải nghiệm: thử nhập mã <strong className="font-mono text-ink">LUCID10</strong> (giảm 10% tối đa 300.000 ₫ cho đơn từ 500.000 ₫).
-            </p>
             <form onSubmit={handleApplyVoucher} className="mt-4 flex flex-wrap gap-2.5">
               <div className="flex-1 min-w-[200px]">
                 <Input
                   aria-label="Mã voucher"
-                  placeholder="Nhập mã voucher..."
+                  placeholder="Nhập mã giảm giá (VD: LUCID10)"
                   value={voucherInput}
                   onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
                 />
@@ -369,7 +366,7 @@ export function CheckoutPage() {
         <aside className="lg:col-span-5">
           <div className="sticky top-24 border border-ink bg-canvas p-6">
             <h2 className="border-b border-border pb-3 font-serif text-2xl font-semibold text-ink">
-              Tóm tắt đơn hàng (Server Preview)
+              Tóm tắt đơn hàng
             </h2>
 
             {/* Warnings (e.g. GIFT_OUT_OF_STOCK) */}
@@ -429,24 +426,28 @@ export function CheckoutPage() {
             {preview && (
               <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm tabular-nums">
                 <div className="flex justify-between text-muted-strong">
-                  <span>1. Tạm tính (giá gốc)</span>
+                  <span>Tạm tính</span>
                   <span>{formatVnd(preview.subtotal)}</span>
                 </div>
-                <div className="flex justify-between text-bronze-text">
-                  <span>2. Giảm trực tiếp / Flash Sale</span>
-                  <span>−{formatVnd(preview.directDiscountAmount)}</span>
-                </div>
-                <div className="flex justify-between text-emerald-800">
-                  <span>3. Giảm Voucher</span>
-                  <span>−{formatVnd(preview.voucherDiscountAmount)}</span>
-                </div>
+                {Number(preview.directDiscountAmount) > 0 && (
+                  <div className="flex justify-between text-bronze-text">
+                    <span>Giảm giá trực tiếp</span>
+                    <span>−{formatVnd(preview.directDiscountAmount)}</span>
+                  </div>
+                )}
+                {Number(preview.voucherDiscountAmount) > 0 && (
+                  <div className="flex justify-between text-emerald-800">
+                    <span>Mã giảm giá</span>
+                    <span>−{formatVnd(preview.voucherDiscountAmount)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-muted-strong">
-                  <span>4. Phí giao hàng chuẩn</span>
+                  <span>Phí vận chuyển</span>
                   <span>+{formatVnd(preview.shippingFee)}</span>
                 </div>
                 {Number(preview.shippingDiscount) > 0 && (
                   <div className="flex justify-between text-emerald-800">
-                    <span>5. Miễn phí vận chuyển</span>
+                    <span>Miễn phí vận chuyển</span>
                     <span>−{formatVnd(preview.shippingDiscount)}</span>
                   </div>
                 )}
@@ -467,7 +468,7 @@ export function CheckoutPage() {
               Xác nhận đặt hàng COD
             </Button>
             <p className="mt-2.5 text-center text-[11px] text-muted-strong">
-              Hệ thống tự động giữ tồn kho an toàn và bảo vệ chống đặt trùng đơn.
+              Thanh toán tiền mặt trực tiếp khi nhận hàng.
             </p>
           </div>
         </aside>

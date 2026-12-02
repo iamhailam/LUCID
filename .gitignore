@@ -19,6 +19,7 @@ frontend/.env.*
 dist/
 frontend/dist/
 backend/dist/
+.netlify/
 coverage/
 frontend/coverage/
 backend/coverage/

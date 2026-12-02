@@ -105,21 +105,6 @@ export function LoginPage() {
             Đăng ký ngay
           </Link>
         </p>
-
-        {/* Transparent non-secret demo role hints */}
-        <div className="mt-8 border-t border-border pt-5 text-xs text-muted-strong">
-          <p className="font-medium tracking-wider text-ink uppercase">Tài khoản mẫu theo 5 vai trò (môi trường cục bộ)</p>
-          <ul className="mt-2 space-y-1 font-mono text-[11px]">
-            <li>CUSTOMER: customer1@lucid.local</li>
-            <li>ADMIN: admin@lucid.local</li>
-            <li>WAREHOUSE_STAFF: warehouse@lucid.local</li>
-            <li>ORDER_STAFF: orders@lucid.local</li>
-            <li>PROMOTION_STAFF: promo@lucid.local</li>
-          </ul>
-          <p className="mt-2 text-[11px]">
-            (Mật khẩu khởi tạo được cấu hình cục bộ trong biến môi trường SEED_DEMO_PASSWORD.)
-          </p>
-        </div>
       </div>
     </div>
   );

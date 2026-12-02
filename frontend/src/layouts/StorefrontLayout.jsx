@@ -332,25 +332,22 @@ export function StorefrontLayout() {
                   Tra cứu đơn hàng
                 </Link>
               </li>
-              <li>
-                <Link to="/system-status" className="hover:text-ink">
-                  Trạng thái hệ thống
-                </Link>
-              </li>
             </ul>
           </div>
 
           <div>
             <h3 className="font-sans text-xs font-semibold tracking-[0.16em] text-ink uppercase">
-              Minh bạch dữ liệu mẫu
+              Boutique &amp; Liên hệ
             </h3>
-            <p className="mt-4 text-xs leading-relaxed text-muted-strong">
-              Hình ảnh minh họa sản phẩm sử dụng nguồn ảnh hợp pháp miễn phí bản quyền (Unsplash) và toàn bộ sản phẩm, thương hiệu, giá bán trong phiên bản trình diễn là dữ liệu mẫu của hệ thống LUCID.
-            </p>
+            <ul className="mt-4 space-y-2.5 text-sm text-muted-strong">
+              <li>128 Đồng Khởi, Quận 1, TP. Hồ Chí Minh</li>
+              <li>Giờ mở cửa: 09:00 — 21:30 hàng ngày</li>
+              <li>Email: care@lucid.vn</li>
+            </ul>
           </div>
         </div>
         <div className="border-t border-border px-4 py-5 text-center text-xs text-muted-strong">
-          © {new Date().getFullYear()} LUCID Fashion Storefront &amp; Backoffice • Múi giờ báo cáo: Asia/Ho_Chi_Minh
+          © {new Date().getFullYear()} LUCID Fashion • Hình ảnh &amp; dữ liệu minh họa sử dụng cho phiên bản trình diễn.
         </div>
       </footer>
     </div>

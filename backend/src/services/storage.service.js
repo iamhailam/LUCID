@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { getStore } from '@netlify/blobs';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/errors.js';
 
@@ -73,6 +74,49 @@ async function uploadToCloudinary(buffer, detected) {
   };
 }
 
+const NETLIFY_BLOB_STORE_NAME = 'lucid-product-uploads';
+const SAFE_UPLOAD_KEY_REGEX = /^[a-f0-9-]{8,64}\.(jpg|png|webp)$/i;
+
+function getNetlifyBlobStore() {
+  return getStore({ name: NETLIFY_BLOB_STORE_NAME });
+}
+
+async function uploadToNetlifyBlobs(buffer, detected) {
+  const store = getNetlifyBlobStore();
+  const key = `${crypto.randomUUID()}${detected.ext}`;
+  const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+  await store.set(key, arrayBuffer, {
+    metadata: { contentType: detected.mime },
+  });
+  return {
+    url: `/api/v1/uploads/${key}`,
+    mime: detected.mime,
+  };
+}
+
+export async function readUploadedImage(key) {
+  if (!key || !SAFE_UPLOAD_KEY_REGEX.test(key)) {
+    return null;
+  }
+  if (env.storage.driver === 'netlify-blobs') {
+    const store = getNetlifyBlobStore();
+    const entry = await store.getWithMetadata(key, { type: 'arrayBuffer' });
+    if (entry === null) return null;
+    return {
+      buffer: Buffer.from(entry.data),
+      mime: entry.metadata?.contentType || 'application/octet-stream',
+    };
+  }
+  const fullPath = path.join(env.storage.uploadDir, path.basename(key));
+  try {
+    const buffer = await fs.readFile(fullPath);
+    const detected = detectImageType(buffer);
+    return { buffer, mime: detected?.mime || 'application/octet-stream' };
+  } catch {
+    return null;
+  }
+}
+
 export async function saveProductImage(file) {
   if (!file || !file.buffer) {
     throw AppError.badRequest('FILE_REQUIRED', 'Vui lòng chọn tệp hình ảnh.');
@@ -91,6 +135,9 @@ export async function saveProductImage(file) {
   if (env.storage.driver === 'cloudinary') {
     return uploadToCloudinary(file.buffer, detected);
   }
+  if (env.storage.driver === 'netlify-blobs') {
+    return uploadToNetlifyBlobs(file.buffer, detected);
+  }
 
   await fs.mkdir(env.storage.uploadDir, { recursive: true });
   const filename = `${crypto.randomUUID()}${detected.ext}`;
@@ -103,7 +150,16 @@ export async function saveProductImage(file) {
 }
 
 export async function removeLocalImageIfOwned(imageUrl) {
-  if (!imageUrl || !imageUrl.startsWith('/uploads/')) return;
+  if (!imageUrl) return;
+  if (env.storage.driver === 'netlify-blobs' && imageUrl.startsWith('/api/v1/uploads/')) {
+    const key = path.basename(imageUrl);
+    if (SAFE_UPLOAD_KEY_REGEX.test(key)) {
+      const store = getNetlifyBlobStore();
+      await store.delete(key).catch(() => {});
+    }
+    return;
+  }
+  if (!imageUrl.startsWith('/uploads/')) return;
   const base = path.basename(imageUrl);
   const fullPath = path.join(env.storage.uploadDir, base);
   await fs.unlink(fullPath).catch(() => {});

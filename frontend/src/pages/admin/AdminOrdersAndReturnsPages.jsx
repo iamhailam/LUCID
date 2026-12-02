@@ -14,7 +14,13 @@ import {
   Select,
   StatusBadge,
 } from '../../components/ui/UIKit.jsx';
-import { formatDateTime, formatVnd } from '../../utils/format.js';
+import { formatDateTime, formatVnd, getStatusMeta } from '../../utils/format.js';
+
+const RETURN_CONDITION_LABELS = {
+  GOOD: 'Đạt chuẩn (Nhập kho)',
+  DEFECTIVE_STORE: 'Lỗi sản phẩm',
+  DAMAGED_BY_CUSTOMER: 'Hư hại do khách',
+};
 
 // ==================== AD-11: ADMIN ORDERS LIFECYCLE ====================
 export function AdminOrdersPage() {
@@ -67,7 +73,7 @@ export function AdminOrdersPage() {
       let updated;
       if (type === 'ISSUE_STOCK') {
         updated = await api.post(`/admin/orders/${detail.order_id}/issue-stock`, { note: reason || null });
-        toast.success('Đã xuất kho đơn hàng & lưu snapshot giá vốn thành công.');
+        toast.success('Đã xuất kho đơn hàng thành công.');
       } else if (type === 'CONFIRM_COD') {
         updated = await api.post(`/admin/orders/${detail.order_id}/confirm-cod`, {});
         toast.success('Đã xác nhận thu tiền COD và hoàn thành đơn hàng!');
@@ -79,7 +85,7 @@ export function AdminOrdersPage() {
         toast.success('Đã hủy đơn hàng.');
       } else {
         updated = await api.patch(`/admin/orders/${detail.order_id}/status`, { status: type, reason: reason || undefined });
-        toast.success(`Đã chuyển trạng thái đơn sang ${type}.`);
+        toast.success(`Đã chuyển trạng thái đơn sang "${getStatusMeta(type).label}".`);
       }
       setDetail(updated);
       setConfirmAction(null);
@@ -95,7 +101,7 @@ export function AdminOrdersPage() {
     <div className="space-y-6">
       <div className="border-b border-border pb-4">
         <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
-          Order State Machine &amp; RBAC Separation
+          Điều phối đơn hàng
         </p>
         <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Đơn hàng</h1>
       </div>
@@ -234,7 +240,7 @@ export function AdminOrdersPage() {
                       setConfirmAction({
                         type: 'ISSUE_STOCK',
                         title: 'Xác nhận xuất kho đơn hàng',
-                        desc: 'Thao tác này trừ tồn thực tế và tồn giữ cùng lúc, đồng thời chốt snapshot giá vốn bình quân cho đơn.',
+                        desc: 'Thao tác này sẽ xuất hàng khỏi kho và ghi nhận giá vốn cho đơn hàng.',
                         requireReason: false,
                       })
                     }
@@ -297,7 +303,7 @@ export function AdminOrdersPage() {
                       setConfirmAction({
                         type: 'CONFIRM_COD',
                         title: 'Xác nhận đã thu tiền COD',
-                        desc: `Xác nhận thu đủ ${formatVnd(detail.total_amount)} COD và chuyển đơn sang Hoàn thành (COMPLETED).`,
+                        desc: `Xác nhận thu đủ ${formatVnd(detail.total_amount)} COD và chuyển đơn sang trạng thái Hoàn thành.`,
                         requireReason: false,
                       })
                     }
@@ -578,7 +584,7 @@ export function AdminReturnsPage() {
       <Modal
         open={Boolean(detail)}
         onClose={() => setDetail(null)}
-        title={detail ? `Phiếu ${detail.return_code} (${detail.type})` : ''}
+        title={detail ? `Phiếu ${detail.return_code} (${detail.type === 'EXCHANGE' ? 'Đổi hàng' : 'Trả hàng'})` : ''}
         subtitle={detail ? `Đơn gốc ${detail.order_code} • ${detail.customer_name}` : ''}
         size="xl"
       >
@@ -639,7 +645,7 @@ export function AdminReturnsPage() {
                         {},
                         detail.type === 'EXCHANGE'
                           ? 'Đã hoàn tất đổi hàng và tạo đơn thay thế!'
-                          : 'Đã hoàn tiền mô phỏng và đóng phiếu trả hàng!'
+                          : 'Đã xác nhận hoàn tiền và hoàn tất phiếu trả hàng!'
                       )
                     }
                   >
@@ -657,7 +663,7 @@ export function AdminReturnsPage() {
             {canWarehouse && detail.status === 'RECEIVED' ? (
               <form onSubmit={handleInspectSubmit} className="space-y-4 border border-ink bg-cream/40 p-4">
                 <p className="text-xs font-semibold tracking-wider uppercase">
-                  Biểu mẫu kiểm định hàng hoàn (chỉ GOOD mới được nhập lại kho)
+                  Kiểm định chất lượng hàng hoàn (chỉ hàng đạt chuẩn được nhập lại kho)
                 </p>
                 {(detail.items || []).map((it) => {
                   const d = inspectDrafts[it.return_item_id] || {
@@ -691,9 +697,9 @@ export function AdminReturnsPage() {
                           });
                         }}
                       >
-                        <option value="GOOD">GOOD (Đạt chuẩn — Restock)</option>
-                        <option value="DEFECTIVE_STORE">DEFECTIVE_STORE (Lỗi xưởng — Không restock)</option>
-                        <option value="DAMAGED_BY_CUSTOMER">DAMAGED_BY_CUSTOMER (Khách làm hỏng — Không hoàn)</option>
+                        <option value="GOOD">Đạt chuẩn — Nhập lại kho</option>
+                        <option value="DEFECTIVE_STORE">Lỗi sản phẩm — Không nhập lại kho</option>
+                        <option value="DAMAGED_BY_CUSTOMER">Hư hại do khách — Không hỗ trợ hoàn</option>
                       </Select>
                       <Input
                         label="SL chấp nhận"
@@ -728,7 +734,7 @@ export function AdminReturnsPage() {
                 })}
                 <div className="flex justify-end">
                   <Button type="submit" loading={busy}>
-                    Chốt kết quả kiểm định (sp_process_return)
+                    Xác nhận kết quả kiểm định
                   </Button>
                 </div>
               </form>
@@ -740,7 +746,7 @@ export function AdminReturnsPage() {
                       <th className="px-3 py-2">Sản phẩm</th>
                       <th className="px-3 py-2 text-right">SL yêu cầu</th>
                       <th className="px-3 py-2">Tình trạng</th>
-                      <th className="px-3 py-2 text-right">Chấp nhận / Restock</th>
+                      <th className="px-3 py-2 text-right">Chấp nhận / Nhập kho</th>
                       <th className="px-3 py-2 text-right">Dự tính hoàn</th>
                     </tr>
                   </thead>
@@ -754,7 +760,7 @@ export function AdminReturnsPage() {
                           )}
                         </td>
                         <td className="px-3 py-2 text-right">{it.quantity}</td>
-                        <td className="px-3 py-2 font-mono">{it.condition || 'Chờ kiểm định'}</td>
+                        <td className="px-3 py-2">{RETURN_CONDITION_LABELS[it.condition] || 'Chờ kiểm định'}</td>
                         <td className="px-3 py-2 text-right">
                           {it.accepted_qty} / {it.restock_qty}
                         </td>
@@ -770,7 +776,7 @@ export function AdminReturnsPage() {
             {detail.refundPreview && (
               <div className="grid grid-cols-1 gap-3 border border-border bg-cream/40 p-4 text-xs sm:grid-cols-3 tabular-nums">
                 <div>
-                  <span className="text-muted-strong">Hoàn tiền hàng (fn_calculate_refund):</span>
+                  <span className="text-muted-strong">Hoàn tiền hàng:</span>
                   <p className="font-semibold text-ink">{formatVnd(detail.refundPreview.merchandise_refund)}</p>
                 </div>
                 <div>
