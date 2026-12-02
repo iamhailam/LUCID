@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { attachDatabasePool } from '@vercel/functions';
 import { env } from './env.js';
 
 const { Pool } = pg;
@@ -25,6 +26,10 @@ const poolConfig = env.db.connectionString
     };
 
 export const pool = new Pool(poolConfig);
+
+if (process.env.VERCEL) {
+  attachDatabasePool(pool);
+}
 
 pool.on('error', (err) => {
   console.error('[LUCID DB] Unexpected idle client error:', err.code || err.message);

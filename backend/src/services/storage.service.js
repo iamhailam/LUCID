@@ -94,6 +94,19 @@ async function uploadToNetlifyBlobs(buffer, detected) {
   };
 }
 
+async function uploadToVercelBlob(buffer, detected) {
+  const { put } = await import('@vercel/blob');
+  const pathname = `products/${crypto.randomUUID()}${detected.ext}`;
+  const blob = await put(pathname, buffer, {
+    access: 'public',
+    contentType: detected.mime,
+  });
+  return {
+    url: blob.url,
+    mime: detected.mime,
+  };
+}
+
 function getSupabaseStorageConfig() {
   const baseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -187,6 +200,9 @@ export async function saveProductImage(file) {
   if (env.storage.driver === 'cloudinary') {
     return uploadToCloudinary(file.buffer, detected);
   }
+  if (env.storage.driver === 'vercel-blob') {
+    return uploadToVercelBlob(file.buffer, detected);
+  }
   if (env.storage.driver === 'supabase') {
     return uploadToSupabaseStorage(file.buffer, detected);
   }
@@ -206,6 +222,11 @@ export async function saveProductImage(file) {
 
 export async function removeLocalImageIfOwned(imageUrl) {
   if (!imageUrl) return;
+  if (env.storage.driver === 'vercel-blob' && imageUrl.includes('.blob.vercel-storage.com/')) {
+    const { del } = await import('@vercel/blob');
+    await del(imageUrl).catch(() => {});
+    return;
+  }
   if (env.storage.driver === 'supabase' && imageUrl.startsWith('/api/v1/uploads/')) {
     const key = path.basename(imageUrl);
     if (SAFE_UPLOAD_KEY_REGEX.test(key)) {
