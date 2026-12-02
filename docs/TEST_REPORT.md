@@ -103,3 +103,14 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 | **Live HTTPS Upload / Serve / Delete Ảnh (Netlify Blobs)** | **PASS** | `POST /api/v1/admin/products/1/images` → `201 Created`; `GET /api/v1/uploads/<key>` → `200 OK` (`image/png`, `68 bytes`); `DELETE /api/v1/admin/images/:id` → `204 No Content`. |
 | **Live HTTPS Playwright E2E Storefront + Checkout + Hủy** | **PASS** | Đăng ký khách mới → giữ phiên qua reload → thêm giỏ hàng → tạo địa chỉ → đặt đơn COD (`/order-success/1`) → tự hủy (`200 CANCELLED`). Kiểm chứng SQL sau hủy: `total_reserved = 0`, `invariant_violations = 0`, `lucid10_used = 0`. |
 | **Live HTTPS Visual, Responsive & Cleanup Check** | **PASS** | `1440px` & `375px` `overflowX = false`, `consoleErrors = []`, `failedRequests = []`, `0` chuỗi kỹ thuật / dữ liệu thừa trên `/`, `/products`, `/brands`, `/flash-sale`, `/login`. |
+
+## 6. Kiểm thử Mở rộng 121 Sản phẩm Đa thương hiệu & Giao diện Editorial Luxury
+
+- **Ngày xác minh**: `2026-12-02`
+
+| Hạng mục kiểm thử thực tế | Kết quả | Bằng chứng đo thực tế |
+| --- | :---: | --- |
+| **Backend Lint & Full Suite sau mở rộng catalog** | **PASS** | `npm --prefix backend run lint` (`0` lỗi); `npm --prefix backend test -- --run` → **7 files, 24 / 24 PASS** (`17.58s`) trên `lucid_test`. |
+| **Frontend Lint, Build & Unit Tests sau nâng cấp UI** | **PASS** | `npm --prefix frontend run lint` (`0` lỗi); `vite build` (`2,832` modules, `822ms`, `401.38 kB` / `116.22 kB` gzip); `vitest run` → **3 files, 9 / 9 PASS** (`246ms`). |
+| **Seed & Nhập kho 121 Sản phẩm (Local + Supabase `LUCID`)** | **PASS** | `seed.js` tạo `121` sản phẩm, `765` SKU, `16` thương hiệu; `seedDemoOps.js` hạch toán bổ sung `647` SKU qua `sp_receive_stock`. Live API `https://lucid-fashion-boutique.netlify.app/api/v1/products?limit=1` trả `total: 121`, `inStock: true`. |
+| **Kiểm tra tải ảnh & responsive Chrome CDP** | **PASS** | Chụp & kiểm tra DOM trên `1440px` (`/`), `375px` mobile full-page (`/`), `/products`, `/products?brand=nike`, `/products/nike-air-jordan-1-red-black`: tất cả đạt `brokenCount = 0`. |

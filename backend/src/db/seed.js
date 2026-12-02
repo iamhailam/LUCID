@@ -5,6 +5,7 @@ import pg from 'pg';
 import bcrypt from 'bcryptjs';
 import { getMigrationDbConfig } from './migrate.js';
 import { setupRolesAndGrants } from './setupRoles.js';
+import { EXPANSION_BRANDS, EXPANSION_PRODUCTS } from './catalogExpansion.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,6 +41,7 @@ const BRANDS = [
   ['Solaire Paris', 'solaire-paris', 'Cảm hứng thanh lịch cổ điển với chất liệu lụa, linen và len cao cấp.'],
   ['Aurelia Milano', 'aurelia-milano', 'Giày da và túi xách thủ công tối giản với chi tiết kim loại ánh đồng.'],
   ['Kanso Tokyo', 'kanso-tokyo', 'Phom dáng kiến trúc nhẹ nhàng, chuẩn mực tối giản Nhật Bản.'],
+  ...EXPANSION_BRANDS,
 ];
 
 const COLORS = [
@@ -112,6 +114,7 @@ const PRODUCTS = [
 
   { slug: 'tui-tote-da-structured-aurelia', name: 'Túi Tote Da Cấu Trúc Aurelia', cat: 'tui-xach', brand: 'aurelia-milano', gender: 'WOMEN', price: 6850000, sizeType: 'ONE_SIZE', sizes: ['ONE_SIZE'], colors: ['Đen', 'Nâu espresso'], img: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=900&q=80' },
   { slug: 'tui-deo-cheo-da-lucid-mono', name: 'Túi Đeo Chéo Da Nappa LUCID', cat: 'tui-xach', brand: 'lucid-atelier', gender: 'UNISEX', price: 5450000, sizeType: 'ONE_SIZE', sizes: ['ONE_SIZE'], colors: ['Đen', 'Kem'], img: 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=900&q=80' },
+  ...EXPANSION_PRODUCTS,
 ];
 
 const DEMO_USERS = [
@@ -244,17 +247,27 @@ export async function runSeed({ target = 'dev', skipRoles = process.env.SKIP_DB_
       const productId = prodRes.rows[0].product_id;
       productsCount++;
 
-      // Primary image (idempotent)
-      const imgEx = await client.query(
-        'SELECT 1 FROM product_images WHERE product_id = $1 AND sort_order = 1',
-        [productId]
-      );
-      if (imgEx.rowCount === 0) {
-        await client.query(
-          `INSERT INTO product_images (product_id, image_url, alt_text, sort_order, is_primary)
-           VALUES ($1, $2, $3, 1, TRUE)`,
-          [productId, p.img, p.name]
+      // Primary & extra gallery images (idempotent)
+      const gallery = [p.img, ...(Array.isArray(p.extraImgs) ? p.extraImgs : [])];
+      for (let gIdx = 0; gIdx < gallery.length; gIdx++) {
+        const sortOrder = gIdx + 1;
+        const imgEx = await client.query(
+          'SELECT 1 FROM product_images WHERE product_id = $1 AND sort_order = $2',
+          [productId, sortOrder]
         );
+        if (imgEx.rowCount === 0) {
+          await client.query(
+            `INSERT INTO product_images (product_id, image_url, alt_text, sort_order, is_primary)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [productId, gallery[gIdx], p.name, sortOrder, sortOrder === 1]
+          );
+        } else {
+          await client.query(
+            `UPDATE product_images SET image_url = $1, alt_text = $2
+             WHERE product_id = $3 AND sort_order = $4`,
+            [gallery[gIdx], p.name, productId, sortOrder]
+          );
+        }
       }
 
       for (const colorName of p.colors) {

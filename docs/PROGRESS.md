@@ -177,3 +177,18 @@
   - Site: **`https://lucid-fashion-boutique.netlify.app`** (Site ID `23263fca-45c6-4dc1-821d-a4edf6ee6ece`, Deploy ID `6b103d86185bd5ef6e2ececc`, public access).
   - Smoke test thực tế trên HTTPS đạt `100% PASS` (chi tiết tại [TEST_REPORT.md](TEST_REPORT.md#5-triển-khai-production-https--smoke-test-trực-tiếp-t30--gate-5-pass)).
 - **Trạng thái cuối**: **`T00–T31 = 32 / 32 DONE`**, **`BLK-01 = RESOLVED`**.
+
+---
+
+### `[2026-12-02]` — Mở rộng 121 sản phẩm đa thương hiệu & Nâng cấp giao diện Storefront theo bố cục Editorial Luxury
+
+- **Mở rộng danh mục sản phẩm (`backend/src/db/catalogExpansion.js`, `backend/src/db/seed.js`, `backend/src/db/seedDemoOps.js`)**:
+  - Giữ nguyên 6 thương hiệu & 24 sản phẩm/118 SKU đầu kỳ, bổ sung 10 thương hiệu quốc tế (`Nike`, `Adidas`, `The North Face`, `New Balance`, `Ralph Lauren`, `Lacoste`, `Carhartt WIP`, `Prada`, `Hugo Boss`, `Burberry`) và 97 sản phẩm mới → tổng **`121` sản phẩm**, **`765` SKU** trên cả local `lucid_dev` lẫn Supabase production (`pedlnlxjntiyilhfaium`).
+  - Mọi URL ảnh đều kiểm chứng HTTP `200` + kiểm tra trực quan (`DummyJSON CDN`, `Wikimedia Commons`, `Unsplash`); nhập kho bổ sung idempotent 647 biến thể mới qua stored procedure `sp_receive_stock`.
+  - Cập nhật `backend/tests/seed_and_roles.test.js` (`brands_cnt >= 6`) đảm bảo tương thích bộ kiểm thử hồi quy.
+- **Nâng cấp thiết kế & bố cục Storefront (`frontend/src/pages/storefront/HomePage.jsx`, `frontend/src/layouts/StorefrontLayout.jsx`)**:
+  - Tuân thủ tuyệt đối `AGENTS.md` (không sao chép logo/ảnh Gucci); tái cấu trúc `HomePage.jsx` theo nhịp editorial tối giản sang trọng: Full-bleed Hero tỷ lệ chuẩn với dual CTA (`Mua sắm Nữ` / `Mua sắm Nam`), lưới 4 cột ảnh studio `Curated Edit`, danh mục nhanh 9 nhóm, banner chiến dịch `Streetwear & Outerwear Edit`, `Thiết kế nổi bật` cân bằng đa danh mục, khối 16 thương hiệu và Footer obsidian tối cùng wordmark `LUCID`.
+- **Xác minh thực tế sau chỉnh sửa cuối**:
+  - Backend Lint (`0` lỗi) + Vitest (`24/24 PASS`); Frontend Lint (`0` lỗi) + Vite build (`822ms`) + Vitest (`9/9 PASS`).
+  - Headless Chrome CDP (`1440px` & `375px` mobile full-page, `/products`, `/products?brand=nike`, PDP): `0` ảnh lỗi (`brokenCount = 0`).
+  - Live Supabase API (`https://lucid-fashion-boutique.netlify.app/api/v1/products?limit=1`): trả `total = 121`, `inStock = true` (`totalAvailable = 28`). Frontend static bundle mới trên Netlify chờ deploy thủ công do Netlify MCP token đã ngắt sau khi khởi động lại IDE.

@@ -63,6 +63,39 @@ async function seedDemoOperations() {
     console.log('[seedDemoOps] Stock receipt RCP-DEMO-INIT-001 already exists, synced note.');
   }
 
+  // 1b. Nhập kho bổ sung idempotent cho các SKU mới thêm (quantity_on_hand = 0)
+  const unstockedRes = await pool.query(
+    `SELECT pv.variant_id, pv.selling_price
+     FROM product_variants pv
+     JOIN inventory inv ON inv.variant_id = pv.variant_id
+     WHERE inv.quantity_on_hand = 0
+     ORDER BY pv.variant_id ASC`
+  );
+  if (unstockedRes.rowCount > 0) {
+    const expCode = `RCP-DEMO-EXP-${Date.now()}`;
+    await withTransaction(async (client) => {
+      const rcpRes = await client.query(
+        `INSERT INTO stock_receipts (supplier_id, created_by, receipt_code, status, note)
+         VALUES ($1, $2, $3, 'DRAFT', 'Phiếu nhập kho bổ sung bộ sưu tập đa thương hiệu LUCID')
+         RETURNING receipt_id`,
+        [supplierId, warehouseUserId, expCode]
+      );
+      const receiptId = rcpRes.rows[0].receipt_id;
+      for (let i = 0; i < unstockedRes.rows.length; i += 1) {
+        const v = unstockedRes.rows[i];
+        const qty = 18 + (i % 12);
+        const unitCost = toCostString(roundVnd(new Decimal(v.selling_price).times('0.48')));
+        await client.query(
+          `INSERT INTO stock_receipt_items (receipt_id, variant_id, quantity, unit_cost)
+           VALUES ($1, $2, $3, $4)`,
+          [receiptId, v.variant_id, qty, unitCost]
+        );
+      }
+      await client.query('CALL sp_receive_stock($1, $2)', [receiptId, warehouseUserId]);
+    });
+    console.log(`[seedDemoOps] Posted expansion stock receipt ${expCode} (${unstockedRes.rowCount} variants) via sp_receive_stock.`);
+  }
+
   // 2. Tạo 5 chương trình khuyến mãi mẫu (đủ 5 loại SRS)
   const startAt = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const endAt = new Date(Date.now() + 90 * 24 * 3600 * 1000).toISOString();

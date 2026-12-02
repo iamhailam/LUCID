@@ -278,41 +278,41 @@ export function StorefrontLayout() {
         <Outlet />
       </main>
 
-      {/* Editorial Footer */}
-      <footer className="mt-20 border-t border-border bg-cream/70 text-ink">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-14 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
-          <div className="space-y-3">
-            <p className="font-serif text-2xl font-semibold tracking-[0.3em]">LUCID</p>
-            <p className="text-sm leading-relaxed text-muted-strong">
-              Không gian thời trang nam nữ đa thương hiệu theo tinh thần tối giản đương đại. Tuyển chọn chất liệu tinh tế, minh bạch tồn kho và dịch vụ tận tâm.
+      {/* Editorial Luxury Dark Footer */}
+      <footer className="mt-20 border-t border-ink bg-ink text-cream">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 pt-16 pb-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
+          <div className="space-y-4">
+            <p className="text-[11px] font-medium tracking-[0.22em] text-bronze uppercase">Maison &amp; Curation</p>
+            <p className="text-sm leading-relaxed text-neutral-300">
+              Không gian thời trang nam nữ đa thương hiệu theo tinh thần tối giản đương đại. Tuyển chọn thiết kế tinh xảo từ các nhà mốt và thương hiệu thể thao hàng đầu.
             </p>
           </div>
 
           <div>
-            <h3 className="font-sans text-xs font-semibold tracking-[0.16em] text-ink uppercase">Khám phá</h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted-strong">
+            <h3 className="font-sans text-[11px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">Khám phá</h3>
+            <ul className="mt-4 space-y-2.5 text-sm text-neutral-300">
               <li>
-                <Link to="/products" className="hover:text-ink">
+                <Link to="/products" className="transition-colors hover:text-canvas">
                   Tất cả sản phẩm
                 </Link>
               </li>
               <li>
-                <Link to="/products?gender=WOMEN" className="hover:text-ink">
+                <Link to="/products?gender=WOMEN" className="transition-colors hover:text-canvas">
                   Thời trang Nữ
                 </Link>
               </li>
               <li>
-                <Link to="/products?gender=MEN" className="hover:text-ink">
+                <Link to="/products?gender=MEN" className="transition-colors hover:text-canvas">
                   Thời trang Nam
                 </Link>
               </li>
               <li>
-                <Link to="/flash-sale" className="hover:text-ink">
+                <Link to="/flash-sale" className="transition-colors hover:text-canvas">
                   Chương trình Flash Sale
                 </Link>
               </li>
               <li>
-                <Link to="/brands" className="hover:text-ink">
+                <Link to="/brands" className="transition-colors hover:text-canvas">
                   Thương hiệu đối tác
                 </Link>
               </li>
@@ -320,15 +320,15 @@ export function StorefrontLayout() {
           </div>
 
           <div>
-            <h3 className="font-sans text-xs font-semibold tracking-[0.16em] text-ink uppercase">
+            <h3 className="font-sans text-[11px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">
               Dịch vụ khách hàng
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted-strong">
+            <ul className="mt-4 space-y-2.5 text-sm text-neutral-300">
               <li>Thanh toán khi nhận hàng (COD)</li>
               <li>Phí giao hàng tiêu chuẩn: 30.000 ₫</li>
-              <li>Đổi trả trong 07 ngày kể từ khi nhận</li>
+              <li>Đổi trả linh hoạt trong 07 ngày</li>
               <li>
-                <Link to="/account/orders" className="hover:text-ink">
+                <Link to="/account/orders" className="transition-colors hover:text-canvas">
                   Tra cứu đơn hàng
                 </Link>
               </li>
@@ -336,18 +336,32 @@ export function StorefrontLayout() {
           </div>
 
           <div>
-            <h3 className="font-sans text-xs font-semibold tracking-[0.16em] text-ink uppercase">
+            <h3 className="font-sans text-[11px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">
               Boutique &amp; Liên hệ
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted-strong">
+            <ul className="mt-4 space-y-2.5 text-sm text-neutral-300">
               <li>128 Đồng Khởi, Quận 1, TP. Hồ Chí Minh</li>
               <li>Giờ mở cửa: 09:00 — 21:30 hàng ngày</li>
               <li>Email: care@lucid.vn</li>
             </ul>
           </div>
         </div>
-        <div className="border-t border-border px-4 py-5 text-center text-xs text-muted-strong">
-          © {new Date().getFullYear()} LUCID Fashion • Hình ảnh &amp; dữ liệu minh họa sử dụng cho phiên bản trình diễn.
+
+        <div className="mx-auto max-w-7xl border-t border-white/10 px-4 py-6 sm:px-6 lg:px-8">
+          <div className="flex flex-col items-center justify-between gap-2 text-center text-xs text-neutral-400 sm:flex-row sm:text-left">
+            <span>© {new Date().getFullYear()} LUCID Fashion. All rights reserved.</span>
+            <span>Hình ảnh &amp; dữ liệu minh họa sử dụng cho phiên bản trình diễn.</span>
+          </div>
+        </div>
+
+        {/* Monumental Editorial Wordmark */}
+        <div className="overflow-hidden border-t border-white/10 px-4 py-8 text-center sm:py-10">
+          <span
+            aria-hidden="true"
+            className="block select-none font-serif text-[clamp(3.25rem,13vw,9.5rem)] leading-none font-semibold tracking-[0.42em] text-cream/95 uppercase"
+          >
+            LUCID
+          </span>
         </div>
       </footer>
     </div>
