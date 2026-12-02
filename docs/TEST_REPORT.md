@@ -63,3 +63,17 @@ Ngày 2026-12-02, kiểm thử trên Windows với bản Vite production, Chromi
 | HTTPS công khai và Cloudinary | `NOT RUN` | Chờ quyền triển khai, URL thực và cấu hình Cloudinary. [BLK-01](BLOCKERS.md) |
 
 **Gate 5** đang `BLOCKED`. Các bước xác minh trên bản triển khai được ghi tại [DEPLOYMENT.md](DEPLOYMENT.md#5-smoke-test-trên-url-https-đã-deploy).
+
+## 4. Kiểm thử với nhà cung cấp cloud (T30)
+
+Ngày 2026-12-02, Project Owner đã duyệt dùng các gói demo miễn phí. `git push origin main` thành công và `git ls-remote` xác nhận GitHub nhận commit phát hành `477bae4`.
+
+| Kiểm tra | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| Neon Claimable PostgreSQL 17.12 | `PASS` | Máy khách `pg` xác thực TLS. Áp dụng 9 migration trên DB độc lập `lucid_test`. Lần chạy lại bỏ qua cả 9 migration. Seed danh mục và thiết lập các role PostgreSQL thành công. |
+| Neon Claimable · Seed vận hành | `FAIL` | Lệnh seed vận hành kết thúc lỗi sau seed danh mục. Các lần thử lại gặp `ECONNRESET` trước khi hoàn tất. Cần chạy lại trên dự án Neon của bản demo. |
+| Cloudinary Claimable · Upload | `PASS` | Adapter LUCID tải PNG thử nghiệm bằng yêu cầu có chữ ký và nhận URL HTTPS từ Cloudinary. |
+| Cloudinary Claimable · Tải lại ảnh | `FAIL` | CDN trả HTTP `401` trên môi trường tạm. Cần xác minh lại URL ảnh với Cloudinary của bản demo. |
+| Render + Vercel · Smoke test HTTPS công khai | `NOT RUN` | Chưa có phiên xác thực để tạo hoặc kiểm tra dịch vụ phát hành. [BLK-01](BLOCKERS.md) |
+
+Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình cấp tài nguyên tạm tại [Neon Claimable](https://neon.com/claimable-neon) và [Cloudinary Claimable Cloud](https://cloudinary.com/documentation/claimable_cloud_provisioning).

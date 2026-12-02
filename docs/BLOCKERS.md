@@ -6,7 +6,7 @@ Theo quy tắc làm việc (`AGENTS.md` §2 & §3), hệ thống chỉ ghi nhậ
 
 | Mã | Task | Trạng thái | Mô tả trở ngại | Hạng mục đã hoàn thiện sẵn | Hành động cần Project Owner thực hiện |
 |---|---|---|---|---|---|
-| `BLK-01` | `T30` (Triển khai online) | **BLOCKED** | Phiên làm việc chưa có quyền deploy GitHub, Neon, Render, Vercel và Cloudinary. `origin/main` chưa chứa các commit phát hành ở local. | Đã sửa cấu hình routing và TLS. Smoke test HTTPS local đạt với 5 vai trò và quy trình COD. [TEST_REPORT.md](TEST_REPORT.md) | Xác nhận dùng gói miễn phí cho demo, cấp quyền deploy repository và đăng nhập các dịch vụ. Cung cấp secret qua dashboard hoặc môi trường riêng theo [DEPLOYMENT.md](DEPLOYMENT.md). |
+| `BLK-01` | `T30` (Triển khai online) | **BLOCKED** | Phiên làm việc cần quyền trên Render và Vercel để tạo dịch vụ công khai, cùng cấu hình Neon và Cloudinary cho bản demo sử dụng lâu dài. | Project Owner đã duyệt gói miễn phí. GitHub đã nhận commit phát hành `477bae4` trên `main`. Smoke test HTTPS local đạt với 5 vai trò và quy trình COD. [TEST_REPORT.md](TEST_REPORT.md) | Xác thực Render và Vercel, cấp quyền kết nối repository `iamhailam/LUCID` và cấu hình Neon, Cloudinary qua các dashboard. [DEPLOYMENT.md](DEPLOYMENT.md) |
 
 > [!NOTE]
 > `T00–T29` và kiểm toán local `T31` đã hoàn tất. Gate 5 còn chờ URL HTTPS công khai, kiểm thử 5 vai trò, luồng COD và xác minh tải ảnh Cloudinary.

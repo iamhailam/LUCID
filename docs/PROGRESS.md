@@ -9,9 +9,9 @@
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
 | **Giai đoạn hiện tại** | P5, chuẩn bị triển khai HTTPS (`T30`) sau kiểm toán local `T31` |
-| **Task gần nhất** | `T30` — Kiểm thử cấu hình phát hành tại local đạt, Gate 5 đang chờ `BLK-01` |
+| **Task gần nhất** | `T30` — Bản phát hành `477bae4` đã lên GitHub, Gate 5 đang chờ `BLK-01` |
 | **Số task `DONE`** | **`31 / 32`** (`T00–T29` & `T31` = `DONE`; `T30` = `BLOCKED` `BLK-01` chờ Project Owner đăng nhập tài khoản Cloud) |
-| **Blocker hiện tại** | `BLK-01`. Cần Project Owner duyệt gói demo và cấp quyền GitHub, Neon, Render, Vercel, Cloudinary. [BLOCKERS.md](BLOCKERS.md) |
+| **Blocker hiện tại** | `BLK-01`. Gói demo đã được duyệt và GitHub đã nhận bản phát hành. Cần xác thực các dịch vụ cloud. [BLOCKERS.md](BLOCKERS.md) |
 | **Trạng thái hệ thống local** | Đã xác minh E2E với PostgreSQL 16.16, Express và bản Vite production. |
 
 ---
@@ -152,3 +152,9 @@
 - Dùng rewrite cùng origin trên Vercel cho phiên và checkout. API ngăn cache phản hồi, yêu cầu JWT secret riêng biệt và xác thực TLS PostgreSQL khi chạy production. Render dùng Node 24 tại Singapore.
 - `npm run lint`, `npm run build` và `npm test` đạt. PostgreSQL mới có TLS áp dụng 9 migration, seed 24 sản phẩm và 118 SKU. Chromium đăng nhập đủ 5 vai trò khi chặn cookie bên thứ ba, làm mới phiên và hoàn tất luồng voucher, xuất kho và thu COD. [TEST_REPORT.md](TEST_REPORT.md#3-kiểm-thử-chuẩn-bị-triển-khai-t30)
 - Gate 5 chờ quyền triển khai và cấu hình dịch vụ. Hướng dẫn mới có các bước khởi tạo demo và tiêu chí smoke test trên URL thật. [DEPLOYMENT.md](DEPLOYMENT.md) · [BLOCKERS.md](BLOCKERS.md)
+
+### `[2026-12-02]` — `T30`: Duyệt gói demo và phát hành mã nguồn
+
+- Project Owner đã duyệt gói miễn phí. `git push origin main` thành công và `git ls-remote` xác nhận commit phát hành `477bae4` đã có trên GitHub.
+- Trên Neon tạm, TLS, 9 migration, chạy lại migration và seed danh mục đạt. Seed vận hành chưa đạt trong lần thử và kết nối bị reset khi chạy lại. Trên Cloudinary tạm, adapter tải được PNG nhưng CDN trả HTTP `401` khi tải lại. [TEST_REPORT.md](TEST_REPORT.md#4-kiểm-thử-với-nhà-cung-cấp-cloud-t30)
+- Gate 5 còn chờ xác thực để tạo dịch vụ Render/Vercel cho bản demo và chạy lại các thao tác cần xác minh trên URL công khai. [BLOCKERS.md](BLOCKERS.md)

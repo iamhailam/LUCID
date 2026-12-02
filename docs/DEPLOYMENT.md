@@ -2,7 +2,7 @@
 
 ## 1. Tài khoản và gói dịch vụ
 
-Project Owner duyệt gói sử dụng và cấp quyền kết nối repository GitHub cho Render và Vercel. Nhánh triển khai cần chứa các commit đã nghiệm thu ở local. Nhập thông tin đăng nhập và secret trực tiếp trong dashboard hoặc môi trường dòng lệnh riêng.
+Project Owner đã duyệt gói miễn phí cho bản demo. Commit phát hành `477bae4` đã lên `origin/main`. Xác thực tài khoản cloud và cấp quyền kết nối repository `iamhailam/LUCID` cho Render và Vercel. Nhập thông tin đăng nhập và secret trực tiếp trong dashboard hoặc môi trường dòng lệnh riêng.
 
 | Dịch vụ | Gói dự kiến cho đồ án, kiểm tra ngày 2026-12-02 |
 | --- | --- |

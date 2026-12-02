@@ -219,13 +219,13 @@
 ---
 
 ### `DEC-22` — Chiến lược Triển khai Online (Hosting) & Chi phí
-- **Trạng thái**: `CONFIRMED_DIRECTION / DEFERRED_TO_GATE` (Đã duyệt định hướng tại Gate 1; chốt chi tiết cuối tại cổng tương ứng)
+- **Trạng thái**. `CONFIRMED` (2026-12-02). Project Owner duyệt triển khai bản demo trên các gói miễn phí đã rà soát.
 - **Đề xuất mặc định (Mục tiêu chi phí 0 VND — Free Tier cho đồ án)**:
   - Frontend: **Vercel** (Free Hobby tier, HTTPS tự động).
   - Backend: **Render** (Free Web Service, Node 24, Singapore). Render công bố dịch vụ ngủ sau 15 phút và khởi động lại trong khoảng một phút. [Render Free](https://render.com/docs/free)
   - Database: **Neon** (Free Postgres tier có SSL & branching) — phương án dự phòng: **Supabase Postgres** (Free tier).
   - Ảnh: **Cloudinary** (Free tier).
-- **Rà soát `T30` (2026-12-02)**. Đã kiểm tra điều khoản và hạn mức các gói demo. PostgreSQL yêu cầu TLS có xác thực chứng chỉ và API kết nối bằng role `lucid_app`. Deploy vẫn chờ Project Owner duyệt gói dịch vụ và cấp quyền. [DEPLOYMENT.md](DEPLOYMENT.md)
+- **Rà soát `T30` (2026-12-02)**. Đã kiểm tra điều khoản và hạn mức các gói demo. PostgreSQL yêu cầu TLS có xác thực chứng chỉ và API kết nối bằng role `lucid_app`. Bản phát hành `477bae4` đã lên `origin/main`. Còn xác thực tài khoản cloud để triển khai. [DEPLOYMENT.md](DEPLOYMENT.md)
 
 ---
 
@@ -266,7 +266,7 @@
 | `DEC-19` | Định nghĩa Báo cáo | Múi giờ `Asia/Ho_Chi_Minh`, ghi nhận khi `DELIVERED/COMPLETED + COD COLLECTED`, tách ship, refund theo ngày hoàn, COGS tính cả quà & chỉ đảo hàng restock | `CONFIRMED` (`2026-12-02`) |
 | `DEC-20` | Auth JWT / Cookie / CSRF | Access (30p) + Refresh (7d) HttpOnly Cookie + CSRF Double-Submit + `token_version` thu hồi tức thì + bcrypt rounds 12 | `CONFIRMED` (`2026-12-02`) |
 | `DEC-21` | DB local & Lưu trữ ảnh | **Hỗ trợ cả 2**: cài trực tiếp PostgreSQL 16/17 + pgAdmin 4 cho đồ án CSDL, kèm sẵn `docker-compose.yml` dự phòng; ảnh local dev → Cloudinary prod qua adapter | `CONFIRMED` (`2026-12-02`) |
-| `DEC-22` | Hosting online | Dự kiến Vercel + Render + Neon + Cloudinary (Free tier), chốt chính thức ở `Gate 4 (T30)` | `CONFIRMED_DIRECTION` |
+| `DEC-22` | Hosting online | Vercel + Render + Neon + Cloudinary, gói miễn phí cho bản demo | `CONFIRMED` (`2026-12-02`) |
 | `DEC-23` | Điều chỉnh 36 bảng nền | Giữ 36 bảng cốt lõi + `#37 schema_migrations` + `#38 return_status_history` và các cột audit/idempotency/phân bổ đã chốt tại `T02` | `CONFIRMED` (`2026-12-02`) |
 | `DEC-24` | Phiên bản Node.js local | Test trên Node `v26.13.0` ở `T03`, dự phòng chuyển Node 22 LTS qua `nvm-windows` nếu native addon lỗi | `CONFIRMED` (`2026-12-02`) |
 | `DEC-25` | Chế độ Full Autonomous Development | Project Owner ủy quyền tự lập kế hoạch, tự khởi động dịch vụ local, tự triển khai, tự kiểm thử, tự review/sửa lỗi và tự chuyển task `T03 → T31` mà không dừng chờ phê duyệt từng bước; giữ nguyên 100% quy tắc nghiệp vụ SRS, bảo mật, toàn vẹn dữ liệu và kiểm thử thực | `CONFIRMED` (`2026-12-02`) |
