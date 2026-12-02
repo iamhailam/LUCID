@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../middlewares/validate.middleware.js';
-import { authenticate, authRateLimiter } from '../../middlewares/auth.middleware.js';
+import { authenticate, authRateLimiter, optionalAuthenticate } from '../../middlewares/auth.middleware.js';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from '../../utils/jwt.js';
 import * as authService from './auth.service.js';
 
@@ -26,6 +26,13 @@ const changePasswordSchema = z.object({
 
 export function createAuthRouter() {
   const router = Router();
+
+  router.get('/session', optionalAuthenticate, (req, res) => {
+    res.status(200).json({
+      authenticated: Boolean(req.user),
+      user: req.user || null,
+    });
+  });
 
   router.post('/register', authRateLimiter, validate({ body: registerSchema }), async (req, res) => {
     const { user, tokens } = await authService.registerCustomer(req.validatedBody);

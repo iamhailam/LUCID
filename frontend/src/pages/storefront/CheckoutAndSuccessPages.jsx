@@ -518,7 +518,7 @@ export function OrderSuccessPage() {
 
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <StatusBadge status={order.status} />
-          <StatusBadge status={order.payment_status} />
+          <StatusBadge status={order.payment_status} kind="payment" />
         </div>
 
         <div className="mt-8 border-t border-border pt-6 text-left text-sm">

@@ -490,7 +490,7 @@ export function AccountOrdersPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusBadge status={o.status} />
-                    <StatusBadge status={o.payment_status} />
+                    <StatusBadge status={o.payment_status} kind="payment" />
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -569,7 +569,7 @@ export function AccountOrderDetailPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={order.status} />
-          <StatusBadge status={order.payment_status} />
+          <StatusBadge status={order.payment_status} kind="payment" />
           {canCustomerCancel && (
             <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>
               Hủy đơn hàng
@@ -762,7 +762,7 @@ export function AccountReturnsPage() {
         for (const d of details) {
           if (!d) continue;
           for (const v of d.variants || []) {
-            if (v.quantityAvailable > 0) {
+            if ((v.availableQuantity ?? v.quantityAvailable ?? 0) > 0) {
               flat.push({
                 variantId: v.variantId,
                 label: `${d.name} (${v.colorName}/${v.sizeCode}) — ${formatVnd(v.sellingPrice)}`,

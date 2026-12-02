@@ -58,7 +58,8 @@ export function HomePage() {
     }
   };
 
-  const heroImage = products[0]?.primaryImageUrl || products[1]?.primaryImageUrl;
+  const heroImage =
+    'https://images.unsplash.com/photo-1539533018447-63fcce2678e3?auto=format&fit=crop&w=900&q=80';
 
   return (
     <div>

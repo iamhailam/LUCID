@@ -91,6 +91,21 @@ export async function authenticate(req, _res, next) {
   }
 }
 
+export async function optionalAuthenticate(req, _res, next) {
+  const authHeader = req.headers.authorization;
+  const hasToken = (authHeader && authHeader.startsWith('Bearer ')) || Boolean(req.cookies?.[ACCESS_COOKIE]);
+  if (!hasToken) {
+    req.user = null;
+    return next();
+  }
+  return authenticate(req, _res, (err) => {
+    if (err) {
+      req.user = null;
+    }
+    return next();
+  });
+}
+
 export function requireRoles(...allowedRoles) {
   return (req, _res, next) => {
     if (!req.user) {

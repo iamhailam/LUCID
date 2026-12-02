@@ -165,7 +165,7 @@ export function AdminOrdersPage() {
                     <StatusBadge status={o.status} />
                   </td>
                   <td className="px-4 py-3">
-                    <StatusBadge status={o.payment_status} />
+                    <StatusBadge status={o.payment_status} kind="payment" />
                   </td>
                   <td className="px-4 py-3">
                     {o.is_stock_issued ? (
@@ -203,7 +203,7 @@ export function AdminOrdersPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={detail.status} />
-                <StatusBadge status={detail.payment_status} />
+                <StatusBadge status={detail.payment_status} kind="payment" />
                 <span className="border border-border bg-cream px-2 py-0.5 text-[11px]">
                   {detail.is_stock_issued ? 'Đã xuất kho' : 'Chưa xuất kho'}
                 </span>

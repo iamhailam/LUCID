@@ -248,6 +248,7 @@ export function AdminReportsPage() {
 
   const loadReport = useCallback(async () => {
     setLoading(true);
+    setReportData(null);
     setError(null);
     try {
       const query = {};
@@ -383,8 +384,8 @@ export function AdminReportsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border tabular-nums">
-                    {(reportData.series || []).map((r) => (
-                      <tr key={r.report_month}>
+                    {(reportData.series || []).map((r, idx) => (
+                      <tr key={r.report_month || idx}>
                         <td className="px-4 py-3 font-medium">{r.report_month}</td>
                         <td className="px-4 py-3 text-right">{formatVnd(r.net_merchandise_revenue)}</td>
                         <td className="px-4 py-3 text-right">{formatVnd(r.gross_cogs)}</td>

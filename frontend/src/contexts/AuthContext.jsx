@@ -10,7 +10,8 @@ export function AuthProvider({ children }) {
 
   const refreshUser = useCallback(async () => {
     try {
-      const me = await api.get('/auth/me');
+      const res = await api.get('/auth/session', { skipAuthRefresh: true });
+      const me = res?.authenticated ? res.user : null;
       setUser(me);
       return me;
     } catch {

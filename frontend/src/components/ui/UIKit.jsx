@@ -56,7 +56,7 @@ export function Input({ label, error, hint, id, className = '', ...props }) {
       {label && (
         <label htmlFor={inputId} className="block text-xs font-medium tracking-wider text-ink uppercase">
           {label}
-          {props.required && <span className="ml-0.5 text-red-700">*</span>}
+          {props.required && <span aria-hidden="true" className="ml-0.5 text-red-700">*</span>}
         </label>
       )}
       <input
@@ -80,7 +80,7 @@ export function Select({ label, error, id, children, className = '', ...props })
       {label && (
         <label htmlFor={selectId} className="block text-xs font-medium tracking-wider text-ink uppercase">
           {label}
-          {props.required && <span className="ml-0.5 text-red-700">*</span>}
+          {props.required && <span aria-hidden="true" className="ml-0.5 text-red-700">*</span>}
         </label>
       )}
       <select
@@ -105,7 +105,7 @@ export function Textarea({ label, error, id, className = '', ...props }) {
       {label && (
         <label htmlFor={textareaId} className="block text-xs font-medium tracking-wider text-ink uppercase">
           {label}
-          {props.required && <span className="ml-0.5 text-red-700">*</span>}
+          {props.required && <span aria-hidden="true" className="ml-0.5 text-red-700">*</span>}
         </label>
       )}
       <textarea
@@ -132,8 +132,8 @@ const TONE_CLASSES = {
   neutral: 'border-border bg-cream text-muted-strong',
 };
 
-export function StatusBadge({ status, label }) {
-  const meta = getStatusMeta(status);
+export function StatusBadge({ status, label, kind = 'auto' }) {
+  const meta = getStatusMeta(status, kind);
   return (
     <span
       className={`inline-flex items-center border px-2.5 py-0.5 text-[11px] font-medium tracking-wide whitespace-nowrap ${

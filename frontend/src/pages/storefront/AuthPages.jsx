@@ -27,9 +27,14 @@ export function LoginPage() {
       const user = await login(email.trim(), password);
       toast.success(`Chào mừng ${user.fullName || user.email} quay trở lại!`);
       const roles = user.roles || [];
-      if (intended) {
+      const userIsStaff = roles.some((r) => STAFF_ROLES.includes(r));
+      const intendedAllowed =
+        intended &&
+        ((userIsStaff && intended.startsWith('/admin')) ||
+          (!userIsStaff && !intended.startsWith('/admin')));
+      if (intendedAllowed) {
         navigate(intended, { replace: true });
-      } else if (roles.some((r) => STAFF_ROLES.includes(r))) {
+      } else if (userIsStaff) {
         navigate('/admin', { replace: true });
       } else {
         navigate('/', { replace: true });

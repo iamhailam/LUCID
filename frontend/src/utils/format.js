@@ -102,7 +102,13 @@ export const STOCK_DOC_STATUS_META = {
   HIDDEN: { label: 'Đã ẩn', tone: 'red' },
 };
 
-export function getStatusMeta(status) {
+export function getStatusMeta(status, kind = 'auto') {
+  if (kind === 'payment') {
+    return PAYMENT_STATUS_META[status] || { label: status || '—', tone: 'neutral' };
+  }
+  if (kind === 'return') {
+    return RETURN_STATUS_META[status] || { label: status || '—', tone: 'neutral' };
+  }
   return (
     ORDER_STATUS_META[status] ||
     RETURN_STATUS_META[status] ||

@@ -30,7 +30,7 @@ export function ProductDetailPage() {
     try {
       const data = await api.get(`/products/${slug}`);
       setProduct(data);
-      const firstAvail = (data.variants || []).find((v) => v.quantityAvailable > 0) || data.variants?.[0];
+      const firstAvail = (data.variants || []).find((v) => (v.availableQuantity ?? v.quantityAvailable ?? 0) > 0) || data.variants?.[0];
       if (firstAvail) {
         setSelectedColorId(firstAvail.colorId);
         setSelectedSizeId(firstAvail.sizeId);
@@ -52,7 +52,7 @@ export function ProductDetailPage() {
     const map = new Map();
     for (const v of product.variants) {
       if (!map.has(v.colorId)) {
-        map.set(v.colorId, { colorId: v.colorId, colorName: v.colorName, hexCode: v.hexCode });
+        map.set(v.colorId, { colorId: v.colorId, colorName: v.colorName, hexCode: v.colorHex || v.hexCode });
       }
     }
     return [...map.values()];
@@ -114,7 +114,8 @@ export function ProductDetailPage() {
       toast.error('Tài khoản nhân sự không thực hiện mua hàng. Vui lòng dùng tài khoản Khách hàng.');
       return;
     }
-    if (!selectedVariant || selectedVariant.quantityAvailable <= 0) {
+    const avail = selectedVariant ? (selectedVariant.availableQuantity ?? selectedVariant.quantityAvailable ?? 0) : 0;
+    if (!selectedVariant || avail <= 0) {
       toast.error('Phiên bản này hiện đã hết hàng.');
       return;
     }
@@ -158,7 +159,10 @@ export function ProductDetailPage() {
   }
 
   const isWishlisted = wishlistIds.has(String(product.productId));
-  const maxQty = Math.max(1, selectedVariant?.quantityAvailable || 0);
+  const selectedAvailable = selectedVariant
+    ? (selectedVariant.availableQuantity ?? selectedVariant.quantityAvailable ?? 0)
+    : 0;
+  const maxQty = Math.max(1, selectedAvailable);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -223,9 +227,11 @@ export function ProductDetailPage() {
             <div className="mt-2.5 flex items-center gap-3 text-xs text-muted-strong">
               <span className="inline-flex items-center gap-1 font-medium text-ink">
                 <Star className="h-3.5 w-3.5 fill-bronze text-bronze" />
-                {product.reviewSummary?.averageRating || 0} / 5
+                {product.ratingSummary?.average ?? product.reviewSummary?.averageRating ?? 0} / 5
               </span>
-              <span>({product.reviewSummary?.totalReviews || 0} đánh giá đã xác thực)</span>
+              <span>
+                ({product.ratingSummary?.count ?? product.reviewSummary?.totalReviews ?? 0} đánh giá đã xác thực)
+              </span>
             </div>
           </div>
 
@@ -241,10 +247,8 @@ export function ProductDetailPage() {
               <div className="mt-2.5 inline-flex items-center gap-1.5 border border-bronze bg-cream px-3 py-1 text-xs font-medium text-bronze-text">
                 <Zap className="h-3.5 w-3.5" />
                 {activePromo.name}
-                {activePromo.type === 'FLASH_SALE' && activePromo.quantityLimit != null && (
-                  <span className="ml-1 text-ink">
-                    (Còn {Math.max(0, activePromo.quantityLimit - activePromo.quantityUsed)} suất)
-                  </span>
+                {activePromo.type === 'FLASH_SALE' && activePromo.quotaRemaining != null && (
+                  <span className="ml-1 text-ink">(Còn {activePromo.quotaRemaining} suất)</span>
                 )}
               </div>
             )}
@@ -289,7 +293,7 @@ export function ProductDetailPage() {
             <div className="mt-2.5 flex flex-wrap gap-2">
               {sizesForColor.map((v) => {
                 const active = v.sizeId === selectedSizeId;
-                const outOfStock = v.quantityAvailable <= 0;
+                const outOfStock = (v.availableQuantity ?? v.quantityAvailable ?? 0) <= 0;
                 return (
                   <button
                     key={v.variantId}
@@ -319,10 +323,10 @@ export function ProductDetailPage() {
               <span className="text-muted-strong">
                 SKU: <strong className="font-mono text-ink">{selectedVariant.sku}</strong>
               </span>
-              {selectedVariant.quantityAvailable > 0 ? (
+              {selectedAvailable > 0 ? (
                 <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
                   <Check className="h-3.5 w-3.5" />
-                  Còn {selectedVariant.quantityAvailable} sản phẩm khả dụng
+                  Còn {selectedAvailable} sản phẩm khả dụng
                 </span>
               ) : (
                 <span className="font-medium text-red-700">Tạm hết hàng</span>
@@ -358,11 +362,11 @@ export function ProductDetailPage() {
               size="lg"
               className="flex-1"
               loading={adding}
-              disabled={!selectedVariant || selectedVariant.quantityAvailable <= 0}
+              disabled={!selectedVariant || selectedAvailable <= 0}
               onClick={handleAddToCart}
             >
               <ShoppingBag className="h-4 w-4" />
-              {selectedVariant?.quantityAvailable > 0 ? 'Thêm vào giỏ hàng' : 'Hết hàng'}
+              {selectedAvailable > 0 ? 'Thêm vào giỏ hàng' : 'Hết hàng'}
             </Button>
 
             <button

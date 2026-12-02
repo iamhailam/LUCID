@@ -111,7 +111,7 @@ const PRODUCTS = [
   { slug: 'giay-sneaker-da-minimal-kanso', name: 'Giày Sneaker Da Trơn Tối Giản Kanso', cat: 'giay-dep', brand: 'kanso-tokyo', gender: 'UNISEX', price: 3250000, sizeType: 'SHOE', sizes: ['38', '40', '42'], colors: ['Trắng', 'Đen'], img: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80' },
 
   { slug: 'tui-tote-da-structured-aurelia', name: 'Túi Tote Da Cấu Trúc Aurelia', cat: 'tui-xach', brand: 'aurelia-milano', gender: 'WOMEN', price: 6850000, sizeType: 'ONE_SIZE', sizes: ['ONE_SIZE'], colors: ['Đen', 'Nâu espresso'], img: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=900&q=80' },
-  { slug: 'tui-deo-cheo-da-lucid-mono', name: 'Túi Đeo Chéo Da Nappa LUCID', cat: 'tui-xach', brand: 'lucid-atelier', gender: 'UNISEX', price: 5450000, sizeType: 'ONE_SIZE', sizes: ['ONE_SIZE'], colors: ['Đen', 'Kem'], img: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=80' },
+  { slug: 'tui-deo-cheo-da-lucid-mono', name: 'Túi Đeo Chéo Da Nappa LUCID', cat: 'tui-xach', brand: 'lucid-atelier', gender: 'UNISEX', price: 5450000, sizeType: 'ONE_SIZE', sizes: ['ONE_SIZE'], colors: ['Đen', 'Kem'], img: 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=900&q=80' },
 ];
 
 const DEMO_USERS = [
