@@ -1,0 +1,45 @@
+# LUCID — Báo cáo Tổng hợp Kiểm thử (Master Test Report)
+
+- **Ngày cập nhật**: `2026-12-02`
+- **Nguyên tắc**: Mọi kết quả `PASS` dưới đây đều chạy thực tế trên PostgreSQL 16.16 (`lucid_test` / `lucid_dev`), Express API, Vite Build và trình duyệt Chromium thật.
+
+## 1. Tổng hợp Thực thi Tự động & Trình duyệt
+
+| Tầng kiểm thử | Công cụ / Lệnh | Số bài test | Kết quả | Chi tiết báo cáo |
+|---|---|---|---|---|
+| **Backend Lint** | `npm --prefix backend run lint` | Toàn bộ `backend/` | **PASS (0 lỗi)** | ESLint 10 |
+| **Backend Integration & Concurrency (`T03–T17`)** | `npm --prefix backend test` (trên `lucid_test`) | **24 / 24** (7 suites) | **100% PASS** | `docs/BACKEND_QA.md` |
+| **Frontend Lint** | `npm --prefix frontend run lint` | Toàn bộ `frontend/` | **PASS (0 lỗi)** | ESLint 10 + React Hooks |
+| **Frontend Production Build** | `npm --prefix frontend run build` | 2,831 modules | **PASS (~0.85s)** | Vite 8 + Tailwind v4 |
+| **Frontend Unit Tests** | `npm --prefix frontend test` | **4 / 4** (2 suites) | **100% PASS** | `apiClient` & `format` |
+| **Browser E2E & Responsive (`T28`)** | Playwright Chromium (`1440`/`768`/`375`) | Full Storefront + Admin + 11 viewports | **100% PASS** | `docs/E2E_REPORT.md` |
+| **Security & Dependency Audit (`T29`)** | Secret Scan + `npm audit --omit=dev` | Backend + Frontend + Git | **PASS (0 vuln, 0 secret)** | `docs/SECURITY.md` |
+| **Performance & `EXPLAIN ANALYZE` (`T29`)** | Live fetch (`localhost:4000`) + PostgreSQL `EXPLAIN` | 7 endpoints + 4 queries | **PASS (6.4–45.7ms)** | `docs/RELEASE_CHECKLIST.md` |
+| **Backup & Restore Drill (`T29`)** | `pg_dump -Fc` → `pg_restore` sang DB mới | 38 bảng, 10 views, 8 procs | **PASS** | `docs/RELEASE_CHECKLIST.md` |
+
+## 2. Ma trận 22 Kịch bản Kiểm thử Cốt lõi SRS (`TC-01` → `TC-22`)
+
+| Mã TC | Kịch bản nghiệp vụ | File kiểm thử xác minh | Kết quả |
+|---|---|---|---|
+| `TC-01` | Đăng ký email trùng bị từ chối `409 EMAIL_ALREADY_EXISTS`, chống role escalation | `backend/tests/auth_rbac_catalog.test.js` | **PASS** |
+| `TC-02` | Khách hàng không truy cập được route quản trị (`403`), bảo vệ IDOR giữa 2 khách | `backend/tests/auth_rbac_catalog.test.js` | **PASS** |
+| `TC-03` | Nhập `100×150.000` rồi `50×180.000` → giá vốn bình quân = `160.000.0000`, cấm sửa phiếu `POSTED` | `backend/tests/inventory_promotions_pricing.test.js` | **PASS** |
+| `TC-04` | Đặt đơn COD giữ `quantity_reserved`, giảm `quantity_available`, không lộ `unit_cost` | `backend/tests/orders_concurrency_lifecycle.test.js` | **PASS** |
+| `TC-05` | **Concurrency thật (`Promise.all`)**: 2 khách mua 4 khi tồn = 5 → đúng 1 đơn `201`, 1 đơn `409`, 0 oversell | `backend/tests/orders_concurrency_lifecycle.test.js` | **PASS** |
+| `TC-06` | Hủy đơn trước `PACKING` giải phóng đúng `reserved` & lượt voucher | `backend/tests/orders_concurrency_lifecycle.test.js` | **PASS** |
+| `TC-07` | Xuất kho đơn `PACKING` trừ đồng thời `on_hand` + `reserved` & chốt snapshot `unit_cost` | `backend/tests/orders_concurrency_lifecycle.test.js` | **PASS** |
+| `TC-08` | Khuyến mãi giảm trực tiếp & ưu tiên hợp lệ | `backend/tests/inventory_promotions_pricing.test.js` | **PASS** |
+| `TC-09` | Voucher hết hạn bị từ chối (`VOUCHER_EXPIRED`) | `backend/tests/inventory_promotions_pricing.test.js` | **PASS** |
+| `TC-10` | Quà tặng `BUY_X_GET_Y` hết tồn kho cảnh báo `GIFT_OUT_OF_STOCK`, không tặng âm kho | `backend/tests/inventory_promotions_pricing.test.js` | **PASS** |
+| `TC-11` | Thứ tự tính tiền chính xác: `1.000.000 − 200.000 − 80.000 + 30.000 − 30.000 = 720.000` | `backend/tests/inventory_promotions_pricing.test.js` | **PASS** |
+| `TC-12` | Yêu cầu đổi trả sau quá 7 ngày từ `delivered_at` bị từ chối `422 RETURN_WINDOW_EXPIRED` | `backend/tests/returns_reviews_reports.test.js` | **PASS** |
+| `TC-13` | Hàng trả `DEFECTIVE_STORE` không cộng lại tồn kho (`restock_qty = 0`), không đảo COGS | `backend/tests/returns_reviews_reports.test.js` | **PASS** |
+| `TC-14` | Chặn đánh giá đơn chưa nhận (`422 REVIEW_NOT_ELIGIBLE`), `UNIQUE(order_item_id)`, `ADMIN` ẩn đánh giá | `backend/tests/returns_reviews_reports.test.js` | **PASS** |
+| `TC-15` | Đổi mật khẩu / đổi vai trò / khóa tài khoản tăng `token_version` thu hồi ngay JWT cũ | `backend/tests/auth_rbac_catalog.test.js` | **PASS** |
+| `TC-16` | Lỗi giữa transaction tự động `ROLLBACK` sạch toàn bộ dữ liệu | `backend/tests/auth_rbac_catalog.test.js` | **PASS** |
+| `TC-17` | Nhập lô mới giá vốn cao hơn KHÔNG làm đổi giá vốn/lợi nhuận của đơn đã bán trước đó | `backend/tests/returns_reviews_reports.test.js` | **PASS** |
+| `TC-18` | Hoàn tiền một phần cập nhật chính xác Doanh thu thuần & Lợi nhuận gộp khớp tính tay | `backend/tests/returns_reviews_reports.test.js` | **PASS** |
+| `TC-19` | Chống xuất kho 2 lần cho cùng 1 đơn hàng (`409 ORDER_ALREADY_ISSUED`) | `backend/tests/orders_concurrency_lifecycle.test.js` | **PASS** |
+| `TC-20` | Chống hủy lặp 2 lần (`409 ORDER_ALREADY_CANCELLED`), không cộng tồn lặp | `backend/tests/orders_concurrency_lifecycle.test.js` | **PASS** |
+| `TC-21` | Chống hoàn tiền lặp / vượt COD đã thu (`UNIQUE(return_id)` + `sp_process_refund`) | `backend/tests/returns_reviews_reports.test.js` | **PASS** |
+| `TC-22` | **Concurrency thật (`Promise.all`)**: 2 khách tranh suất voucher cuối cùng → đúng 1 thành công, 1 `409` | `backend/tests/orders_concurrency_lifecycle.test.js` | **PASS** |

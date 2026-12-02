@@ -34,6 +34,45 @@ function detectImageType(buffer) {
   return null;
 }
 
+async function uploadToCloudinary(buffer, detected) {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  const apiKey = process.env.CLOUDINARY_API_KEY;
+  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+  const folder = process.env.CLOUDINARY_FOLDER || 'lucid/products';
+
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new AppError(
+      500,
+      'STORAGE_NOT_CONFIGURED',
+      'Thiếu biến môi trường Cloudinary cho chế độ STORAGE_DRIVER=cloudinary.'
+    );
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signaturePayload = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
+  const signature = crypto.createHash('sha1').update(signaturePayload).digest('hex');
+
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type: detected.mime }), `${crypto.randomUUID()}${detected.ext}`);
+  form.append('folder', folder);
+  form.append('timestamp', String(timestamp));
+  form.append('api_key', apiKey);
+  form.append('signature', signature);
+
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+    method: 'POST',
+    body: form,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload?.secure_url) {
+    throw new AppError(502, 'STORAGE_UPLOAD_FAILED', 'Tải ảnh lên Cloudinary thất bại.');
+  }
+  return {
+    url: payload.secure_url,
+    mime: detected.mime,
+  };
+}
+
 export async function saveProductImage(file) {
   if (!file || !file.buffer) {
     throw AppError.badRequest('FILE_REQUIRED', 'Vui lòng chọn tệp hình ảnh.');
@@ -49,7 +88,10 @@ export async function saveProductImage(file) {
     );
   }
 
-  // Local dev adapter (Cloudinary adapter hỗ trợ mở rộng khi cấu hình env ở T30)
+  if (env.storage.driver === 'cloudinary') {
+    return uploadToCloudinary(file.buffer, detected);
+  }
+
   await fs.mkdir(env.storage.uploadDir, { recursive: true });
   const filename = `${crypto.randomUUID()}${detected.ext}`;
   const fullPath = path.join(env.storage.uploadDir, filename);

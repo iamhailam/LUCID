@@ -8,11 +8,11 @@
 
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
-| **Giai đoạn hiện tại** | Giai đoạn 2 — Khởi tạo Repository & CSDL (`T03–T05`) |
-| **Task gần nhất** | `T03` — Khởi tạo repository và môi trường local (`BLOCKED` — hoàn tất code/build/lint/test; chờ bật PostgreSQL/Docker để xác minh `/ready = 200`) |
-| **Số task `DONE`** | `3 / 32` (`T00` + Gate 1, `T01`, `T02` + Gate 2 = `DONE`; `T03` chờ xác minh kết nối DB thật) |
-| **Blocker cần xử lý sớm** | Máy Windows chưa cài `PostgreSQL` local và `Docker Desktop Engine` đang tắt → chưa xác minh được `/api/v1/ready` trả `200 OK` với PostgreSQL thật (chặn chốt `T03 = DONE` và chặn `T04`). |
-| **Task tiếp theo đề xuất** | Bật PostgreSQL local hoặc Docker Desktop → xác minh `GET /api/v1/ready` = `200 OK` để chốt `T03 = DONE`, sau đó giao **`T04` — Tạo schema PostgreSQL và ràng buộc**. |
+| **Giai đoạn hiện tại** | Hoàn tất Toàn trình (`P1–P5`, Final Audit `T31` DONE) |
+| **Task gần nhất** | `T31` — Nghiệm thu cuối, báo cáo tổng hợp & kịch bản bảo vệ (`DONE`) |
+| **Số task `DONE`** | **`31 / 32`** (`T00–T29` & `T31` = `DONE`; `T30` = `BLOCKED` `BLK-01` chờ Project Owner đăng nhập tài khoản Cloud) |
+| **Blocker hiện tại** | `BLK-01` ([BLOCKERS.md](BLOCKERS.md)): Đẩy lên Neon/Render/Vercel/Cloudinary yêu cầu tài khoản dịch vụ ngoài của Project Owner. Toàn bộ file cấu hình (`render.yaml`, `frontend/vercel.json`, Cloudinary adapter & `docs/DEPLOYMENT.md`) đã hoàn thiện 100%. |
+| **Trạng thái hệ thống local** | PostgreSQL 16.16 (`localhost:5432`) + Backend API (`http://localhost:4000`) + Frontend Vite (`http://localhost:5173`) đang chạy thật & đã xác minh E2E. |
 
 ---
 
@@ -134,3 +134,15 @@
 - **Bước tiếp theo**:
   1. Người dùng cài PostgreSQL 16/17 + pgAdmin 4 **hoặc** mở Docker Desktop và chạy `npm run db:up` + tạo `backend/.env`.
   2. Chạy lại kiểm tra `GET http://localhost:4000/api/v1/ready` đạt `200 OK` để chốt **`T03 = DONE`**, sau đó giao **`T04` — Tạo schema PostgreSQL và ràng buộc**.
+
+
+---
+
+### `[2026-12-02]` — Full Autonomous Milestone (`T03–T29`, `T30 Prep`, `T31 Final Audit`)
+- **Trạng thái**: **`T03–T29 = DONE`**, **`T30 = BLOCKED (BLK-01)`** (đã xong toàn bộ cấu hình cloud), **`T31 = DONE`**.
+- **Các mốc Git commit sạch đã hoàn tất**:
+  1. `4c3c709`: `T00–T05` — Tài liệu thiết kế, 4 Skills, Monorepo, PostgreSQL 16.16 local, 38 bảng (`001–005`), Seed 24 SP/118 SKU & 3 DB roles.
+  2. `60b82af`: `T06–T17` — Toàn bộ Backend Modular Monolith (10 modules), 32 đối tượng SQL (`006–009`), `seedDemoOps.js` & Gate 3 **24/24 Vitest + Supertest PASS** phủ đủ `TC-01..22` (bao gồm concurrency `TC-05`, `TC-22`).
+  3. `eb4d5b8`: `T18–T27` — Frontend Foundation, Design System Luxury & Minimalism, trọn bộ 17 màn hình Storefront (`SF-01..17`) & 17 màn hình Admin Backoffice (`AD-01..17`) với Recharts và RBAC 5 vai trò.
+  4. `ae44771`: `T28` — Kiểm thử E2E trình duyệt Chromium thật (Playwright MCP), sửa 6 lỗi phát hiện thực tế (bao gồm thay ảnh không logo bên thứ ba & tối ưu badge COD), xác nhận `0` tràn ngang ở `1440`/`768`/`375` (`docs/E2E_REPORT.md`).
+  5. Final commit (`T29–T31`): Security & `npm audit` (`0 vulnerabilities`, `0 secrets`), API benchmark (`6.4–45.7ms`), `EXPLAIN ANALYZE` (`0.036–2.062ms`), diễn tập `pg_dump`/`pg_restore` thành công sang DB sạch (`38` bảng, `10` views, `8` procedures), cấu hình `render.yaml`, `frontend/vercel.json`, Cloudinary adapter, `docs/DEPLOYMENT.md`, `docs/BLOCKERS.md`, `docs/FINAL_REPORT.md`, `docs/TEST_REPORT.md`, `docs/DEMO_SCRIPT.md`, `docs/KNOWN_LIMITATIONS.md`.

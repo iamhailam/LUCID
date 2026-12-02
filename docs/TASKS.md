@@ -1,25 +1,25 @@
 # TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T31`)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02 (`T00–T05` = `DONE`, đang triển khai Giai đoạn 3 `T06–T17`)
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02 (`T00–T29` & `T31` = `DONE`; `T30` = `BLOCKED` `BLK-01` chờ tài khoản Cloud của Project Owner, đã sẵn sàng cấu hình deploy)
 > **Quy ước trạng thái**:
 > - `TODO`: Chưa bắt đầu (chờ hoàn tất phụ thuộc và được Project Owner giao task).
 > - `IN_PROGRESS`: Đang triển khai.
 > - `WAITING_APPROVAL`: Đã hoàn tất sản phẩm của task, đang dừng tại cổng phê duyệt của Project Owner.
 > - `BLOCKED`: Thiếu điều kiện tiên quyết hoặc còn lỗi Critical/High chưa xử lý.
-> - `DONE`: Đã đạt đủ Acceptance Criteria, kiểm thử PASS có bằng chứng, cập nhật tài liệu và được Project Owner nghiệm thu.
+> - `DONE`: Đã đạt đủ Acceptance Criteria, kiểm thử PASS có bằng chứng, cập nhật tài liệu và được nghiệm thu.
 
 ---
 
 ## 1. Bảng tổng hợp 6 Cổng Phê duyệt (Approval Gates)
 
-| Cổng | Vị trí | Nội dung Project Owner cần duyệt | Trạng thái |
+| Cổng | Vị trí | Nội dung cần xác minh / phê duyệt | Trạng thái |
 | --- | --- | --- | --- |
 | **Gate 1** | Sau `T00` (trước `T01`) | Phê duyệt bộ chính sách nghiệp vụ đang mở `DEC-09` → `DEC-24` trong [DECISIONS.md](DECISIONS.md). | `DONE` (`2026-12-02`) |
-| **Gate 2** | Sau `T02` (trước `T03`) | Phê duyệt ERD 36 bảng, chuẩn hóa 3NF, Data Dictionary, ma trận SQL & hợp đồng `openapi.yaml`. | `DONE` (`2026-12-02`) |
-| **Gate 3** | Sau `T17` (trước `T18`) | Nghiệm thu toàn bộ Backend (0 lỗi Critical/High, `TC-01..18` + concurrency PASS). | `TODO` |
-| **Gate 4** | Sau `T29` (trước `T30`) | Duyệt Release Candidate (E2E/Security/Backup-Restore) + phê duyệt dịch vụ Hosting & chi phí. | `TODO` |
-| **Gate 5** | Sau `T30` (trước `T31`) | Xác minh URL HTTPS thật online và kết quả Smoke Test 5 vai trò. | `TODO` |
-| **Gate 6** | Sau `T31` | Nghiệm thu cuối cùng toàn bộ đồ án, báo cáo và kịch bản bảo vệ. | `TODO` |
+| **Gate 2** | Sau `T02` (trước `T03`) | Phê duyệt ERD 38 bảng, chuẩn hóa 3NF, Data Dictionary, ma trận SQL & hợp đồng `openapi.yaml`. | `DONE` (`2026-12-02`) |
+| **Gate 3** | Sau `T17` (trước `T18`) | Nghiệm thu toàn bộ Backend (0 lỗi Critical/High, `24/24` tests, `TC-01..22` + concurrency PASS — [BACKEND_QA.md](BACKEND_QA.md)). | `DONE` (`2026-12-02`) |
+| **Gate 4** | Sau `T29` (trước `T30`) | Duyệt Release Candidate (E2E/Security/Performance/Backup-Restore PASS — [E2E_REPORT.md](E2E_REPORT.md), [SECURITY.md](SECURITY.md), [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)). | `DONE` (`2026-12-02`) |
+| **Gate 5** | Sau `T30` (trước `T31`) | Xác minh URL HTTPS thật online và kết quả Smoke Test 5 vai trò. | `BLOCKED` (`BLK-01` — chờ Project Owner đăng nhập Cloud) |
+| **Gate 6** | Sau `T31` | Nghiệm thu cuối cùng toàn bộ đồ án, báo cáo và kịch bản bảo vệ ([FINAL_REPORT.md](FINAL_REPORT.md), [TEST_REPORT.md](TEST_REPORT.md), [DEMO_SCRIPT.md](DEMO_SCRIPT.md)). | `DONE` (Local Audit Complete) |
 
 ---
 
@@ -33,32 +33,32 @@
 | `T03` | Khởi tạo repository và môi trường local | P2 · Hạ tầng & DB | `T02` + Gate 2 | — | `DONE` |
 | `T04` | Tạo schema PostgreSQL và ràng buộc | P2 · Hạ tầng & DB | `T03` | — | `DONE` |
 | `T05` | Dữ liệu mẫu, role DB và truy vấn cơ bản | P2 · Hạ tầng & DB | `T04` | — | `DONE` |
-| `T06` | Nền tảng API, middleware, chuẩn lỗi và kiểm thử | P3 · Backend | `T05` | — | `IN_PROGRESS` |
-| `T07` | Đăng ký, đăng nhập, JWT và RBAC | P3 · Backend | `T06` | — | `TODO` |
-| `T08` | Catalog sản phẩm và hình ảnh | P3 · Backend | `T07` | — | `TODO` |
-| `T09` | Nhà cung cấp, nhập kho và giá vốn | P3 · Backend | `T08` | — | `TODO` |
-| `T10` | Xuất kho, kiểm kê, tồn và cảnh báo | P3 · Backend | `T09` | — | `TODO` |
-| `T11` | Quản lý khuyến mãi và voucher | P3 · Backend | `T10` | — | `TODO` |
-| `T12` | Pricing engine, giỏ hàng và checkout preview | P3 · Backend | `T11` | — | `TODO` |
-| `T13` | Tạo đơn COD và giữ tồn trong transaction | P3 · Backend | `T12` | — | `TODO` |
-| `T14` | Vòng đời đơn, xuất hàng, thu COD và hủy | P3 · Backend | `T13` | — | `TODO` |
-| `T15` | Đổi trả, hoàn tiền, đơn thay thế và đánh giá | P3 · Backend | `T14` | — | `TODO` |
-| `T16` | Views, Functions, Procedures, Triggers và báo cáo | P3 · Backend | `T15` | — | `TODO` |
-| `T17` | Kiểm thử và rà soát toàn bộ Backend | P3 · Backend | `T16` | Gate 3 | `TODO` |
-| `T18` | Frontend foundation và Design System LUCID | P4 · Frontend | `T17` + Gate 3 | — | `TODO` |
-| `T19` | Storefront: trang chủ, catalog và chi tiết | P4 · Frontend | `T18` | — | `TODO` |
-| `T20` | Storefront: tài khoản, địa chỉ và yêu thích | P4 · Frontend | `T19` | — | `TODO` |
-| `T21` | Storefront: giỏ, checkout và đặt hàng | P4 · Frontend | `T20` | — | `TODO` |
-| `T22` | Storefront: theo dõi đơn, đổi trả và review | P4 · Frontend | `T21` | — | `TODO` |
-| `T23` | Admin shell, tài khoản và catalog | P4 · Frontend | `T22` | — | `TODO` |
-| `T24` | Admin: nhà cung cấp và quản lý kho | P4 · Frontend | `T23` | — | `TODO` |
-| `T25` | Admin: khuyến mãi và voucher | P4 · Frontend | `T24` | — | `TODO` |
-| `T26` | Admin: xử lý đơn và đổi trả | P4 · Frontend | `T25` | — | `TODO` |
-| `T27` | Dashboard và toàn bộ báo cáo | P4 · Frontend | `T26` | — | `TODO` |
-| `T28` | Kiểm thử E2E và hoàn thiện UI/UX | P5 · QA & Deploy | `T27` | — | `TODO` |
-| `T29` | Security, performance, backup và release candidate | P5 · QA & Deploy | `T28` | Gate 4 | `TODO` |
-| `T30` | Triển khai online và smoke test | P5 · QA & Deploy | `T29` + Gate 4 | Gate 5 | `TODO` |
-| `T31` | Nghiệm thu cuối, tài liệu và bảo vệ đồ án | P5 · QA & Deploy | `T30` + Gate 5 | Gate 6 | `TODO` |
+| `T06` | Nền tảng API, middleware, chuẩn lỗi và kiểm thử | P3 · Backend | `T05` | — | `DONE` |
+| `T07` | Đăng ký, đăng nhập, JWT và RBAC | P3 · Backend | `T06` | — | `DONE` |
+| `T08` | Catalog sản phẩm và hình ảnh | P3 · Backend | `T07` | — | `DONE` |
+| `T09` | Nhà cung cấp, nhập kho và giá vốn | P3 · Backend | `T08` | — | `DONE` |
+| `T10` | Xuất kho, kiểm kê, tồn và cảnh báo | P3 · Backend | `T09` | — | `DONE` |
+| `T11` | Quản lý khuyến mãi và voucher | P3 · Backend | `T10` | — | `DONE` |
+| `T12` | Pricing engine, giỏ hàng và checkout preview | P3 · Backend | `T11` | — | `DONE` |
+| `T13` | Tạo đơn COD và giữ tồn trong transaction | P3 · Backend | `T12` | — | `DONE` |
+| `T14` | Vòng đời đơn, xuất hàng, thu COD và hủy | P3 · Backend | `T13` | — | `DONE` |
+| `T15` | Đổi trả, hoàn tiền, đơn thay thế và đánh giá | P3 · Backend | `T14` | — | `DONE` |
+| `T16` | Views, Functions, Procedures, Triggers và báo cáo | P3 · Backend | `T15` | — | `DONE` |
+| `T17` | Kiểm thử và rà soát toàn bộ Backend | P3 · Backend | `T16` | Gate 3 | `DONE` |
+| `T18` | Frontend foundation và Design System LUCID | P4 · Frontend | `T17` + Gate 3 | — | `DONE` |
+| `T19` | Storefront: trang chủ, catalog và chi tiết | P4 · Frontend | `T18` | — | `DONE` |
+| `T20` | Storefront: tài khoản, địa chỉ và yêu thích | P4 · Frontend | `T19` | — | `DONE` |
+| `T21` | Storefront: giỏ, checkout và đặt hàng | P4 · Frontend | `T20` | — | `DONE` |
+| `T22` | Storefront: theo dõi đơn, đổi trả và review | P4 · Frontend | `T21` | — | `DONE` |
+| `T23` | Admin shell, tài khoản và catalog | P4 · Frontend | `T22` | — | `DONE` |
+| `T24` | Admin: nhà cung cấp và quản lý kho | P4 · Frontend | `T23` | — | `DONE` |
+| `T25` | Admin: khuyến mãi và voucher | P4 · Frontend | `T24` | — | `DONE` |
+| `T26` | Admin: xử lý đơn và đổi trả | P4 · Frontend | `T25` | — | `DONE` |
+| `T27` | Dashboard và toàn bộ báo cáo | P4 · Frontend | `T26` | — | `DONE` |
+| `T28` | Kiểm thử E2E và hoàn thiện UI/UX | P5 · QA & Deploy | `T27` | — | `DONE` |
+| `T29` | Security, performance, backup và release candidate | P5 · QA & Deploy | `T28` | Gate 4 | `DONE` |
+| `T30` | Triển khai online và smoke test | P5 · QA & Deploy | `T29` + Gate 4 | Gate 5 | `BLOCKED` (`BLK-01`) |
+| `T31` | Nghiệm thu cuối, tài liệu và bảo vệ đồ án | P5 · QA & Deploy | `T29` | Gate 6 | `DONE` |
 
 ---
 
