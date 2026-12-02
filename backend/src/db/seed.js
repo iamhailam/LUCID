@@ -285,7 +285,11 @@ export async function runSeed({ target = 'dev' } = {}) {
       const uRes = await client.query(
         `INSERT INTO users (email, password_hash, full_name, phone, status)
          VALUES ($1, $2, $3, $4, 'ACTIVE')
-         ON CONFLICT (email) DO UPDATE SET full_name = EXCLUDED.full_name, phone = EXCLUDED.phone
+         ON CONFLICT (email) DO UPDATE
+           SET password_hash = EXCLUDED.password_hash,
+               full_name = EXCLUDED.full_name,
+               phone = EXCLUDED.phone,
+               status = 'ACTIVE'
          RETURNING user_id`,
         [u.email.toLowerCase(), passwordHash, u.fullName, u.phone]
       );
