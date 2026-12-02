@@ -66,6 +66,7 @@ describe('T06/T07/T08 API Foundation, Auth/Cookie/CSRF, 5-Role RBAC, IDOR & Cata
       phone: '0909998888',
     });
     expect(reg.status).toBe(201);
+    expect(reg.headers['cache-control']).toBe('private, no-store');
     expect(reg.body.roles).toEqual(['CUSTOMER']);
     expect(reg.body.email).toBe(email);
     expect(reg.body.password_hash).toBeUndefined();

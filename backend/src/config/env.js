@@ -13,13 +13,29 @@ function parseIntOrDefault(value, fallback) {
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
-const isTest = process.env.NODE_ENV === 'test';
+const nodeEnv = process.env.NODE_ENV || 'development';
+const isTest = nodeEnv === 'test';
+const isProduction = nodeEnv === 'production';
+const accessSecret = process.env.JWT_ACCESS_SECRET;
+const refreshSecret = process.env.JWT_REFRESH_SECRET;
+
+if (isProduction) {
+  const hasMissingSecret = [accessSecret, refreshSecret].some(
+    (secret) => !secret || secret.trim().length < 32 || secret.startsWith('replace_with_')
+  );
+  if (hasMissingSecret || accessSecret === refreshSecret) {
+    throw new Error('Production requires distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values.');
+  }
+  if (process.env.DB_SSL !== 'true') {
+    throw new Error('Production requires DB_SSL=true.');
+  }
+}
 
 export const env = {
   backendRoot,
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   isTest,
-  isProduction: process.env.NODE_ENV === 'production',
+  isProduction,
   port: parseIntOrDefault(process.env.PORT, 4000),
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')
     .split(',')
@@ -37,14 +53,14 @@ export const env = {
     password: isTest
       ? process.env.TEST_DB_APP_PASSWORD || process.env.TEST_DB_PASSWORD || ''
       : process.env.DB_APP_PASSWORD || process.env.DB_PASSWORD || '',
-    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : false,
     max: parseIntOrDefault(process.env.DB_POOL_MAX, 15),
     idleTimeoutMillis: parseIntOrDefault(process.env.DB_IDLE_TIMEOUT_MS, 30000),
     connectionTimeoutMillis: parseIntOrDefault(process.env.DB_CONNECTION_TIMEOUT_MS, 5000),
   },
   jwt: {
-    accessSecret: process.env.JWT_ACCESS_SECRET || 'dev_fallback_access_secret_replace_in_env_32chars',
-    refreshSecret: process.env.JWT_REFRESH_SECRET || 'dev_fallback_refresh_secret_replace_in_env_32chars',
+    accessSecret: accessSecret || 'dev_fallback_access_secret_replace_in_env_32chars',
+    refreshSecret: refreshSecret || 'dev_fallback_refresh_secret_replace_in_env_32chars',
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '30m',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   },

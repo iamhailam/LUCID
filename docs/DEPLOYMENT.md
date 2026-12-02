@@ -1,51 +1,61 @@
-# LUCID — Hướng dẫn Triển khai Online (T30)
+# LUCID — Triển khai bản demo qua HTTPS (T30)
 
-Tài liệu này hướng dẫn triển khai hệ thống **LUCID** lên môi trường HTTPS thật theo đúng kiến trúc đã phê duyệt:
-- **Database**: Neon PostgreSQL (hoặc Supabase PostgreSQL) có SSL bắt buộc.
-- **Backend API**: Render Web Service (đã cấu hình sẵn `render.yaml`).
-- **Frontend SPA**: Vercel (đã cấu hình sẵn `frontend/vercel.json`).
-- **Media Storage**: Cloudinary (đã tích hợp sẵn adapter `STORAGE_DRIVER=cloudinary` trong `backend/src/services/storage.service.js`).
+## 1. Tài khoản và gói dịch vụ
 
-> [!IMPORTANT]
-> Không bao giờ đẩy tệp `.env` thật, chuỗi mật khẩu DB hoặc mật khẩu tài khoản quản trị lên Git/README công khai. Toàn bộ secret chỉ nhập trực tiếp trong bảng Environment Variables của Render/Vercel.
+Project Owner duyệt gói sử dụng và cấp quyền kết nối repository GitHub cho Render và Vercel. Nhánh triển khai cần chứa các commit đã nghiệm thu ở local. Nhập thông tin đăng nhập và secret trực tiếp trong dashboard hoặc môi trường dòng lệnh riêng.
 
-## Bước 1 — Khởi tạo PostgreSQL trên Neon (hoặc Supabase)
-1. Tạo 1 project PostgreSQL 16 (region Singapore `ap-southeast-1` để tối ưu độ trễ cho Việt Nam).
-2. Lấy thông tin kết nối có SSL (`DB_HOST`, `DB_PORT=5432`, `DB_NAME`, tài khoản owner).
-3. Chạy Migration (`001` → `009`) và khởi tạo 3 DB roles giới hạn quyền từ máy quản trị (với `DB_SSL=true`):
+| Dịch vụ | Gói dự kiến cho đồ án, kiểm tra ngày 2026-12-02 |
+| --- | --- |
+| Vercel | Hobby miễn phí cho dự án cá nhân phi thương mại. [Vercel Hobby](https://vercel.com/docs/plans/hobby), [Fair Use Guidelines](https://vercel.com/docs/limits/fair-use-guidelines) |
+| Render | Free Web Service. Dịch vụ ngủ sau 15 phút không có lưu lượng và có thể cần khoảng một phút để khởi động lại. [Render Free](https://render.com/docs/free) |
+| Neon | Free PostgreSQL. Trang giá công bố 100 CU-giờ/tháng và 1 GB lưu trữ cho mỗi project. [Neon Pricing](https://neon.com/pricing) |
+| Supabase (dự phòng) | Free PostgreSQL với 500 MB mỗi project và tạm dừng sau một tuần không hoạt động. [Supabase Pricing](https://supabase.com/pricing) |
+| Cloudinary | Free với 25 credit cho lưu trữ, băng thông và biến đổi ảnh. [Cloudinary Credits](https://cloudinary.com/documentation/developer_onboarding_faq_credits) |
+
+## 2. Tạo cơ sở dữ liệu demo
+
+1. Tạo PostgreSQL 16 riêng cho demo. Chọn Singapore nếu khả dụng để cùng khu vực với API. Lấy host và port từ kết nối **direct** của Neon.
+2. Trong phiên PowerShell riêng ở gốc repository, cung cấp `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` và `DB_PASSWORD` của tài khoản quản trị database demo. Đặt `DB_SSL=true`. Nếu nhà cung cấp yêu cầu CA riêng, đặt `NODE_EXTRA_CA_CERTS` thành đường dẫn tệp PEM do nhà cung cấp cấp trước khi chạy Node. [node-postgres SSL](https://node-postgres.com/features/ssl), [Supabase SSL](https://supabase.com/docs/guides/platform/ssl-enforcement)
+3. Cung cấp `DB_APP_USER=lucid_app`, ba mật khẩu ngẫu nhiên riêng biệt `DB_APP_PASSWORD`, `DB_OWNER_PASSWORD`, `DB_REPORT_PASSWORD`, và một `SEED_DEMO_PASSWORD` mạnh. Xác nhận đích là cơ sở dữ liệu demo mới rồi chạy lần lượt. Các script có hậu tố `:dev` đọc nhóm biến `DB_*`. Script seed cấp quyền SQL cho các role trước khi tạo dữ liệu.
+
    ```powershell
-   node backend/src/db/migrate.js dev
-   node backend/src/db/setupRoles.js dev
-   node backend/src/db/seed.js dev
+   npm run db:migrate:dev
+   npm run db:seed:dev
    node backend/src/db/seedDemoOps.js
    ```
-   *(Lưu ý: với Neon/Supabase không hỗ trợ `CREATE ROLE` ở gói miễn phí, sử dụng tài khoản ứng dụng tách biệt do nền tảng cung cấp hoặc cấp quyền `GRANT` tương ứng từ `database/permissions/001_db_roles_and_grants.sql`.)*
 
-## Bước 2 — Tạo tài khoản Cloudinary cho tải ảnh sản phẩm
-1. Đăng ký gói miễn phí Cloudinary và lấy 3 thông số: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
-2. Đặt `STORAGE_DRIVER=cloudinary` trên Render Backend để ảnh tải từ trang Admin (`AD-05`) được lưu bền vững trên CDN HTTPS (không mất file khi container khởi động lại).
+4. Kiểm tra các lệnh kết thúc thành công. `seedDemoOps.js` tạo tồn kho, voucher `LUCID10` và địa chỉ mẫu. Trên Neon dùng SQL để tạo các role hạn quyền vì role tạo từ console mặc định được cấp quyền quản trị của Neon. Với Supabase, dùng kết nối trực tiếp hoặc session pooler phù hợp và xác minh quyền của ba role trước khi nối API. [Neon Manage Roles](https://neon.com/docs/manage/roles), [Supabase Database Connections](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
-## Bước 3 — Triển khai Backend API lên Render (`render.yaml`)
-1. Kết nối repository GitHub chứa mã nguồn LUCID vào Render → chọn **New Blueprint Instance** (Render tự đọc tệp `render.yaml` ở thư mục gốc).
-2. Điền các biến môi trường bí mật trong Render Dashboard:
-   - `NODE_ENV=production`
-   - `DB_SSL=true`
-   - `DB_HOST`, `DB_PORT=5432`, `DB_NAME`, `DB_APP_USER`, `DB_APP_PASSWORD`
-   - `JWT_ACCESS_SECRET` & `JWT_REFRESH_SECRET` (chuỗi ngẫu nhiên >= 32 ký tự)
-   - `CORS_ORIGIN=https://<ten-mien-vercel-cua-ban>.vercel.app` (chính xác origin Frontend, không có dấu `/` cuối)
-   - `STORAGE_DRIVER=cloudinary`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
-3. Sau khi deploy xong, xác minh 2 endpoint sức khỏe:
-   - `GET https://<render-service>.onrender.com/api/v1/health` → `200 OK`
-   - `GET https://<render-service>.onrender.com/api/v1/ready` → `200 OK` (`database.connected: true`)
+## 3. Cấu hình Cloudinary và Render
 
-## Bước 4 — Triển khai Frontend lên Vercel (`frontend/vercel.json`)
-1. Import repository vào Vercel → đặt **Root Directory** là `frontend`, Framework Preset là `Vite`.
-2. Khai báo biến môi trường:
-   - `VITE_API_BASE_URL=https://<render-service>.onrender.com/api/v1`
-3. Deploy và xác nhận tệp `frontend/vercel.json` kích hoạt SPA fallback rewrite (refresh trang `/products`, `/admin/orders` không bị lỗi `404`).
+1. Lấy `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` và `CLOUDINARY_API_SECRET` từ tài khoản demo. Tạo Blueprint từ `render.yaml` ở gốc repository. Blueprint dùng Node 24, build bằng `npm ci --omit=dev` từ `backend` và sinh hai JWT secret độc lập. [Render Blueprints](https://render.com/docs/blueprint-spec), [Render Node.js](https://render.com/docs/node-version)
+2. Nhập cấu hình trong Render Dashboard.
 
-## Bước 5 — Smoke Test sau khi lên mạng (HTTPS thật)
-1. Mở URL HTTPS của Vercel trên trình duyệt (Desktop + Mobile): xác nhận `0` lỗi Console/CORS/Mixed Content.
-2. Đăng ký tài khoản khách mới → thêm sản phẩm vào giỏ → áp mã `LUCID10` → đặt đơn COD.
-3. Đăng nhập tài khoản `ADMIN`, `ORDER_STAFF`, `WAREHOUSE_STAFF`, `PROMOTION_STAFF` (mật khẩu cấu hình cục bộ qua `SEED_DEMO_PASSWORD`) → kiểm tra xử lý đơn, xuất kho, thu COD, tải ảnh lên Cloudinary và xem biểu đồ Báo cáo.
-4. Xác minh Cookie hoạt động đúng chế độ production (`HttpOnly; Secure; SameSite=None`) khi FE (Vercel) và BE (Render) khác domain.
+   | Biến | Giá trị |
+   | --- | --- |
+   | `NODE_ENV`, `DB_SSL` | `production`, `true` |
+   | `DB_HOST`, `DB_PORT`, `DB_NAME` | Thông số kết nối PostgreSQL demo |
+   | `DB_APP_USER`, `DB_APP_PASSWORD` | Role `lucid_app` đã cấp quyền ở bước 2 và mật khẩu tương ứng |
+   | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Giá trị Blueprint tự sinh. Nếu cấu hình thủ công, cung cấp hai chuỗi ngẫu nhiên riêng biệt, ít nhất 32 ký tự mỗi chuỗi |
+   | `CORS_ORIGIN` | Origin HTTPS chính thức của frontend Vercel, gồm scheme và host. Có thể điền giá trị dự kiến rồi cập nhật bằng origin thực tế ở bước 4 |
+   | `STORAGE_DRIVER` | `cloudinary` |
+   | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Giá trị từ Dashboard Cloudinary |
+   | `NODE_EXTRA_CA_CERTS` | Khi dùng CA riêng, đường dẫn tới PEM được mount vào Render bằng Secret File |
+
+3. Kiểm tra `GET /api/v1/health` và `GET /api/v1/ready` trên origin Render. Cả hai phải trả `200`, trong đó `/ready` có `database.status: "connected"`.
+
+## 4. Cấu hình Vercel
+
+1. Import cùng repository. Đặt **Root Directory** là `frontend`, **Framework Preset** là Vite và **Node.js Version** là 24.x.
+2. Đặt biến Production `LUCID_API_ORIGIN` thành origin HTTPS của API Render. Frontend lấy `VITE_API_BASE_URL=/api/v1` theo mặc định. `frontend/vercel.js` chuyển tiếp đường dẫn `/api/v1/*` tới Render và dùng `index.html` cho các đường dẫn React Router. Trình duyệt nhận cookie từ cùng origin với frontend. [Vercel Programmatic Configuration](https://vercel.com/docs/project-configuration/vercel-ts), [Vercel Rewrites](https://vercel.com/docs/routing/rewrites)
+3. Sau khi có domain Vercel, đối chiếu `CORS_ORIGIN` trên Render với domain thực tế và cập nhật nếu khác. Mở `/api/v1/ready` trên Vercel và xác nhận phản hồi JSON. Tải trực tiếp `/products` và `/admin/orders` để xác minh định tuyến và chuyển hướng đăng nhập.
+
+## 5. Smoke test trên URL HTTPS đã deploy
+
+- [ ] Ghi URL frontend, URL backend, commit phát hành và ngày kiểm thử vào [TEST_REPORT.md](TEST_REPORT.md).
+- [ ] Mở Storefront ở desktop và mobile, xác minh catalog đọc PostgreSQL và kiểm tra lỗi Console, CORS, Mixed Content.
+- [ ] Đăng ký tài khoản `CUSTOMER`, thêm SKU còn hàng đủ điều kiện voucher `LUCID10`, đặt COD và xác nhận đơn xuất hiện trong tài khoản sau khi tải lại trang.
+- [ ] Đăng nhập `ORDER_STAFF` để xác nhận, đóng gói và giao đơn. Đăng nhập `WAREHOUSE_STAFF` để xuất kho trước khi chuyển sang giao hàng. Đăng nhập lại `ORDER_STAFF` để xác nhận thu COD.
+- [ ] Đăng nhập `PROMOTION_STAFF` để kiểm tra chương trình đã dùng. Đăng nhập `ADMIN` để xem báo cáo và tải một ảnh mẫu qua Cloudinary, sau đó tải lại URL ảnh.
+- [ ] Xác minh phiên được giữ khi tải lại trang và làm mới được khi access token hết hạn. Kiểm tra access/refresh cookie có `HttpOnly; Secure; SameSite=None`, API trả `Cache-Control: private, no-store`, và phiên vẫn hoạt động khi trình duyệt chặn cookie bên thứ ba.
+- [ ] Cập nhật [TASKS.md](TASKS.md), [PROGRESS.md](PROGRESS.md), [traceability.md](traceability.md) và [BLOCKERS.md](BLOCKERS.md) khi smoke test đạt Gate 5.

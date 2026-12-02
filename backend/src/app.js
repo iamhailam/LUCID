@@ -35,6 +35,10 @@ export function createApp({ dbHealthCheck = checkDatabaseHealth } = {}) {
   // Phục vụ ảnh upload cục bộ ở môi trường dev
   app.use('/uploads', express.static(env.storage.uploadDir));
 
+  app.use('/api/v1', (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
   app.use('/api/v1', createApiV1Router({ dbHealthCheck }));
 
   app.use(notFoundMiddleware);

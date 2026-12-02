@@ -3,13 +3,16 @@ services:
     name: lucid-api
     runtime: node
     rootDir: backend
+    region: singapore
     plan: free
-    buildCommand: npm ci
+    buildCommand: npm ci --omit=dev
     startCommand: node src/server.js
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "24"
       - key: PORT
         value: "4000"
       - key: DB_SSL

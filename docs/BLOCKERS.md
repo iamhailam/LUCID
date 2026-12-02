@@ -6,7 +6,7 @@ Theo quy tắc làm việc (`AGENTS.md` §2 & §3), hệ thống chỉ ghi nhậ
 
 | Mã | Task | Trạng thái | Mô tả trở ngại | Hạng mục đã hoàn thiện sẵn | Hành động cần Project Owner thực hiện |
 |---|---|---|---|---|---|
-| `BLK-01` | `T30` (Triển khai Online lên Cloud) | **BLOCKED (Chờ tài khoản Cloud)** | Việc tạo dự án và đẩy lên các dịch vụ bên thứ ba (Neon/Supabase PostgreSQL, Render, Vercel, Cloudinary) yêu cầu đăng nhập tài khoản cá nhân / API token của Project Owner. Agent không được phép tự đăng ký dịch vụ ngoài hoặc nhập thông tin tài khoản cloud thay chủ dự án. | Đã hoàn thiện 100% hạ tầng sẵn sàng deploy: `frontend/vercel.json`, `render.yaml`, adapter Cloudinary (`backend/src/services/storage.service.js`), kiểm thử build production & hướng dẫn từng bước tại `docs/DEPLOYMENT.md`. | Đăng nhập Neon + Cloudinary + Render + Vercel, nhập các biến môi trường theo `docs/DEPLOYMENT.md` (mất khoảng 10–15 phút) và chạy bước 5 Smoke Test HTTPS. |
+| `BLK-01` | `T30` (Triển khai online) | **BLOCKED** | Phiên làm việc chưa có quyền deploy GitHub, Neon, Render, Vercel và Cloudinary. `origin/main` chưa chứa các commit phát hành ở local. | Đã sửa cấu hình routing và TLS. Smoke test HTTPS local đạt với 5 vai trò và quy trình COD. [TEST_REPORT.md](TEST_REPORT.md) | Xác nhận dùng gói miễn phí cho demo, cấp quyền deploy repository và đăng nhập các dịch vụ. Cung cấp secret qua dashboard hoặc môi trường riêng theo [DEPLOYMENT.md](DEPLOYMENT.md). |
 
 > [!NOTE]
-> Toàn bộ 31/32 nhiệm vụ còn lại (`T00–T29` và `T31` Final Audit cục bộ) đều đã hoàn thành 100% với bằng chứng chạy thực tế trên PostgreSQL 16.16, Express API, React/Vite và trình duyệt Chromium thật.
+> `T00–T29` và kiểm toán local `T31` đã hoàn tất. Gate 5 còn chờ URL HTTPS công khai, kiểm thử 5 vai trò, luồng COD và xác minh tải ảnh Cloudinary.

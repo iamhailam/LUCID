@@ -18,7 +18,7 @@
 | **53 Quy tắc nghiệp vụ (`BR-01..53`)** | Chống bán vượt tồn, MAC di động, thứ tự KM 5 bước, 7 ngày đổi trả, chỉ nhập lại hàng GOOD, review sau nhận hàng, không double count báo cáo | Toàn bộ kiểm chứng bằng `TC-01` → `TC-22` trên `lucid_test` + E2E trình duyệt thật trên `lucid_dev` | **PASS** |
 | **Thẩm mỹ & Bản quyền** | Luxury & Minimalism (`#111111`, `#F6F4EF`, `#FFFFFF`, `#B49B72`, serif + Inter), responsive `375/768/1440`, 0 logo/ảnh Gucci | Kiểm duyệt ảnh trực quan toàn bộ 24 sản phẩm + Hero; `0` logo bên thứ ba, `0` lỗi tràn ngang, `0` ảnh vỡ | **PASS** |
 | **Bảo mật & Backup/Restore** | OWASP, HttpOnly Cookie + CSRF + `token_version`, upload magic-bytes, secret scan, `pg_dump`/`pg_restore` | `0` lỗ hổng `npm audit`, `0` secret trong Git, `pg_dump` → `pg_restore` khôi phục nguyên vẹn 38 bảng + 10 views + 8 procedures | **PASS** |
-| **Triển khai Online (`T30`)** | Vercel + Render + Neon/Supabase + Cloudinary | Đã chuẩn bị đủ `frontend/vercel.json`, `render.yaml`, Cloudinary adapter & `docs/DEPLOYMENT.md`; ghi nhận trung thực `BLK-01` do cần tài khoản cloud của Project Owner | **BLOCKED (External Login)** |
+| **Triển khai Online (`T30`)** | Vercel + Render + Neon/Supabase + Cloudinary | `frontend/vercel.js` và `render.yaml` đã cập nhật. TLS, 5 vai trò và COD đạt smoke test HTTPS local. Gate 5 chờ tài khoản cloud. [TEST_REPORT.md](TEST_REPORT.md) · [BLK-01](BLOCKERS.md) | **BLOCKED (External Login)** |
 
 ---
 

@@ -11,7 +11,7 @@
 | **Backend Integration & Concurrency (`T03–T17`)** | `npm --prefix backend test` (trên `lucid_test`) | **24 / 24** (7 suites) | **100% PASS** | `docs/BACKEND_QA.md` |
 | **Frontend Lint** | `npm --prefix frontend run lint` | Toàn bộ `frontend/` | **PASS (0 lỗi)** | ESLint 10 + React Hooks |
 | **Frontend Production Build** | `npm --prefix frontend run build` | 2,831 modules | **PASS (~0.85s)** | Vite 8 + Tailwind v4 |
-| **Frontend Unit Tests** | `npm --prefix frontend test` | **4 / 4** (2 suites) | **100% PASS** | `apiClient` & `format` |
+| **Frontend Unit Tests** | `npm --prefix frontend test` | **9 / 9** (3 suites) | **100% PASS** | `apiClient`, `format` và cấu hình Vercel |
 | **Browser E2E & Responsive (`T28`)** | Playwright Chromium (`1440`/`768`/`375`) | Full Storefront + Admin + 11 viewports | **100% PASS** | `docs/E2E_REPORT.md` |
 | **Security & Dependency Audit (`T29`)** | Secret Scan + `npm audit --omit=dev` | Backend + Frontend + Git | **PASS (0 vuln, 0 secret)** | `docs/SECURITY.md` |
 | **Performance & `EXPLAIN ANALYZE` (`T29`)** | Live fetch (`localhost:4000`) + PostgreSQL `EXPLAIN` | 7 endpoints + 4 queries | **PASS (6.4–45.7ms)** | `docs/RELEASE_CHECKLIST.md` |
@@ -43,3 +43,23 @@
 | `TC-20` | Chống hủy lặp 2 lần (`409 ORDER_ALREADY_CANCELLED`), không cộng tồn lặp | `backend/tests/orders_concurrency_lifecycle.test.js` | **PASS** |
 | `TC-21` | Chống hoàn tiền lặp / vượt COD đã thu (`UNIQUE(return_id)` + `sp_process_refund`) | `backend/tests/returns_reviews_reports.test.js` | **PASS** |
 | `TC-22` | **Concurrency thật (`Promise.all`)**: 2 khách tranh suất voucher cuối cùng → đúng 1 thành công, 1 `409` | `backend/tests/orders_concurrency_lifecycle.test.js` | **PASS** |
+
+## 3. Kiểm thử chuẩn bị triển khai (T30)
+
+Ngày 2026-12-02, kiểm thử trên Windows với bản Vite production, Chromium và một PostgreSQL 16.16 mới dành riêng cho `lucid_test` có TLS. API chạy ở chế độ production trên Node 24 qua proxy HTTPS local.
+
+- Kết nối trực tiếp từ trình duyệt sang domain API phụ thuộc cookie bên thứ ba. Rewrite Vercel chuyển request API qua cùng origin và kiểm thử Chromium xác minh phiên khi bật chặn cookie bên thứ ba. [Cấu hình Vercel](../frontend/vercel.js)
+- Cấu hình TLS cũ mã hóa kết nối mà bỏ qua xác thực chứng chỉ. Runtime và migration hiện xác thực chứng chỉ, còn runtime production từ chối cấu hình DB SSL tắt hoặc JWT secret thiếu. [Runtime](../backend/src/config/env.js) · [Migration](../backend/src/db/migrate.js)
+
+| Kiểm tra | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| `npm run lint`, `npm run build` | `PASS` | ESLint của cả hai ứng dụng đạt. Vite build 2.831 module. Vite vẫn cảnh báo bundle JS chính khoảng 948 kB trước gzip. |
+| `npm test` trên `lucid_test` | `PASS` | Backend 24/24, frontend 9/9. Kiểm tra thêm `Cache-Control: private, no-store` với phản hồi chứa token và xác thực cấu hình rewrite đầu vào. |
+| `npm audit --omit=dev` cho cả hai ứng dụng | `PASS` | Mỗi ứng dụng báo 0 lỗ hổng. |
+| Cấu hình Vercel và Render | `PASS` | `@vercel/routing-utils` chấp nhận rewrite. `render.yaml` khớp schema Blueprint. Cài backend bằng `npm ci --omit=dev` và nạp Express app thành công trên Node 24. |
+| TLS và cấu hình production | `PASS` | Migration từ chối chứng chỉ chưa tin cậy. Với CA được cấu hình, 9 migration và seed 24 sản phẩm, 118 SKU chạy thành công. API kết nối bằng `lucid_app` với `pg_stat_ssl.ssl = true`. Production từ chối khởi động khi thiếu JWT secret. |
+| Chromium qua proxy HTTPS local | `PASS` | `375px` cho khách và `1440px` cho nhân viên. Bật chặn cookie bên thứ ba trong Chromium. Cả 5 vai trò đăng nhập qua form, tải trực tiếp route riêng và truy cập đúng API. Khách gọi API quản trị nhận `403`. |
+| Phiên và COD qua Chromium | `PASS` | Phiên hoạt động sau khi làm mới access token. Voucher `LUCID10` được áp dụng, checkout tạo đơn COD, kho xuất hàng và nhân viên đơn hàng xác nhận COD `COLLECTED`. Đăng xuất xóa phiên. |
+| HTTPS công khai và Cloudinary | `NOT RUN` | Chờ quyền triển khai, URL thực và cấu hình Cloudinary. [BLK-01](BLOCKERS.md) |
+
+**Gate 5** đang `BLOCKED`. Các bước xác minh trên bản triển khai được ghi tại [DEPLOYMENT.md](DEPLOYMENT.md#5-smoke-test-trên-url-https-đã-deploy).

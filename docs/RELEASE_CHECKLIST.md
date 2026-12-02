@@ -44,4 +44,5 @@ Môi trường đo: Windows local, PostgreSQL 16.16 (`lucid_dev`, 24 sản phẩ
 - [x] Kiểm thử E2E trình duyệt thật + Responsive (`1440`/`768`/`375`) — **PASS (`docs/E2E_REPORT.md`)**
 - [x] Quét Secret & `npm audit` — **PASS (0 secret, 0 vulnerabilities)**
 - [x] Diễn tập `pg_dump` / `pg_restore` — **PASS**
-- [x] Cấu hình sẵn sàng Deploy (`frontend/vercel.json`, `render.yaml`, Cloudinary adapter trong `storage.service.js`, `docs/DEPLOYMENT.md`) — **READY**
+- [x] Cấu hình phát hành và smoke test HTTPS local. [TEST_REPORT.md](TEST_REPORT.md#3-kiểm-thử-chuẩn-bị-triển-khai-t30)
+- [ ] Gate 5 trên URL HTTPS công khai, gồm kiểm tra Cloudinary. [BLK-01](BLOCKERS.md)

@@ -7,7 +7,7 @@ Các hạng mục sau đây **không nằm trong phạm vi phiên bản hiện t
 - **Kinh doanh & Hội viên**: Không triển khai đa nhà bán hàng (Marketplace), không tích điểm/hạng thành viên loyalty, không có khung chat thời gian thực.
 
 ## 2. Trở ngại triển khai thực tế hiện tại
-- **Triển khai Online Cloud (`T30` / `BLK-01`)**: Toàn bộ tệp cấu hình cloud (`frontend/vercel.json`, `render.yaml`, Cloudinary adapter trong `backend/src/services/storage.service.js`, hướng dẫn `docs/DEPLOYMENT.md`) đã sẵn sàng 100%, nhưng bước bấm deploy lên tài khoản Neon/Render/Vercel/Cloudinary cần đăng nhập tài khoản cá nhân của Project Owner.
+- **Triển khai online (`T30` / `BLK-01`)**. Cấu hình phát hành đã qua kiểm thử local. Việc triển khai và xác minh Cloudinary trên URL HTTPS thật cần quyền truy cập dịch vụ của Project Owner. [BLOCKERS.md](BLOCKERS.md)
 
 ## 3. Khuyến nghị tối ưu sau nghiệm thu (Post-MVP Roadmap)
 1. **Tách chunk code-splitting Frontend**: Áp dụng `React.lazy` cho nhóm trang Admin (`/admin/*`) để giảm kích thước bundle tải lần đầu của khách hàng Storefront xuống dưới 400 kB (do tách riêng thư viện `recharts`).

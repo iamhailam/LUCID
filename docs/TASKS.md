@@ -1,6 +1,6 @@
 # TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T31`)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02 (`T00–T29` & `T31` = `DONE`; `T30` = `BLOCKED` `BLK-01` chờ tài khoản Cloud của Project Owner, đã sẵn sàng cấu hình deploy)
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02. `T00–T29` và kiểm toán local `T31` đã hoàn tất. `T30` đạt kiểm thử local và đang chờ quyền triển khai cloud (`BLK-01`).
 > **Quy ước trạng thái**:
 > - `TODO`: Chưa bắt đầu (chờ hoàn tất phụ thuộc và được Project Owner giao task).
 > - `IN_PROGRESS`: Đang triển khai.
@@ -258,12 +258,13 @@
 - **Subtasks**: `T29.1` Audit OWASP (JWT/CORS/CSRF/Headers/SQLi/XSS/Upload/IDOR/DB role), `npm audit`, secret scan; `T29.2` Benchmark API phổ biến (< 2s) + `EXPLAIN ANALYZE` trên DB test; `T29.3` Thử `pg_dump` backup & `pg_restore` sang DB test mới, kiểm migration reproducible.
 - **Tiêu chí nghiệm thu**: 0 secret rò rỉ, 0 lỗi bảo mật Critical/High; backup & restore đã kiểm chứng thực tế; có số đo hiệu năng thật (< 2s); dừng tại **Gate 4**.
 
-#### `T30` — Triển khai online và smoke test (`TODO`)
+#### `T30` — Triển khai online và smoke test (`BLOCKED` — `BLK-01`)
 - **Phụ thuộc**: `T29` + **Gate 4** (Project Owner duyệt dịch vụ/chi phí).
 - **Subtasks**: `T30.1` Kiểm lại docs & giá hiện tại của Vercel/Render/Neon/Cloudinary, xin xác nhận; `T30.2` Cấu hình deploy, danh sách env không secret, SSL DB, CORS/Cookie HTTPS, migration + seed demo an toàn, Cloudinary persistent upload; `T30.3` Smoke test trên URL HTTPS thật cho 5 vai trò & checkout.
+- **Bằng chứng**. Đã đối chiếu hạn mức công bố và xác minh local 9 migration, seed demo, TLS, phiên 5 vai trò và giao dịch COD qua HTTPS. Còn duyệt dịch vụ, cấp quyền cloud, kiểm tra tích hợp Cloudinary và chạy Gate 5 trên URL thật. [Kiểm thử](TEST_REPORT.md#3-kiểm-thử-chuẩn-bị-triển-khai-t30) · [Triển khai](DEPLOYMENT.md) · [BLK-01](BLOCKERS.md)
 - **Tiêu chí nghiệm thu**: **Gate 5** — URL HTTPS thật hoạt động với FE/BE/DB thật và dữ liệu demo có bằng chứng smoke test; không công khai credential admin; nếu thiếu tài khoản/quyền báo `BLOCKED` kèm checklist thao tác (không bịa URL).
 
-#### `T31` — Nghiệm thu cuối, tài liệu và bảo vệ đồ án (`TODO`)
+#### `T31` — Nghiệm thu cuối, tài liệu và bảo vệ đồ án (`DONE` — kiểm toán local)
 - **Phụ thuộc**: `T30` + **Gate 5**.
 - **Đầu ra**: `docs/FINAL_REPORT.md`, `docs/DEMO_SCRIPT.md`, `docs/KNOWN_LIMITATIONS.md`, cập nhật `README.md`.
 - **Subtasks**: `T31.1` Đối chiếu toàn diện SRS, `traceability.md`, 36 bảng & ERD/3NF/Data Dictionary khớp code thực, OpenAPI, SQL nâng cao; `T31.2` Soạn báo cáo tổng kết, kịch bản demo trực tiếp (nhập kho → checkout có KM → xuất → COD → đổi trả → báo cáo + concurrency) & danh mục hạn chế; `T31.3` Review độc lập và chốt **Gate 6**.

@@ -26,7 +26,7 @@ async function ensureLocalEnvSecrets() {
     ['DB_OWNER_PASSWORD', () => crypto.randomBytes(16).toString('hex')],
     ['DB_APP_PASSWORD', () => crypto.randomBytes(16).toString('hex')],
     ['DB_REPORT_PASSWORD', () => crypto.randomBytes(16).toString('hex')],
-    ['SEED_DEMO_PASSWORD', () => `LucidDemo#${crypto.randomBytes(4).toString('hex')}`],
+    ['SEED_DEMO_PASSWORD', () => crypto.randomBytes(24).toString('hex')],
   ];
 
   const additions = [];
@@ -77,7 +77,7 @@ export async function setupRolesAndGrants({ target = 'dev' } = {}) {
       } else {
         await client.query(`ALTER ROLE ${r.name} WITH PASSWORD ${escapeLiteral(r.password)}`);
       }
-      await client.query(`GRANT CONNECT ON DATABASE ${cfg.database} TO ${r.name}`);
+      await client.query(`GRANT CONNECT ON DATABASE ${pg.escapeIdentifier(cfg.database)} TO ${r.name}`);
     }
 
     const sqlPath = path.join(projectRoot, 'database', 'permissions', '001_db_roles_and_grants.sql');

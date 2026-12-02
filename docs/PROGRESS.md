@@ -8,11 +8,11 @@
 
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
-| **Giai đoạn hiện tại** | Hoàn tất Toàn trình (`P1–P5`, Final Audit `T31` DONE) |
-| **Task gần nhất** | `T31` — Nghiệm thu cuối, báo cáo tổng hợp & kịch bản bảo vệ (`DONE`) |
+| **Giai đoạn hiện tại** | P5, chuẩn bị triển khai HTTPS (`T30`) sau kiểm toán local `T31` |
+| **Task gần nhất** | `T30` — Kiểm thử cấu hình phát hành tại local đạt, Gate 5 đang chờ `BLK-01` |
 | **Số task `DONE`** | **`31 / 32`** (`T00–T29` & `T31` = `DONE`; `T30` = `BLOCKED` `BLK-01` chờ Project Owner đăng nhập tài khoản Cloud) |
-| **Blocker hiện tại** | `BLK-01` ([BLOCKERS.md](BLOCKERS.md)): Đẩy lên Neon/Render/Vercel/Cloudinary yêu cầu tài khoản dịch vụ ngoài của Project Owner. Toàn bộ file cấu hình (`render.yaml`, `frontend/vercel.json`, Cloudinary adapter & `docs/DEPLOYMENT.md`) đã hoàn thiện 100%. |
-| **Trạng thái hệ thống local** | PostgreSQL 16.16 (`localhost:5432`) + Backend API (`http://localhost:4000`) + Frontend Vite (`http://localhost:5173`) đang chạy thật & đã xác minh E2E. |
+| **Blocker hiện tại** | `BLK-01`. Cần Project Owner duyệt gói demo và cấp quyền GitHub, Neon, Render, Vercel, Cloudinary. [BLOCKERS.md](BLOCKERS.md) |
+| **Trạng thái hệ thống local** | Đã xác minh E2E với PostgreSQL 16.16, Express và bản Vite production. |
 
 ---
 
@@ -146,3 +146,9 @@
   3. `eb4d5b8`: `T18–T27` — Frontend Foundation, Design System Luxury & Minimalism, trọn bộ 17 màn hình Storefront (`SF-01..17`) & 17 màn hình Admin Backoffice (`AD-01..17`) với Recharts và RBAC 5 vai trò.
   4. `ae44771`: `T28` — Kiểm thử E2E trình duyệt Chromium thật (Playwright MCP), sửa 6 lỗi phát hiện thực tế (bao gồm thay ảnh không logo bên thứ ba & tối ưu badge COD), xác nhận `0` tràn ngang ở `1440`/`768`/`375` (`docs/E2E_REPORT.md`).
   5. Final commit (`T29–T31`): Security & `npm audit` (`0 vulnerabilities`, `0 secrets`), API benchmark (`6.4–45.7ms`), `EXPLAIN ANALYZE` (`0.036–2.062ms`), diễn tập `pg_dump`/`pg_restore` thành công sang DB sạch (`38` bảng, `10` views, `8` procedures), cấu hình `render.yaml`, `frontend/vercel.json`, Cloudinary adapter, `docs/DEPLOYMENT.md`, `docs/BLOCKERS.md`, `docs/FINAL_REPORT.md`, `docs/TEST_REPORT.md`, `docs/DEMO_SCRIPT.md`, `docs/KNOWN_LIMITATIONS.md`.
+
+### `[2026-12-02]` — `T30`: Kiểm thử cấu hình phát hành HTTPS
+
+- Dùng rewrite cùng origin trên Vercel cho phiên và checkout. API ngăn cache phản hồi, yêu cầu JWT secret riêng biệt và xác thực TLS PostgreSQL khi chạy production. Render dùng Node 24 tại Singapore.
+- `npm run lint`, `npm run build` và `npm test` đạt. PostgreSQL mới có TLS áp dụng 9 migration, seed 24 sản phẩm và 118 SKU. Chromium đăng nhập đủ 5 vai trò khi chặn cookie bên thứ ba, làm mới phiên và hoàn tất luồng voucher, xuất kho và thu COD. [TEST_REPORT.md](TEST_REPORT.md#3-kiểm-thử-chuẩn-bị-triển-khai-t30)
+- Gate 5 chờ quyền triển khai và cấu hình dịch vụ. Hướng dẫn mới có các bước khởi tạo demo và tiêu chí smoke test trên URL thật. [DEPLOYMENT.md](DEPLOYMENT.md) · [BLOCKERS.md](BLOCKERS.md)

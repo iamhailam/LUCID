@@ -198,7 +198,7 @@
   2. **Thu hồi phiên ngay lập tức**: Bổ sung cột `token_version INTEGER NOT NULL DEFAULT 1` trên bảng `users`. Khi người dùng đổi mật khẩu, đăng xuất toàn bộ, bị `ADMIN` khóa tài khoản hoặc thay đổi vai trò, tăng `token_version = token_version + 1` → mọi token cũ lập tức vô hiệu mà không cần Redis.
   3. **Bảo vệ Cookie & CSRF**:
      - Local HTTP (`localhost`): `HttpOnly: true`, `SameSite: 'Lax'`, `Secure: false`.
-     - Production HTTPS (khác domain Vercel ↔ Render): `HttpOnly: true`, `SameSite: 'None'`, `Secure: true`.
+     - Production HTTPS (Vercel chuyển tiếp `/api/v1/*` tới Render): `HttpOnly: true`, `SameSite: 'None'`, `Secure: true`. Cookie thuộc origin frontend để phiên hoạt động khi trình duyệt chặn cookie bên thứ ba. API gửi `Cache-Control: private, no-store` cho phản hồi.
      - Chống CSRF trên mọi request thay đổi dữ liệu (`POST/PATCH/PUT/DELETE`): kết hợp **CORS Origin Allowlist nghiêm ngặt** + **CSRF Double-Submit Cookie (`lucid_csrf_token` readable + header `X-CSRF-Token`)** khi xác thực bằng Cookie.
   4. **Password Hashing & Rate Limit**: `bcrypt` với `saltRounds = 12`; rate limit riêng cho `/auth/login`, `/auth/register` (ví dụ tối đa 10 lần / 15 phút theo IP + email).
 - **Lý do**: Cân bằng giữa bảo mật thực tế (chống XSS nhờ HttpOnly, chống CSRF nhờ Double-Submit, thu hồi được token khi khóa tài khoản) và độ đơn giản phù hợp Modular Monolith không cần thêm Redis.
@@ -222,10 +222,10 @@
 - **Trạng thái**: `CONFIRMED_DIRECTION / DEFERRED_TO_GATE` (Đã duyệt định hướng tại Gate 1; chốt chi tiết cuối tại cổng tương ứng)
 - **Đề xuất mặc định (Mục tiêu chi phí 0 VND — Free Tier cho đồ án)**:
   - Frontend: **Vercel** (Free Hobby tier, HTTPS tự động).
-  - Backend: **Render** (Free Web Service — chấp nhận hạn chế cold start ~30–50s sau khi idle 15 phút).
+  - Backend: **Render** (Free Web Service, Node 24, Singapore). Render công bố dịch vụ ngủ sau 15 phút và khởi động lại trong khoảng một phút. [Render Free](https://render.com/docs/free)
   - Database: **Neon** (Free Postgres tier có SSL & branching) — phương án dự phòng: **Supabase Postgres** (Free tier).
   - Ảnh: **Cloudinary** (Free tier).
-- **Cổng phê duyệt**: Tại `T30` sẽ kiểm tra lại hạn mức & điều khoản miễn phí mới nhất của từng dịch vụ và **xin xác nhận của Project Owner** trước khi tạo cấu hình deploy hoặc đẩy lên cloud.
+- **Rà soát `T30` (2026-12-02)**. Đã kiểm tra điều khoản và hạn mức các gói demo. PostgreSQL yêu cầu TLS có xác thực chứng chỉ và API kết nối bằng role `lucid_app`. Deploy vẫn chờ Project Owner duyệt gói dịch vụ và cấp quyền. [DEPLOYMENT.md](DEPLOYMENT.md)
 
 ---
 

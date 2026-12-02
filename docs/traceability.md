@@ -1,8 +1,8 @@
 # traceability.md — LUCID | Ma Trận Truy Vết Yêu Cầu (`FR / BR / NFR → Task → Test`)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02 (`T02` + Gate 2 = `DONE`; `T03` hoàn tất scaffold/build/lint/test, `BLOCKED` chờ bật PostgreSQL/Docker xác minh `/ready = 200`)
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02, bổ sung bằng chứng kiểm thử `T30`.
 > **Mục đích**: Đảm bảo 100% yêu cầu chức năng (`8 FR`), quy tắc nghiệp vụ (`53 BR`), yêu cầu phi chức năng (`10 NFR`), kịch bản kiểm thử bắt buộc (`TC-01..18 + bổ sung`), 36 bảng nền, 32 đối tượng SQL nâng cao và 34 nhóm màn hình đều được ánh xạ đầy đủ tới các nhiệm vụ `T00–T31` và có bằng chứng kiểm thử.
-> **Trạng thái hiện tại**: Giai đoạn 1 (`T00`, `T01`, `T02`) đã `DONE`; `T03` đã tạo đủ scaffold + `npm install`/`lint`/`build`/`test` PASS (6/6), còn chờ bật PostgreSQL/Docker để xác minh kết nối DB thật trước khi chạy `T04`.
+> **Trạng thái hiện tại**. Bằng chứng các lần nghiệm thu local được tổng hợp trong [TEST_REPORT.md](TEST_REPORT.md). `T30` đạt phần kiểm thử local và còn Gate 5 trên HTTPS công khai. [BLOCKERS.md](BLOCKERS.md)
 
 ---
 
@@ -112,7 +112,7 @@
 
 | Mã NFR | Mô tả tóm tắt | Task cài đặt | Task kiểm chứng | Trạng thái |
 | --- | --- | --- | --- | --- |
-| `NFR-01` | Bảo mật Auth (`bcrypt`, JWT/HttpOnly Cookie/CSRF, `token_version`, RBAC, rate limit) | `T06, T07` | `T07, T17, T29` | `NOT RUN` |
+| `NFR-01` | Bảo mật Auth (`bcrypt`, JWT/HttpOnly Cookie/CSRF, `token_version`, RBAC, rate limit) | `T06, T07, T30` | `T07, T17, T29, T30` | Phiên, CSRF và RBAC `PASS` local. Phiên qua cloud chờ Gate 5. [TEST_REPORT.md](TEST_REPORT.md) |
 | `NFR-02` | SQL tham số hóa, Zod validation, Helmet, CORS, ẩn secret/stack trace/giá vốn, upload an toàn | `T06, T08` | `T17, T29` | `NOT RUN` |
 | `NFR-03` | 3 DB Roles tối thiểu (`lucid_owner`, `lucid_app`, `lucid_report_reader`) | `T05, T16` | `T05, T17, T29` | `NOT RUN` |
 | `NFR-04` | ACID Transaction 1 client, khóa tăng dần, concurrency, idempotency, rollback toàn phần | `T04, T06, T09, T10, T13–T15` | `T09, T10, T13–T15, T17` | `NOT RUN` |
@@ -120,7 +120,7 @@
 | `NFR-06` | Truy vấn/API phổ biến `< 2s` trên môi trường test; `EXPLAIN ANALYZE` cho index | `T04, T16` | `T16, T29` | `NOT RUN` |
 | `NFR-07` | Responsive 375/768/1440, 4 trạng thái UI, keyboard focus, label, contrast, Luxury Minimalism | `T18–T27` | `T18–T28` | `NOT RUN` |
 | `NFR-08` | Kiến trúc Modular Monolith sạch, 1 tầng transaction, không mock chức năng đã nghiệm thu | `T03, T06, T18` | `T17, T28, T31` | `NOT RUN` |
-| `NFR-09` | `.env.example`, migration reproducible, `pg_dump`/`pg_restore` test, HTTPS deploy, `README` Windows | `T03, T04, T29, T30` | `T29, T30, T31` | `NOT RUN` |
+| `NFR-09` | `.env.example`, migration reproducible, `pg_dump`/`pg_restore` test, HTTPS deploy, `README` Windows | `T03, T04, T29, T30` | `T29, T30, T31` | Backup/restore và migration qua TLS `PASS` local. HTTPS công khai `BLOCKED`. [TEST_REPORT.md](TEST_REPORT.md) · [BLK-01](BLOCKERS.md) |
 | `NFR-10` | Không sao chép tài sản Gucci, ảnh có bản quyền hợp lệ, dữ liệu demo rõ ràng, bảo vệ admin demo | `T01, T05, T18, T30` | `T28, T30, T31` | `NOT RUN` |
 
 ---
