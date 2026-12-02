@@ -26,7 +26,7 @@ GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA public TO lucid_app;
 
 -- Chỉ cấp DELETE trên các bảng tạm / cấu hình nháp được phép xóa
 GRANT DELETE ON
-  user_roles, addresses, product_images, wishlists,
+  user_roles, addresses, product_images, wishlists, user_saved_vouchers,
   carts, cart_items, promotion_products, promotion_gifts,
   stock_receipt_items, stock_issue_items, stock_check_items
 TO lucid_app;
@@ -50,7 +50,7 @@ GRANT SELECT ON
   suppliers, inventory, stock_receipts, stock_receipt_items,
   stock_issues, stock_issue_items, stock_movements, stock_checks, stock_check_items,
   orders, order_items, order_status_history, payments,
-  promotions, promotion_products, vouchers, promotion_gifts, promotion_usages,
+  promotions, promotion_products, vouchers, promotion_gifts, promotion_usages, user_saved_vouchers,
   returns, return_items, refunds, reviews, return_status_history
 TO lucid_report_reader;
 

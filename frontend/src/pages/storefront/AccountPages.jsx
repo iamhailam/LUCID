@@ -11,6 +11,8 @@ import {
   Edit3,
   Gift,
   ArrowLeft,
+  Ticket,
+  BookmarkCheck,
 } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -33,6 +35,7 @@ import { formatDateTime, formatVnd } from '../../utils/format.js';
 const ACCOUNT_LINKS = [
   { to: '/account', label: 'Hồ sơ & Mật khẩu', icon: User, end: true },
   { to: '/account/addresses', label: 'Sổ địa chỉ', icon: MapPin },
+  { to: '/account/vouchers', label: 'Voucher đã lưu', icon: Ticket },
   { to: '/account/orders', label: 'Đơn hàng của tôi', icon: ShoppingBag },
   { to: '/account/returns', label: 'Đổi trả & Hoàn tiền', icon: RotateCcw },
   { to: '/account/reviews', label: 'Đánh giá sản phẩm', icon: Star },
@@ -1316,6 +1319,283 @@ export function AccountReviewsPage() {
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+// ==================== SF-18: SAVED VOUCHERS WALLET ====================
+const SAVED_VOUCHER_REASON_LABELS = {
+  VOUCHER_INACTIVE: 'Đang tạm ngưng',
+  VOUCHER_EXPIRED: 'Đã hết hạn / chưa mở',
+  VOUCHER_LIMIT_EXCEEDED: 'Đã hết lượt toàn hệ thống',
+  VOUCHER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt',
+};
+
+function formatVoucherBenefit(v) {
+  if (v.discountType === 'PERCENT') {
+    const base = `Giảm ${Number(v.discountValue)}%`;
+    return v.maxDiscount ? `${base} (tối đa ${formatVnd(v.maxDiscount)})` : base;
+  }
+  if (v.discountType === 'FREE_SHIP' || v.discountType === 'FREE_SHIPPING') {
+    return 'Miễn phí vận chuyển';
+  }
+  return `Giảm ${formatVnd(v.discountValue)}`;
+}
+
+export function AccountVouchersPage() {
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const [savedVouchers, setSavedVouchers] = useState([]);
+  const [availableVouchers, setAvailableVouchers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [codeInput, setCodeInput] = useState('');
+  const [savingCode, setSavingCode] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [savedRes, availRes] = await Promise.all([
+        api.get('/vouchers/saved'),
+        api.get('/vouchers/available'),
+      ]);
+      setSavedVouchers(savedRes?.data || []);
+      setAvailableVouchers(availRes?.data || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleSaveByCode = async (e) => {
+    e.preventDefault();
+    const trimmed = codeInput.trim().toUpperCase();
+    if (!trimmed) {
+      toast.error('Vui lòng nhập mã voucher cần lưu.');
+      return;
+    }
+    setSavingCode(true);
+    try {
+      await api.post('/vouchers/saved', { code: trimmed });
+      setCodeInput('');
+      toast.success(`Đã lưu mã voucher ${trimmed} vào tài khoản.`);
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingCode(false);
+    }
+  };
+
+  const handleSaveById = async (voucher) => {
+    setBusyId(String(voucher.voucherId));
+    try {
+      await api.post('/vouchers/saved', { voucherId: voucher.voucherId });
+      toast.success(`Đã lưu mã ${voucher.code} vào ví voucher.`);
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRemove = async (voucher) => {
+    setBusyId(String(voucher.voucherId));
+    try {
+      await api.delete(`/vouchers/saved/${voucher.voucherId}`);
+      toast.success(`Đã bỏ lưu mã ${voucher.code}.`);
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const unsavedAvailable = availableVouchers.filter((v) => !v.isSaved);
+
+  return (
+    <div className="space-y-8">
+      {/* Header + Save by code */}
+      <section className="border border-border bg-canvas p-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+          <div>
+            <h2 className="font-serif text-2xl font-semibold text-ink">Ví Voucher của bạn</h2>
+            <p className="mt-1 text-sm text-muted-strong">
+              Lưu các mã ưu đãi để chọn nhanh từ danh sách khi thanh toán đơn hàng COD.
+            </p>
+          </div>
+          <Link to="/checkout">
+            <Button variant="secondary" size="sm">
+              Đi tới thanh toán
+            </Button>
+          </Link>
+        </div>
+
+        <form onSubmit={handleSaveByCode} className="mt-5 flex flex-wrap gap-2.5">
+          <div className="min-w-[220px] flex-1">
+            <Input
+              aria-label="Nhập mã voucher để lưu"
+              placeholder="Nhập mã ưu đãi cần lưu (VD: LUCID10, WELCOME50K, LUCID15)"
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+            />
+          </div>
+          <Button type="submit" loading={savingCode}>
+            Lưu voucher
+          </Button>
+        </form>
+      </section>
+
+      {loading ? (
+        <LoadingSkeleton rows={4} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : (
+        <>
+          {/* Saved vouchers */}
+          <section>
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="font-serif text-2xl font-semibold text-ink">
+                Voucher đã lưu ({savedVouchers.length})
+              </h3>
+            </div>
+
+            <div className="mt-5">
+              {savedVouchers.length === 0 ? (
+                <EmptyState
+                  title="Bạn chưa lưu voucher nào"
+                  description="Lưu voucher từ danh sách ưu đãi bên dưới hoặc nhập mã ưu đãi để dùng nhanh lúc thanh toán."
+                />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {savedVouchers.map((v) => (
+                    <article
+                      key={v.voucherId}
+                      className={`flex flex-col justify-between border bg-canvas p-5 ${
+                        v.isUsable ? 'border-border border-l-4 border-l-bronze' : 'border-border/70 opacity-75'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-base font-bold tracking-wider text-ink">{v.code}</span>
+                          {v.isUsable ? (
+                            <span className="inline-flex items-center gap-1 border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                              <BookmarkCheck className="h-3.5 w-3.5" />
+                              Sẵn sàng dùng
+                            </span>
+                          ) : (
+                            <span className="border border-neutral-200 bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
+                              {SAVED_VOUCHER_REASON_LABELS[v.unavailableReason] || 'Không khả dụng'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-2 text-sm font-semibold text-bronze-text">{formatVoucherBenefit(v)}</p>
+                        <p className="mt-1 text-sm font-medium text-ink">{v.promotionName}</p>
+                        {v.description && <p className="mt-1 text-xs text-muted-strong">{v.description}</p>}
+                        <div className="mt-3 space-y-1 text-xs text-muted-strong">
+                          <p>
+                            Điều kiện:{' '}
+                            {Number(v.minOrderValue) > 0
+                              ? `Đơn tối thiểu ${formatVnd(v.minOrderValue)}`
+                              : 'Không yêu cầu đơn tối thiểu'}
+                          </p>
+                          <p>Hạn sử dụng: {formatDateTime(v.endAt)}</p>
+                          {v.perUserLimit != null && (
+                            <p>
+                              Lượt của bạn: {v.myUsedCount}/{v.perUserLimit} lượt đã dùng
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                        <Button
+                          size="xs"
+                          disabled={!v.isUsable}
+                          onClick={() => navigate(`/checkout?voucher=${encodeURIComponent(v.code)}`)}
+                        >
+                          Dùng khi thanh toán
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          loading={busyId === String(v.voucherId)}
+                          onClick={() => handleRemove(v)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-red-700" />
+                          Bỏ lưu
+                        </Button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Available vouchers to save */}
+          <section>
+            <div className="border-b border-border pb-3">
+              <h3 className="font-serif text-2xl font-semibold text-ink">
+                Ưu đãi hiện có có thể lưu ({unsavedAvailable.length})
+              </h3>
+            </div>
+
+            <div className="mt-5">
+              {unsavedAvailable.length === 0 ? (
+                <p className="border border-border bg-cream/40 p-5 text-sm text-muted-strong">
+                  Bạn đã lưu toàn bộ các mã voucher đang mở trên hệ thống LUCID.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {unsavedAvailable.map((v) => (
+                    <article
+                      key={v.voucherId}
+                      className="flex flex-col justify-between border border-border bg-cream/30 p-5"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-base font-bold tracking-wider text-ink">{v.code}</span>
+                          <span className="text-xs font-semibold text-bronze-text">{formatVoucherBenefit(v)}</span>
+                        </div>
+                        <p className="mt-1.5 text-sm font-medium text-ink">{v.promotionName}</p>
+                        {v.description && <p className="mt-1 text-xs text-muted-strong">{v.description}</p>}
+                        <p className="mt-2 text-xs text-muted-strong">
+                          {Number(v.minOrderValue) > 0
+                            ? `Đơn tối thiểu ${formatVnd(v.minOrderValue)}`
+                            : 'Áp dụng cho mọi đơn hàng'}{' '}
+                          • HSD: {formatDateTime(v.endAt)}
+                        </p>
+                      </div>
+                      <div className="mt-4 flex justify-end border-t border-border pt-3">
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          loading={busyId === String(v.voucherId)}
+                          onClick={() => handleSaveById(v)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Lưu vào ví voucher
+                        </Button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }

@@ -193,3 +193,29 @@
   - Headless Chrome CDP (`1440px` & `375px` mobile full-page, `/products`, `/products?brand=nike`, PDP): `0` ảnh lỗi (`brokenCount = 0`).
   - Live Supabase API (`https://lucid-fashion-boutique.netlify.app/api/v1/products?limit=1`): trả `total = 121`, `inStock = true` (`totalAvailable = 28`).
   - Đã deploy bản giao diện Storefront mới trực tiếp lên Netlify production (**Deploy ID `6b10538d547b5cbe904a8702`**) và chụp kiểm chứng trực tiếp trên `https://lucid-fashion-boutique.netlify.app/` (`1440px` & `375px`, `brokenCount = 0`).
+
+---
+
+### `[2026-12-03]` — 10 Cải tiến UX Storefront, Ví Voucher Khách Hàng & Sẵn sàng Chuyển đổi Deploy Full-Stack sang Vercel
+
+- **10 hạng mục đã thực hiện**:
+  1. **Tự động cuộn lên đầu trang**: Thêm `frontend/src/components/ScrollToTop.jsx` (gắn trong `App.jsx` theo `pathname + search`) và `window.scrollTo({ top: 0, behavior: 'smooth' })` trong `Pagination` (`UIKit.jsx`).
+  2. **Chống lặp sản phẩm Flash Sale**: Nhóm theo `(promotion_id, product_id)` trong `listActiveFlashSales()` (`catalog.service.js`), hiển thị thương hiệu & số phiên bản ưu đãi; cập nhật `seedDemoOps.js` trên cả `lucid_dev` và Supabase `LUCID` gắn 8+ sản phẩm đa thương hiệu (Prada, Lacoste, Burberry, The North Face, New Balance, Adidas, Nike, Solaire...).
+  3. **Xóa thanh banner thông báo đầu trang**: Gỡ thanh đen `"Miễn phí vận chuyển cho đơn từ..."` khỏi `StorefrontLayout.jsx`.
+  4. **Thêm mục `Trang chủ` bên trái `Bộ sưu tập`**: Cập nhật `NAV_LINKS` trong `StorefrontLayout.jsx`.
+  5. **Sửa tìm kiếm từ khóa `"áo thun"`**: Bỏ điều kiện khớp rộng `OR LOWER(c.name) LIKE $1` và chuẩn hóa tìm kiếm tiếng Việt không phụ thuộc `LC_CTYPE` (`sqlViLower`/`sqlViFold` trong `catalog.service.js`); chuyển `solaire-brown-wool-cardigan` sang danh mục `ao-khoac` trên local + Supabase.
+  6. **Cập nhật thông tin `Boutique & Liên hệ`**: `ĐC: 22/115/1 Bùi Xương Trạch, Khương Đình, Hà Nội`, `Mở cửa: 24/7`, `Email: lam75dcht21338@st.utt.edu.vn`.
+  7. **Chuẩn hóa thông báo lỗi mạng**: Cập nhật `apiClient.js` trả chính xác `"Lỗi mạng. Vui lòng thử lại !"`.
+  8. **Ví Voucher đã lưu & Combobox tại Thanh toán**:
+     - Thêm migration `database/migrations/010_user_saved_vouchers.sql` (`user_saved_vouchers` + index + RLS + quyền `lucid_app`/`lucid_report_reader`) và áp dụng lên local `lucid_dev`/`lucid_test` lẫn Supabase `pedlnlxjntiyilhfaium` (`Security Advisors = 0 lints`).
+     - Bổ sung 4 API khách hàng: `GET /vouchers/saved`, `GET /vouchers/available`, `POST /vouchers/saved`, `DELETE /vouchers/saved/:voucherId` + seed sẵn `LUCID10`, `WELCOME50K`, `LUCID15`.
+     - Thêm tab & màn hình **Voucher đã lưu** (`/account/vouchers`) trong `AccountPages.jsx` và **Combobox `"Chọn voucher đã lưu"`** trong `CheckoutAndSuccessPages.jsx`.
+  9. **Banner Slider các thương hiệu thời trang**: Thay thế banner tĩnh `Streetwear & Outerwear Edit` trong `HomePage.jsx` bằng `BrandBannerSlider` tương tác 7 slide (Nike, Adidas, The North Face, Prada, Burberry, Ralph Lauren & Lacoste, New Balance & Hugo Boss) có auto-play (tạm dừng khi hover/focus), nút trước/sau và thanh chọn nhanh từng thương hiệu.
+  10. **Cấu hình Deploy Full-Stack trên Vercel**: Tạo root `vercel.json` + `api/index.mjs` (Express Serverless Function phục vụ `/api/*` & `/uploads/*` cùng origin với `frontend/dist`), cập nhật `backend/src/config/env.js` (tự nhận diện `VERCEL`, tự thêm `VERCEL_URL`/`VERCEL_BRANCH_URL`/`VERCEL_PROJECT_PRODUCTION_URL` vào CORS), bổ sung `STORAGE_DRIVER=supabase` + lazy-load `@netlify/blobs` trong `storage.service.js`, và tắt rewrite `/.netlify/images` khi chạy trên Vercel trong `frontend/src/utils/imageUrl.js`.
+- **Xác minh thực tế**:
+  - `npm --prefix backend run lint` (`0` lỗi) & `npm --prefix backend test` (**8 suites, `27 / 27` PASS**).
+  - `npm --prefix frontend run lint` (`0` lỗi), `npm --prefix frontend run build` (`2,835` modules, `882ms`), `npm --prefix frontend test` (**4 suites, `12 / 12` PASS**).
+  - `node -e "import('./api/index.mjs')..."` xác nhận `VERCEL_HANDLER_TYPE=function`.
+  - Supabase `get_advisors(security)` = **`0` lints**.
+  - Playwright Chromium kiểm chứng thực tế toàn bộ luồng Desktop (`1440px`) + Mobile (`375px`): `0` console error, `0` page error, `0` tràn ngang, `0` ảnh vỡ, chụp kiểm chứng đủ 7 màn hình.
+- **Trạng thái Vercel Deploy**: Toàn bộ mã nguồn & cấu hình Vercel đã sẵn sàng trên `main`; chờ kết nối plugin/tài khoản Vercel từ Project Owner để kích hoạt deploy trực tiếp lên URL Vercel.

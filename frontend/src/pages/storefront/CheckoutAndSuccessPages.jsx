@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   MapPin,
   Tag,
@@ -13,7 +13,7 @@ import {
 import { api } from '../../services/apiClient.js';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { Button, ErrorState, Input, LoadingSkeleton, StatusBadge } from '../../components/ui/UIKit.jsx';
+import { Button, ErrorState, Input, LoadingSkeleton, Select, StatusBadge } from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd } from '../../utils/format.js';
 
 function createIdempotencyKey() {
@@ -25,10 +25,12 @@ function createIdempotencyKey() {
 
 export function CheckoutPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { refreshCart } = useCart();
   const toast = useToast();
 
   const [addresses, setAddresses] = useState([]);
+  const [savedVouchers, setSavedVouchers] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [voucherInput, setVoucherInput] = useState('');
   const [appliedVoucherCode, setAppliedVoucherCode] = useState('');
@@ -76,19 +78,31 @@ export function CheckoutPage() {
   const bootstrap = useCallback(async () => {
     setLoading(true);
     try {
-      const addrRes = await api.get('/addresses');
+      const [addrRes, savedRes] = await Promise.all([
+        api.get('/addresses'),
+        api.get('/vouchers/saved').catch(() => ({ data: [] })),
+      ]);
       const list = addrRes?.data || [];
       setAddresses(list);
+      setSavedVouchers(savedRes?.data || []);
       const def = list.find((a) => a.isDefault) || list[0];
       if (def) setSelectedAddressId(String(def.addressId));
       else setShowAddAddress(true);
-      await loadPreview('');
+
+      const initialCode = (searchParams.get('voucher') || '').trim().toUpperCase();
+      if (initialCode) {
+        setVoucherInput(initialCode);
+        setAppliedVoucherCode(initialCode);
+        await loadPreview(initialCode);
+      } else {
+        await loadPreview('');
+      }
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [loadPreview]);
+  }, [loadPreview, searchParams]);
 
   useEffect(() => {
     bootstrap();
@@ -107,18 +121,40 @@ function formatVoucherReason(reason) {
   return VOUCHER_REASON_LABELS[reason] || reason || 'Không đủ điều kiện áp dụng';
 }
 
-  const handleApplyVoucher = async (e) => {
-    e.preventDefault();
-    const code = voucherInput.trim().toUpperCase();
+function formatSavedVoucherOption(v) {
+  const benefit =
+    v.discountType === 'PERCENT'
+      ? `Giảm ${Number(v.discountValue)}%${v.maxDiscount ? ` (tối đa ${formatVnd(v.maxDiscount)})` : ''}`
+      : v.discountType === 'FREE_SHIP' || v.discountType === 'FREE_SHIPPING'
+        ? 'Miễn phí vận chuyển'
+        : `Giảm ${formatVnd(v.discountValue)}`;
+  const minNote = Number(v.minOrderValue) > 0 ? ` — Đơn từ ${formatVnd(v.minOrderValue)}` : '';
+  const statusNote = !v.isUsable ? ` [${formatVoucherReason(v.unavailableReason)}]` : '';
+  return `${v.code} • ${benefit}${minNote}${statusNote}`;
+}
+
+  const applyVoucherCode = async (rawCode) => {
+    const code = rawCode.trim().toUpperCase();
+    setVoucherInput(code);
     setAppliedVoucherCode(code);
     const res = await loadPreview(code);
-    if (res?.voucherStatus) {
+    if (code && res?.voucherStatus) {
       if (res.voucherStatus.applied) {
         toast.success(`Đã áp dụng mã ${res.voucherStatus.code}.`);
       } else {
         toast.error(`Mã ${res.voucherStatus.code} không áp dụng được: ${formatVoucherReason(res.voucherStatus.reason)}.`);
       }
     }
+  };
+
+  const handleApplyVoucher = async (e) => {
+    e.preventDefault();
+    await applyVoucherCode(voucherInput);
+  };
+
+  const handleSelectSavedVoucher = async (e) => {
+    const selectedCode = e.target.value;
+    await applyVoucherCode(selectedCode);
   };
 
   const handleCreateAddress = async (e) => {
@@ -315,15 +351,41 @@ function formatVoucherReason(reason) {
 
           {/* Voucher Section */}
           <section className="border border-border bg-canvas p-6">
-            <h2 className="inline-flex items-center gap-2 font-serif text-2xl font-semibold">
-              <Tag className="h-5 w-5 text-bronze-text" />
-              Mã giảm giá
-            </h2>
-            <form onSubmit={handleApplyVoucher} className="mt-4 flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="inline-flex items-center gap-2 font-serif text-2xl font-semibold">
+                <Tag className="h-5 w-5 text-bronze-text" />
+                Mã giảm giá
+              </h2>
+              <Link to="/account/vouchers" className="text-xs font-medium text-bronze-text hover:underline">
+                Quản lý voucher đã lưu →
+              </Link>
+            </div>
+
+            <div className="mt-4">
+              <Select
+                label="Chọn voucher đã lưu"
+                value={savedVouchers.some((v) => v.code === appliedVoucherCode) ? appliedVoucherCode : ''}
+                onChange={handleSelectSavedVoucher}
+                disabled={previewing || savedVouchers.length === 0}
+              >
+                <option value="">
+                  {savedVouchers.length > 0
+                    ? `-- Chọn từ ${savedVouchers.length} voucher đã lưu --`
+                    : '-- Bạn chưa lưu voucher nào (vào Tài khoản → Voucher đã lưu) --'}
+                </option>
+                {savedVouchers.map((v) => (
+                  <option key={v.voucherId} value={v.code} disabled={!v.isUsable}>
+                    {formatSavedVoucherOption(v)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <form onSubmit={handleApplyVoucher} className="mt-3.5 flex flex-wrap gap-2.5">
               <div className="flex-1 min-w-[200px]">
                 <Input
-                  aria-label="Mã voucher"
-                  placeholder="Nhập mã giảm giá (VD: LUCID10)"
+                  aria-label="Hoặc nhập mã voucher"
+                  placeholder="Hoặc nhập mã giảm giá khác (VD: LUCID10)"
                   value={voucherInput}
                   onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
                 />

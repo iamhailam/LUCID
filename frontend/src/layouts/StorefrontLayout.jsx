@@ -15,6 +15,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useCart } from '../contexts/CartContext.jsx';
 
 const NAV_LINKS = [
+  { to: '/', label: 'Trang chủ' },
   { to: '/products', label: 'Bộ sưu tập' },
   { to: '/products?gender=WOMEN', label: 'Nữ' },
   { to: '/products?gender=MEN', label: 'Nam' },
@@ -45,11 +46,6 @@ export function StorefrontLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      {/* Announcement Bar */}
-      <div className="bg-ink px-4 py-2 text-center text-[11px] tracking-[0.16em] text-cream uppercase">
-        Miễn phí vận chuyển cho đơn từ 1.500.000 ₫ • Thanh toán COD toàn quốc • Đổi trả trong 7 ngày
-      </div>
-
       {/* Main Sticky Header */}
       <header className="sticky top-0 z-40 border-b border-border bg-canvas/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:h-20 lg:px-8">
@@ -340,9 +336,14 @@ export function StorefrontLayout() {
               Boutique &amp; Liên hệ
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-neutral-300">
-              <li>128 Đồng Khởi, Quận 1, TP. Hồ Chí Minh</li>
-              <li>Giờ mở cửa: 09:00 — 21:30 hàng ngày</li>
-              <li>Email: care@lucid.vn</li>
+              <li>ĐC: 22/115/1 Bùi Xương Trạch, Khương Đình, Hà Nội</li>
+              <li>Mở cửa: 24/7</li>
+              <li>
+                Email:{' '}
+                <a href="mailto:lam75dcht21338@st.utt.edu.vn" className="transition-colors hover:text-canvas">
+                  lam75dcht21338@st.utt.edu.vn
+                </a>
+              </li>
             </ul>
           </div>
         </div>

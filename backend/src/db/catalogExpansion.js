@@ -1373,7 +1373,7 @@ export const EXPANSION_PRODUCTS = [
   {
     "slug": "solaire-brown-wool-cardigan",
     "name": "Áo Cardigan Len Lông Cừu Nâu Solaire",
-    "cat": "ao-thun",
+    "cat": "ao-khoac",
     "brand": "solaire-paris",
     "gender": "WOMEN",
     "price": 3150000,

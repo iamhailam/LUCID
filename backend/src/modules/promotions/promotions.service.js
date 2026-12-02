@@ -301,3 +301,152 @@ export async function updateVoucher(voucherId, { status, usageLimit }) {
   const v = res.rows[0];
   return { voucherId: v.voucher_id, promotionId: v.promotion_id, code: v.code, status: v.status, usageLimit: v.usage_limit, usageCount: v.usage_count };
 }
+
+// ==================== CUSTOMER SAVED VOUCHER WALLET ====================
+
+function formatCustomerVoucherRow(r) {
+  const now = Date.now();
+  const starts = new Date(r.start_at).getTime();
+  const ends = new Date(r.end_at).getTime();
+  const myUsed = Number(r.my_used_count || 0);
+  const vLimit = r.voucher_usage_limit != null ? Number(r.voucher_usage_limit) : null;
+  const vUsed = Number(r.voucher_usage_count || 0);
+  const pLimit = r.promo_usage_limit != null ? Number(r.promo_usage_limit) : null;
+  const pUsed = Number(r.promo_usage_count || 0);
+  const perUser = r.per_user_limit != null ? Number(r.per_user_limit) : null;
+
+  let unavailableReason = null;
+  if (r.voucher_status !== 'ACTIVE' || r.promotion_status !== 'ACTIVE') {
+    unavailableReason = 'VOUCHER_INACTIVE';
+  } else if (now < starts || now > ends) {
+    unavailableReason = 'VOUCHER_EXPIRED';
+  } else if ((vLimit !== null && vUsed >= vLimit) || (pLimit !== null && pUsed >= pLimit)) {
+    unavailableReason = 'VOUCHER_LIMIT_EXCEEDED';
+  } else if (perUser !== null && myUsed >= perUser) {
+    unavailableReason = 'VOUCHER_USER_LIMIT_EXCEEDED';
+  }
+
+  return {
+    voucherId: r.voucher_id,
+    promotionId: r.promotion_id,
+    code: r.code,
+    promotionName: r.promotion_name,
+    description: r.description,
+    discountType: r.discount_type,
+    discountValue: r.discount_value,
+    minOrderValue: r.min_order_value,
+    maxDiscount: r.max_discount,
+    startAt: r.start_at,
+    endAt: r.end_at,
+    usageLimit: r.voucher_usage_limit,
+    usageCount: vUsed,
+    perUserLimit: perUser,
+    myUsedCount: myUsed,
+    isSaved: Boolean(r.saved_at),
+    savedAt: r.saved_at || null,
+    isUsable: unavailableReason === null,
+    unavailableReason,
+  };
+}
+
+export async function listCustomerSavedVouchers(userId) {
+  const res = await pool.query(
+    `SELECT v.voucher_id, v.promotion_id, v.code, v.status AS voucher_status,
+            v.usage_limit AS voucher_usage_limit, v.usage_count AS voucher_usage_count,
+            p.name AS promotion_name, p.description, p.discount_type, p.discount_value,
+            p.min_order_value, p.max_discount, p.start_at, p.end_at,
+            p.usage_limit AS promo_usage_limit, p.usage_count AS promo_usage_count,
+            p.per_user_limit, p.status AS promotion_status,
+            usv.saved_at,
+            (SELECT COUNT(*)::int FROM promotion_usages pu
+             WHERE pu.promotion_id = p.promotion_id AND pu.user_id = $1 AND pu.status = 'APPLIED') AS my_used_count
+     FROM user_saved_vouchers usv
+     JOIN vouchers v ON v.voucher_id = usv.voucher_id
+     JOIN promotions p ON p.promotion_id = v.promotion_id
+     WHERE usv.user_id = $1
+     ORDER BY usv.saved_at DESC, v.voucher_id DESC`,
+    [userId]
+  );
+  return res.rows.map(formatCustomerVoucherRow);
+}
+
+export async function listAvailableVouchersForCustomer(userId) {
+  const res = await pool.query(
+    `SELECT v.voucher_id, v.promotion_id, v.code, v.status AS voucher_status,
+            v.usage_limit AS voucher_usage_limit, v.usage_count AS voucher_usage_count,
+            p.name AS promotion_name, p.description, p.discount_type, p.discount_value,
+            p.min_order_value, p.max_discount, p.start_at, p.end_at,
+            p.usage_limit AS promo_usage_limit, p.usage_count AS promo_usage_count,
+            p.per_user_limit, p.status AS promotion_status,
+            usv.saved_at,
+            (SELECT COUNT(*)::int FROM promotion_usages pu
+             WHERE pu.promotion_id = p.promotion_id AND pu.user_id = $1 AND pu.status = 'APPLIED') AS my_used_count
+     FROM vouchers v
+     JOIN promotions p ON p.promotion_id = v.promotion_id
+     LEFT JOIN user_saved_vouchers usv ON usv.voucher_id = v.voucher_id AND usv.user_id = $1
+     WHERE v.status = 'ACTIVE'
+       AND p.status = 'ACTIVE'
+       AND p.type = 'VOUCHER'
+       AND NOW() <= p.end_at
+     ORDER BY p.end_at ASC, v.voucher_id DESC`,
+    [userId]
+  );
+  return res.rows.map(formatCustomerVoucherRow);
+}
+
+export async function saveCustomerVoucher(userId, { voucherId, code }) {
+  let targetId = voucherId || null;
+  if (!targetId && code) {
+    const found = await pool.query(
+      `SELECT v.voucher_id, v.status AS v_status, p.status AS p_status, p.end_at
+       FROM vouchers v
+       JOIN promotions p ON p.promotion_id = v.promotion_id
+       WHERE UPPER(v.code) = UPPER($1)`,
+      [code.trim()]
+    );
+    if (found.rowCount === 0) {
+      throw AppError.notFound('VOUCHER_NOT_FOUND', 'Mã voucher không tồn tại.');
+    }
+    const row = found.rows[0];
+    if (row.v_status !== 'ACTIVE' || row.p_status !== 'ACTIVE') {
+      throw AppError.unprocessable('VOUCHER_INACTIVE', 'Mã voucher này hiện không còn hoạt động.');
+    }
+    if (new Date(row.end_at) < new Date()) {
+      throw AppError.unprocessable('VOUCHER_EXPIRED', 'Mã voucher này đã hết hạn.');
+    }
+    targetId = row.voucher_id;
+  } else if (targetId) {
+    const found = await pool.query(
+      `SELECT v.voucher_id, v.status AS v_status, p.status AS p_status, p.end_at
+       FROM vouchers v
+       JOIN promotions p ON p.promotion_id = v.promotion_id
+       WHERE v.voucher_id = $1`,
+      [targetId]
+    );
+    if (found.rowCount === 0) {
+      throw AppError.notFound('VOUCHER_NOT_FOUND', 'Voucher không tồn tại.');
+    }
+    if (found.rows[0].v_status !== 'ACTIVE' || found.rows[0].p_status !== 'ACTIVE') {
+      throw AppError.unprocessable('VOUCHER_INACTIVE', 'Voucher này hiện không còn hoạt động.');
+    }
+  } else {
+    throw AppError.badRequest('VOUCHER_REQUIRED', 'Vui lòng nhập mã hoặc chọn voucher cần lưu.');
+  }
+
+  await pool.query(
+    `INSERT INTO user_saved_vouchers (user_id, voucher_id)
+     VALUES ($1, $2)
+     ON CONFLICT (user_id, voucher_id) DO NOTHING`,
+    [userId, targetId]
+  );
+
+  const saved = await listCustomerSavedVouchers(userId);
+  return saved.find((x) => String(x.voucherId) === String(targetId)) || saved[0];
+}
+
+export async function removeCustomerSavedVoucher(userId, voucherId) {
+  await pool.query(
+    'DELETE FROM user_saved_vouchers WHERE user_id = $1 AND voucher_id = $2',
+    [userId, voucherId]
+  );
+}

@@ -233,7 +233,7 @@ export async function runSeed({ target = 'dev', skipRoles = process.env.SKIP_DB_
       const prodRes = await client.query(
         `INSERT INTO products (category_id, brand_id, name, slug, description, gender, status)
          VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE')
-         ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description
+         ON CONFLICT (slug) DO UPDATE SET category_id = EXCLUDED.category_id, name = EXCLUDED.name, description = EXCLUDED.description
          RETURNING product_id`,
         [
           catMap.get(p.cat),

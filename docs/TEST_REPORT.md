@@ -129,3 +129,12 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
   - `npm --prefix frontend run lint` (`0` lỗi) · `npm --prefix frontend run build` (**2,834 modules, `1.23s`**) · `npm --prefix frontend test -- --run` (**4 files, `11 / 11` PASS**) · `npm --prefix frontend audit --omit=dev` (**`0` lỗ hổng**).
   - Kiểm thử API & Browser thật trên `07f87d2`: **`12 / 12` PASS** + Chromium CDP xác nhận `0` liên kết `/products/undefined`, chuyển liên tiếp 8 tab `AdminReportsPage` đạt `0` exception, `/admin/profile` hoạt động.
 - **Lưu ý Deploy Netlify Production**: Bản deploy mới (`6b105b8bb72a9dd2c64d96a8`) bị Netlify tự động bỏ qua do hạn mức credit miễn phí (`Skipped due to account credit usage exceeded`). Bản production đang chạy (`6b10538d547b5cbe904a8702`) tại `https://lucid-fashion-boutique.netlify.app` vẫn hoạt động bình thường với `121` sản phẩm / `16` thương hiệu từ Supabase `LUCID`.
+
+## 8. Kiểm thử 10 Cải tiến UX Storefront, Ví Voucher & Chuyển đổi Deploy Vercel (`2026-12-03`)
+
+| Hạng mục kiểm thử thực tế | Kết quả | Bằng chứng đo thực tế |
+| --- | :---: | --- |
+| **Backend Lint & Full Suite (kèm `saved_vouchers_flashsale_search.test.js`)** | **PASS** | `npm --prefix backend run lint` (`0` lỗi); `npm --prefix backend test` → **8 suites, `27 / 27` PASS** (`22.14s`) trên `lucid_test`. |
+| **Frontend Lint, Vite Build & Unit Tests** | **PASS** | `npm --prefix frontend run lint` (`0` lỗi); `vite build` (`2,835` modules, `882ms`); `npm --prefix frontend test` → **4 suites, `12 / 12` PASS** (gồm test thông báo `'Lỗi mạng. Vui lòng thử lại !'` và cấu hình Vercel). |
+| **Vercel Serverless Entrypoint & Supabase Security** | **PASS** | `api/index.mjs` import sạch (`VERCEL_HANDLER_TYPE=function`); migration `010_user_saved_vouchers.sql` áp dụng trên local + Supabase `pedlnlxjntiyilhfaium`; `get_advisors(security)` = **`0` lints**. |
+| **Playwright Chromium E2E & Visual Verification (`1440px` & `375px`)** | **PASS** | Header bỏ banner ship + `TRANG CHỦ` trước `BỘ SƯU TẬP`; Footer Hà Nội `24/7` + email mới; Brand Banner Slider chuyển mượt `Nike → Adidas → Prada` (`04 / 07`); Flash Sale **`10 / 10` sản phẩm độc nhất** không lặp; Scroll-to-top `scrollY: 1200 → 0` (Flash Sale) & `2164 → 0` (Pagination `Sau`); Tìm `"áo thun"` trả `5` sản phẩm Áo Thun (`0` Cardigan/Áo Len); Đăng ký mới → Lưu voucher ở `/account/vouchers` → Chọn `LUCID10` từ combobox `/checkout` (`Đã áp dụng voucher LUCID10`, giảm `-75.650 ₫`); Mobile `375px` `overflow = false`, `brokenImages = []`, `consoleErrors = []`. |

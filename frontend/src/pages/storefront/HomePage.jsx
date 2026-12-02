@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Zap, Truck, ShieldCheck, RotateCcw } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Zap, Truck, ShieldCheck, RotateCcw } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
@@ -35,6 +35,213 @@ const SPOTLIGHT_TILES = [
     img: 'https://cdn.dummyjson.com/product-images/mens-watches/longines-master-collection/1.webp',
   },
 ];
+
+const BRAND_SLIDES = [
+  {
+    id: 'nike',
+    label: 'Nike',
+    eyebrow: 'Athletic Heritage • Performance Edit',
+    title: 'Nike',
+    description:
+      'Biểu tượng thời trang thể thao toàn cầu với các thiết kế Air Jordan 1, Air Max 90, Dunk và áo khoác năng động.',
+    primaryCta: { label: 'Khám phá Nike', to: '/products?brand=nike' },
+    secondaryCta: { label: 'Bộ sưu tập Giày', to: '/products?category=giay-dep' },
+    img: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=1600&q=85',
+  },
+  {
+    id: 'adidas',
+    label: 'Adidas',
+    eyebrow: 'Originals Archive • Streetwear Icon',
+    title: 'Adidas',
+    description:
+      'Tinh thần di sản Ba Sọc với Samba, Stan Smith, Gazelle và dòng athleisure tối giản cho nhịp sống đô thị.',
+    primaryCta: { label: 'Khám phá Adidas', to: '/products?brand=adidas' },
+    secondaryCta: { label: 'Tất cả thương hiệu', to: '/brands' },
+    img: 'https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=1600&q=85',
+  },
+  {
+    id: 'the-north-face',
+    label: 'The North Face',
+    eyebrow: 'Technical Outerwear • All-Weather',
+    title: 'The North Face',
+    description:
+      'Áo khoác giữ ấm Gore-Tex, parka ba lớp và phụ kiện dã ngoại hiệu năng cao bền bỉ qua mọi điều kiện thời tiết.',
+    primaryCta: { label: 'Khám phá The North Face', to: '/products?brand=the-north-face' },
+    secondaryCta: { label: 'Áo khoác & Parka', to: '/products?category=ao-khoac' },
+    img: 'https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=1600&q=85',
+  },
+  {
+    id: 'prada',
+    label: 'Prada',
+    eyebrow: 'Italian Minimalism • Milan Atelier',
+    title: 'Prada',
+    description:
+      'Ngôn ngữ thiết kế Ý đương đại với túi da Saffiano, kính mát tinh xảo và trang phục may đo sang trọng tối giản.',
+    primaryCta: { label: 'Khám phá Prada', to: '/products?brand=prada' },
+    secondaryCta: { label: 'Túi xách Tuyển chọn', to: '/products?category=tui-xach' },
+    img: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=1600&q=85',
+  },
+  {
+    id: 'burberry',
+    label: 'Burberry',
+    eyebrow: 'British Heritage • Tailored Luxury',
+    title: 'Burberry',
+    description:
+      'Di sản thời trang Anh Quốc nổi bật với áo khoác trench coat cấu trúc sắc nét, len dệt cổ điển và sắc thái tinh tế.',
+    primaryCta: { label: 'Khám phá Burberry', to: '/products?brand=burberry' },
+    secondaryCta: { label: 'Thời trang Nữ', to: '/products?gender=WOMEN' },
+    img: 'https://images.unsplash.com/photo-1539533018447-63fcce2678e3?auto=format&fit=crop&w=1600&q=85',
+  },
+  {
+    id: 'ralph-lauren-lacoste',
+    label: 'Ralph Lauren • Lacoste',
+    eyebrow: 'Timeless Preppy • Smart Casual',
+    title: 'Ralph Lauren & Lacoste',
+    description:
+      'Phong thái thanh lịch vượt thời gian từ áo polo piqué thoáng khí, sơ mi poplin đến trang phục dạo phố chuẩn mực.',
+    primaryCta: { label: 'Khám phá Ralph Lauren', to: '/products?brand=ralph-lauren' },
+    secondaryCta: { label: 'Khám phá Lacoste', to: '/products?brand=lacoste' },
+    img: 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=1600&q=85',
+  },
+  {
+    id: 'new-balance-hugo-boss',
+    label: 'New Balance • Hugo Boss',
+    eyebrow: 'Crafted Modern • Work & Weekend',
+    title: 'New Balance & Hugo Boss',
+    description:
+      'Giao điểm giữa thủ công sneaker cổ điển 550/2002R và âu phục cấu trúc chuẩn Đức cho ngày làm việc lẫn cuối tuần.',
+    primaryCta: { label: 'Khám phá New Balance', to: '/products?brand=new-balance' },
+    secondaryCta: { label: 'Khám phá Hugo Boss', to: '/products?brand=hugo-boss' },
+    img: 'https://images.unsplash.com/photo-1614252235316-8c857d38b5f4?auto=format&fit=crop&w=1600&q=85',
+  },
+];
+
+function BrandBannerSlider() {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  const total = BRAND_SLIDES.length;
+  const goPrev = () => setActiveIndex((idx) => (idx - 1 + total) % total);
+  const goNext = () => setActiveIndex((idx) => (idx + 1) % total);
+
+  useEffect(() => {
+    if (paused) return undefined;
+    const timer = window.setInterval(() => {
+      setActiveIndex((idx) => (idx + 1) % total);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [paused, total]);
+
+  const current = BRAND_SLIDES[activeIndex];
+
+  return (
+    <section
+      aria-roledescription="carousel"
+      aria-label="Banner thương hiệu thời trang tại LUCID"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      className="relative mt-16 overflow-hidden bg-ink text-canvas"
+    >
+      {/* Background images with smooth cross-fade */}
+      <div className="absolute inset-0">
+        {BRAND_SLIDES.map((slide, idx) => (
+          <img
+            key={slide.id}
+            src={optimizeImageUrl(slide.img, { width: 1440, quality: 75 })}
+            onError={handleOptimizedImageError(slide.img)}
+            alt={`Banner thương hiệu ${slide.title} tại LUCID`}
+            loading={idx === 0 ? 'eager' : 'lazy'}
+            decoding="async"
+            aria-hidden={idx !== activeIndex}
+            className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ${
+              idx === activeIndex ? 'opacity-50' : 'opacity-0'
+            }`}
+          />
+        ))}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/55 to-black/75"
+        />
+      </div>
+
+      {/* Prev / Next Controls */}
+      <button
+        type="button"
+        onClick={goPrev}
+        aria-label="Banner thương hiệu trước"
+        className="absolute top-1/2 left-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-canvas/35 bg-black/40 text-canvas backdrop-blur-sm transition-colors hover:border-bronze hover:bg-black/70 hover:text-bronze sm:left-6"
+      >
+        <ChevronLeft className="h-5 w-5" />
+      </button>
+      <button
+        type="button"
+        onClick={goNext}
+        aria-label="Banner thương hiệu tiếp theo"
+        className="absolute top-1/2 right-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-canvas/35 bg-black/40 text-canvas backdrop-blur-sm transition-colors hover:border-bronze hover:bg-black/70 hover:text-bronze sm:right-6"
+      >
+        <ChevronRight className="h-5 w-5" />
+      </button>
+
+      {/* Slide Content */}
+      <div className="relative z-10 mx-auto flex min-h-[430px] max-w-7xl flex-col items-center justify-center px-14 py-16 text-center sm:min-h-[470px] sm:px-20 lg:py-20">
+        <p className="text-[11px] font-medium tracking-[0.28em] text-bronze uppercase">
+          {current.eyebrow}
+        </p>
+        <h2 className="mt-3 max-w-2xl font-serif text-4xl font-semibold text-canvas sm:text-5xl lg:text-6xl">
+          {current.title}
+        </h2>
+        <p className="mt-4 max-w-xl text-sm leading-relaxed text-neutral-200 sm:text-base">
+          {current.description}
+        </p>
+
+        <div className="mt-7 flex flex-wrap justify-center gap-3">
+          <Link to={current.primaryCta.to}>
+            <Button variant="bronze" size="lg">
+              {current.primaryCta.label}
+            </Button>
+          </Link>
+          <Link to={current.secondaryCta.to}>
+            <Button
+              variant="secondary"
+              size="lg"
+              className="border-canvas/70 bg-black/30 text-canvas hover:bg-canvas hover:text-ink"
+            >
+              {current.secondaryCta.label}
+            </Button>
+          </Link>
+        </div>
+
+        {/* Brand Pills & Counter */}
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
+          {BRAND_SLIDES.map((slide, idx) => {
+            const active = idx === activeIndex;
+            return (
+              <button
+                key={slide.id}
+                type="button"
+                aria-label={`Xem banner ${slide.label}`}
+                aria-current={active ? 'true' : undefined}
+                onClick={() => setActiveIndex(idx)}
+                className={`border px-3 py-1.5 text-[11px] font-medium tracking-[0.12em] uppercase transition-colors ${
+                  active
+                    ? 'border-bronze bg-bronze text-ink'
+                    : 'border-canvas/30 bg-black/30 text-neutral-200 hover:border-canvas/70 hover:text-canvas'
+                }`}
+              >
+                {slide.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-[11px] tracking-[0.2em] text-neutral-300 tabular-nums">
+          {String(activeIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+        </p>
+      </div>
+    </section>
+  );
+}
 
 export function HomePage() {
   const { isAuthenticated, isCustomer } = useAuth();
@@ -126,8 +333,6 @@ export function HomePage() {
 
   const heroImage =
     'https://images.unsplash.com/photo-1539533018447-63fcce2678e3?auto=format&fit=crop&w=1600&q=85';
-  const secondaryBannerImage =
-    'https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=1600&q=85';
 
   return (
     <div>
@@ -242,45 +447,8 @@ export function HomePage() {
         </section>
       )}
 
-      {/* 4. Secondary Full-Bleed Campaign Banner (Sportwear & Outerwear) */}
-      <section className="relative mt-16 overflow-hidden bg-ink text-canvas">
-        <img
-          src={optimizeImageUrl(secondaryBannerImage, { width: 1440, quality: 75 })}
-          onError={handleOptimizedImageError(secondaryBannerImage)}
-          alt="Outerwear và Sneaker Đa Thương Hiệu tại LUCID"
-          loading="lazy"
-          decoding="async"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-50"
-        />
-        <div className="relative mx-auto flex max-w-7xl flex-col items-center px-4 py-20 text-center sm:px-6 lg:px-8 lg:py-24">
-          <p className="text-[11px] font-medium tracking-[0.28em] text-bronze uppercase">
-            Streetwear &amp; Outerwear Edit
-          </p>
-          <h2 className="mt-3 max-w-2xl font-serif text-3xl font-semibold text-canvas sm:text-5xl">
-            Nike • Adidas • The North Face
-          </h2>
-          <p className="mt-3 max-w-xl text-sm text-neutral-200">
-            Khoảng giá minh bạch, kiểm soát tồn thực từng phiên bản màu và kích cỡ. Nhập mã{' '}
-            <span className="font-semibold tracking-wider text-bronze">LUCID10</span> để được giảm 10% khi thanh toán.
-          </p>
-          <div className="mt-7 flex flex-wrap justify-center gap-3">
-            <Link to="/products?category=ao-khoac">
-              <Button variant="bronze" size="lg">
-                Áo khoác &amp; Parka
-              </Button>
-            </Link>
-            <Link to="/products?category=giay-dep">
-              <Button
-                variant="secondary"
-                size="lg"
-                className="border-canvas/70 bg-black/30 text-canvas hover:bg-canvas hover:text-ink"
-              >
-                Bộ sưu tập Giày
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </section>
+      {/* 4. Multi-Brand Editorial Banner Slider */}
+      <BrandBannerSlider />
 
       {/* 5. Active Flash Sale Strip */}
       {flashSales.length > 0 && (
@@ -310,12 +478,15 @@ export function HomePage() {
                     : Math.max(0, orig - Number(fs.discountValue || fs.discount_value));
                 return (
                   <Link
-                    key={`${fs.promotionId}-${fs.variantId}`}
+                    key={`${fs.promotionId}-${fs.productId || fs.variantId}`}
                     to={`/products/${fs.slug || fs.productSlug || fs.product_slug}`}
                     className="group flex flex-col justify-between border border-white/15 bg-white/5 p-4 transition-colors hover:border-bronze"
                   >
                     <div>
-                      <p className="text-[10px] tracking-widest text-bronze uppercase">{fs.sku}</p>
+                      <p className="text-[10px] tracking-widest text-bronze uppercase">
+                        {fs.brandName || fs.sku}
+                        {Number(fs.variantCount) > 1 ? ` • ${fs.variantCount} phiên bản` : ''}
+                      </p>
                       <h3 className="mt-1 line-clamp-2 font-serif text-lg font-medium text-canvas">
                         {fs.productName || fs.product_name}
                       </h3>

@@ -6,7 +6,7 @@ const backendRoot = import.meta.url
   ? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
   : process.cwd();
 
-if (!process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
+if (!process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME && !process.env.VERCEL) {
   dotenv.config({ path: path.join(backendRoot, '.env'), quiet: true });
 }
 
@@ -33,12 +33,29 @@ if (isProduction) {
   }
 }
 
-const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const isServerless = Boolean(
+  process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL
+);
 const dbSslEnabled = process.env.DB_SSL === 'true';
 const dbSslRejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false';
 const cookieSameSite = ['lax', 'strict', 'none'].includes((process.env.COOKIE_SAME_SITE || '').toLowerCase())
   ? process.env.COOKIE_SAME_SITE.toLowerCase()
   : 'lax';
+
+const configuredCorsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const vercelAutoOrigins = process.env.VERCEL
+  ? [
+      process.env.VERCEL_URL,
+      process.env.VERCEL_BRANCH_URL,
+      process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    ]
+      .filter(Boolean)
+      .map((host) => (host.startsWith('http') ? host : `https://${host}`))
+  : [];
 
 export const env = {
   backendRoot,
@@ -47,10 +64,7 @@ export const env = {
   isProduction,
   isServerless,
   port: parseIntOrDefault(process.env.PORT, 4000),
-  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean),
+  corsOrigins: Array.from(new Set([...configuredCorsOrigins, ...vercelAutoOrigins])),
   cookie: {
     sameSite: cookieSameSite,
   },

@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { getStore } from '@netlify/blobs';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/errors.js';
 
@@ -77,12 +76,13 @@ async function uploadToCloudinary(buffer, detected) {
 const NETLIFY_BLOB_STORE_NAME = 'lucid-product-uploads';
 const SAFE_UPLOAD_KEY_REGEX = /^[a-f0-9-]{8,64}\.(jpg|png|webp)$/i;
 
-function getNetlifyBlobStore() {
+async function getNetlifyBlobStore() {
+  const { getStore } = await import('@netlify/blobs');
   return getStore({ name: NETLIFY_BLOB_STORE_NAME });
 }
 
 async function uploadToNetlifyBlobs(buffer, detected) {
-  const store = getNetlifyBlobStore();
+  const store = await getNetlifyBlobStore();
   const key = `${crypto.randomUUID()}${detected.ext}`;
   const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
   await store.set(key, arrayBuffer, {
@@ -94,12 +94,64 @@ async function uploadToNetlifyBlobs(buffer, detected) {
   };
 }
 
+function getSupabaseStorageConfig() {
+  const baseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'lucid-uploads';
+  if (!baseUrl || !serviceKey) {
+    throw new AppError(
+      500,
+      'STORAGE_NOT_CONFIGURED',
+      'Thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY cho chế độ STORAGE_DRIVER=supabase.'
+    );
+  }
+  return { baseUrl, serviceKey, bucket };
+}
+
+async function uploadToSupabaseStorage(buffer, detected) {
+  const { baseUrl, serviceKey, bucket } = getSupabaseStorageConfig();
+  const key = `${crypto.randomUUID()}${detected.ext}`;
+  const response = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${key}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${serviceKey}`,
+      apikey: serviceKey,
+      'Content-Type': detected.mime,
+      'x-upsert': 'true',
+    },
+    body: buffer,
+  });
+  if (!response.ok) {
+    throw new AppError(502, 'STORAGE_UPLOAD_FAILED', 'Tải ảnh lên Supabase Storage thất bại.');
+  }
+  return {
+    url: `/api/v1/uploads/${key}`,
+    mime: detected.mime,
+  };
+}
+
 export async function readUploadedImage(key) {
   if (!key || !SAFE_UPLOAD_KEY_REGEX.test(key)) {
     return null;
   }
+  if (env.storage.driver === 'supabase') {
+    const { baseUrl, serviceKey, bucket } = getSupabaseStorageConfig();
+    const response = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${key}`, {
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+      },
+    });
+    if (!response.ok) return null;
+    const buffer = Buffer.from(await response.arrayBuffer());
+    const detected = detectImageType(buffer);
+    return {
+      buffer,
+      mime: response.headers.get('content-type') || detected?.mime || 'application/octet-stream',
+    };
+  }
   if (env.storage.driver === 'netlify-blobs') {
-    const store = getNetlifyBlobStore();
+    const store = await getNetlifyBlobStore();
     const entry = await store.getWithMetadata(key, { type: 'arrayBuffer' });
     if (entry === null) return null;
     return {
@@ -135,6 +187,9 @@ export async function saveProductImage(file) {
   if (env.storage.driver === 'cloudinary') {
     return uploadToCloudinary(file.buffer, detected);
   }
+  if (env.storage.driver === 'supabase') {
+    return uploadToSupabaseStorage(file.buffer, detected);
+  }
   if (env.storage.driver === 'netlify-blobs') {
     return uploadToNetlifyBlobs(file.buffer, detected);
   }
@@ -151,10 +206,24 @@ export async function saveProductImage(file) {
 
 export async function removeLocalImageIfOwned(imageUrl) {
   if (!imageUrl) return;
+  if (env.storage.driver === 'supabase' && imageUrl.startsWith('/api/v1/uploads/')) {
+    const key = path.basename(imageUrl);
+    if (SAFE_UPLOAD_KEY_REGEX.test(key)) {
+      const { baseUrl, serviceKey, bucket } = getSupabaseStorageConfig();
+      await fetch(`${baseUrl}/storage/v1/object/${bucket}/${key}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${serviceKey}`,
+          apikey: serviceKey,
+        },
+      }).catch(() => {});
+    }
+    return;
+  }
   if (env.storage.driver === 'netlify-blobs' && imageUrl.startsWith('/api/v1/uploads/')) {
     const key = path.basename(imageUrl);
     if (SAFE_UPLOAD_KEY_REGEX.test(key)) {
-      const store = getNetlifyBlobStore();
+      const store = await getNetlifyBlobStore();
       await store.delete(key).catch(() => {});
     }
     return;

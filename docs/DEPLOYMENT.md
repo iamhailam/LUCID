@@ -1,6 +1,34 @@
-# LUCID — Triển khai bản Production HTTPS (T30 — Đã hoàn tất)
+# LUCID — Triển khai bản Production HTTPS (Vercel Full-Stack + Supabase `LUCID`)
 
-## 0. Môi trường Production Đang Chạy Thực Tế (`2026-12-02`)
+## 0. Kiến trúc Triển khai Khuyến nghị Mới: Vercel Full-Stack + Supabase (`2026-12-03`)
+
+Từ ngày `2026-12-03`, LUCID hỗ trợ triển khai trọn gói **Frontend + Backend API cùng origin** trực tiếp trên **Vercel** (thay thế Netlify khi hết credit miễn phí), kết nối tới **Supabase PostgreSQL 17.12** (Organization `LUCID`, project `pedlnlxjntiyilhfaium`, Singapore `ap-southeast-1`):
+
+| Thành phần | Nền tảng | Cấu hình trong Repo |
+| --- | --- | --- |
+| **Storefront + Admin (Vite SPA)** | **Vercel Static Hosting** | Root `vercel.json` (`buildCommand: npm --prefix frontend run build`, `outputDirectory: frontend/dist`) |
+| **Express 5 REST API (`/api/v1/*`)** | **Vercel Serverless Functions** | `api/index.mjs` export trực tiếp `createApp()` từ `backend/src/app.js`; rewrite `/api/(.*)` và `/uploads/(.*)` → `/api/index.mjs` |
+| **Cơ sở dữ liệu PostgreSQL 17.12** | **Supabase** (`LUCID` / `pedlnlxjntiyilhfaium`) | 39 bảng (gồm `010_user_saved_vouchers.sql`), 10 views (`security_invoker = true`), RLS toàn bộ bảng (`Security Advisors = 0 lints`) |
+| **Lưu trữ ảnh upload sản phẩm** | **Supabase Storage** hoặc **Cloudinary** | `STORAGE_DRIVER=supabase` (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET=lucid-uploads`) hoặc `STORAGE_DRIVER=cloudinary` |
+
+- **Cài đặt trên Vercel Project (Deploy từ gốc Repository — Root Directory để trống `.`)**:
+  - `Framework Preset`: **Other** (`vercel.json` tự khai báo `installCommand`, `buildCommand`, `outputDirectory`, `functions`, `rewrites`, `headers`).
+  - **Environment Variables bắt buộc trên Vercel** (Production & Preview, không commit secret vào Git):
+    - `NODE_ENV=production`
+    - `TZ=Asia/Ho_Chi_Minh`
+    - `DATABASE_URL` (Supabase Supavisor `:6543` với role hạn quyền `lucid_app`)
+    - `DB_SSL=true`
+    - `DB_SSL_REJECT_UNAUTHORIZED=false`
+    - `DB_POOL_MAX=5`
+    - `COOKIE_SAME_SITE=lax`
+    - `CORS_ORIGIN=https://<domain-vercel-cua-ban>.vercel.app` *(backend tự động cho phép thêm `VERCEL_URL`, `VERCEL_BRANCH_URL` và `VERCEL_PROJECT_PRODUCTION_URL`)*
+    - `JWT_ACCESS_SECRET` (>= 32 ký tự ngẫu nhiên, khác refresh secret)
+    - `JWT_REFRESH_SECRET` (>= 32 ký tự ngẫu nhiên)
+    - `STORAGE_DRIVER=supabase` *(cùng `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET=lucid-uploads`)* hoặc `STORAGE_DRIVER=cloudinary`.
+
+---
+
+## 0.1. Môi trường Netlify trước đây (`2026-12-02`)
 
 | Thành phần | Nền tảng | Định danh / URL công khai |
 | --- | --- | --- |

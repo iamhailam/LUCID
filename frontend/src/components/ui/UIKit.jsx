@@ -306,6 +306,12 @@ export function ErrorState({ message = 'Không thể tải dữ liệu.', onRetr
 export function Pagination({ pagination, onPageChange }) {
   if (!pagination || pagination.totalPages <= 1) return null;
   const { page, totalPages, total } = pagination;
+  const goTo = (nextPage) => {
+    onPageChange(nextPage);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
   return (
     <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5 text-xs text-muted-strong">
       <span>
@@ -316,7 +322,7 @@ export function Pagination({ pagination, onPageChange }) {
           variant="secondary"
           size="xs"
           disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
+          onClick={() => goTo(page - 1)}
           aria-label="Trang trước"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -326,7 +332,7 @@ export function Pagination({ pagination, onPageChange }) {
           variant="secondary"
           size="xs"
           disabled={page >= totalPages}
-          onClick={() => onPageChange(page + 1)}
+          onClick={() => goTo(page + 1)}
           aria-label="Trang sau"
         >
           Sau

@@ -5,37 +5,42 @@ const NETLIFY_ALLOWED_HOSTS = new Set([
   'upload.wikimedia.org',
 ]);
 
-function isLocalBrowserHost() {
-  if (typeof window === 'undefined') return true;
-  const host = window.location.hostname;
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+function isNetlifyHosted() {
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.endsWith('.netlify.app');
 }
 
 /**
- * Định tuyến ảnh từ nguồn ngoài qua Netlify Image CDN ở môi trường production
- * để tự động nén WebP/AVIF, resize đúng kích thước hiển thị và tránh rate-limit
- * từ các nguồn ảnh bên thứ ba (như Wikimedia Commons).
+ * Tối ưu đường dẫn ảnh theo nền tảng deploy:
+ * - Trên Netlify: dùng Netlify Image CDN (/.netlify/images) nén WebP.
+ * - Trên Vercel / Localhost: tối ưu trực tiếp tham số kích thước/WebP cho Unsplash CDN
+ *   và giữ nguyên đường dẫn đã xác minh cho các CDN khác (tránh 404 /.netlify/images trên Vercel).
  */
 export function optimizeImageUrl(rawUrl, { width = 540, quality = 75 } = {}) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
   if (rawUrl.startsWith('/') || rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')) {
     return rawUrl;
   }
-  if (isLocalBrowserHost()) {
-    return rawUrl;
-  }
   try {
     const parsed = new URL(rawUrl);
-    if (!NETLIFY_ALLOWED_HOSTS.has(parsed.hostname)) {
-      return rawUrl;
+    if (isNetlifyHosted() && NETLIFY_ALLOWED_HOSTS.has(parsed.hostname)) {
+      const params = new URLSearchParams({
+        url: rawUrl,
+        w: String(width),
+        q: String(quality),
+        fm: 'webp',
+      });
+      return `/.netlify/images?${params.toString()}`;
     }
-    const params = new URLSearchParams({
-      url: rawUrl,
-      w: String(width),
-      q: String(quality),
-      fm: 'webp',
-    });
-    return `/.netlify/images?${params.toString()}`;
+    if (parsed.hostname === 'images.unsplash.com') {
+      parsed.searchParams.set('auto', 'format');
+      parsed.searchParams.set('fit', 'crop');
+      parsed.searchParams.set('w', String(width));
+      parsed.searchParams.set('q', String(quality));
+      parsed.searchParams.set('fm', 'webp');
+      return parsed.toString();
+    }
+    return rawUrl;
   } catch {
     return rawUrl;
   }

@@ -137,11 +137,12 @@ async function seedDemoOperations() {
     ]);
   }
 
-  // 2b. FLASH_SALE
+  // 2b. FLASH_SALE (gắn nhiều sản phẩm đa dạng thương hiệu để hiển thị phong phú, không lặp lại)
   const fsCheck = await pool.query(
     "SELECT promotion_id FROM promotions WHERE name IN ('Flash Sale Cuối Tuần 25%', '[Mẫu] Flash Sale Cuối Tuần 25%')"
   );
-  if (fsCheck.rowCount === 0 && allVariants.length >= 24) {
+  let fsPromoId = fsCheck.rows[0]?.promotion_id || null;
+  if (!fsPromoId && allVariants.length >= 24) {
     await withTransaction(async (client) => {
       const pRes = await client.query(
         `INSERT INTO promotions (name, description, type, discount_type, discount_value, min_order_value, start_at, end_at, priority, status, created_by)
@@ -149,18 +150,38 @@ async function seedDemoOperations() {
          RETURNING promotion_id`,
         [startAt, endAt, promoUserId]
       );
-      for (const v of allVariants.slice(12, 24)) {
-        await client.query(
-          'INSERT INTO promotion_products (promotion_id, variant_id, quantity_limit) VALUES ($1, $2, 15)',
-          [pRes.rows[0].promotion_id, v.variant_id]
-        );
-      }
+      fsPromoId = pRes.rows[0].promotion_id;
     });
     console.log('[seedDemoOps] Created sample FLASH_SALE promotion.');
-  } else if (fsCheck.rowCount > 0) {
-    await pool.query("UPDATE promotions SET name = 'Flash Sale Cuối Tuần 25%' WHERE promotion_id = $1", [
-      fsCheck.rows[0].promotion_id,
-    ]);
+  } else if (fsPromoId) {
+    await pool.query("UPDATE promotions SET name = 'Flash Sale Cuối Tuần 25%' WHERE promotion_id = $1", [fsPromoId]);
+  }
+  if (fsPromoId) {
+    const fsSlugs = [
+      'ao-thun-ribbed-nu-solaire',
+      'nike-air-jordan-1-red-black',
+      'adidas-samba-originals-black',
+      'tnf-mountain-light-triclimate-black',
+      'prada-saffiano-galleria-pastel',
+      'burberry-heritage-forest-overcoat',
+      'new-balance-2002r-suede-taupe',
+      'lacoste-striped-pique-polo',
+    ];
+    const fsVars = await pool.query(
+      `SELECT pv.variant_id
+       FROM product_variants pv
+       JOIN products p ON p.product_id = pv.product_id
+       WHERE p.slug = ANY($1::text[]) AND pv.status = 'ACTIVE'`,
+      [fsSlugs]
+    );
+    for (const row of fsVars.rows) {
+      await pool.query(
+        `INSERT INTO promotion_products (promotion_id, variant_id, quantity_limit)
+         VALUES ($1, $2, 15)
+         ON CONFLICT (promotion_id, variant_id) DO NOTHING`,
+        [fsPromoId, row.variant_id]
+      );
+    }
   }
 
   // 2c. BUY_X_GET_Y
@@ -215,6 +236,65 @@ async function seedDemoOperations() {
     await pool.query("UPDATE promotions SET name = 'Mã Voucher Khai Trương LUCID10' WHERE promotion_id = $1", [
       vCheck.rows[0].promotion_id,
     ]);
+  }
+
+  // 2d-extra. Thêm 2 voucher hoạt động để khách lưu vào ví voucher & chọn combobox khi thanh toán
+  const extraVouchers = [
+    {
+      code: 'WELCOME50K',
+      name: 'Ưu đãi Thành Viên Mới 50.000đ',
+      desc: 'Giảm trực tiếp 50.000 VND cho đơn từ 500.000 VND.',
+      discountType: 'FIXED_AMOUNT',
+      discountValue: 50000.0,
+      minOrder: 500000.0,
+      maxDiscount: null,
+    },
+    {
+      code: 'LUCID15',
+      name: 'Ưu đãi Đặc Quyền LUCID15',
+      desc: 'Giảm 15% tối đa 500.000 VND cho đơn từ 2.000.000 VND.',
+      discountType: 'PERCENT',
+      discountValue: 15.0,
+      minOrder: 2000000.0,
+      maxDiscount: 500000.0,
+    },
+  ];
+  for (const ev of extraVouchers) {
+    const exV = await pool.query('SELECT voucher_id FROM vouchers WHERE code = $1', [ev.code]);
+    if (exV.rowCount === 0) {
+      await withTransaction(async (client) => {
+        const pRes = await client.query(
+          `INSERT INTO promotions (name, description, type, discount_type, discount_value, min_order_value, max_discount, start_at, end_at, usage_limit, per_user_limit, priority, status, created_by)
+           VALUES ($1, $2, 'VOUCHER', $3, $4, $5, $6, $7, $8, 200, 5, 35, 'ACTIVE', $9)
+           RETURNING promotion_id`,
+          [ev.name, ev.desc, ev.discountType, ev.discountValue, ev.minOrder, ev.maxDiscount, startAt, endAt, promoUserId]
+        );
+        await client.query(
+          `INSERT INTO vouchers (promotion_id, code, usage_limit, status)
+           VALUES ($1, $2, 200, 'ACTIVE')`,
+          [pRes.rows[0].promotion_id, ev.code]
+        );
+      });
+      console.log(`[seedDemoOps] Created sample VOUCHER ${ev.code}.`);
+    }
+  }
+
+  // 2d-wallet. Lưu sẵn voucher mẫu cho khách hàng mẫu (idempotent)
+  const demoCustomers = await pool.query(
+    "SELECT user_id FROM users WHERE email IN ('customer1@lucid.local', 'customer2@lucid.local')"
+  );
+  const seedVoucherRows = await pool.query(
+    "SELECT voucher_id FROM vouchers WHERE code IN ('LUCID10', 'WELCOME50K')"
+  );
+  for (const cu of demoCustomers.rows) {
+    for (const vr of seedVoucherRows.rows) {
+      await pool.query(
+        `INSERT INTO user_saved_vouchers (user_id, voucher_id)
+         VALUES ($1, $2)
+         ON CONFLICT (user_id, voucher_id) DO NOTHING`,
+        [cu.user_id, vr.voucher_id]
+      );
+    }
   }
 
   // 2e. FREE_SHIPPING

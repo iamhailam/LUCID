@@ -38,6 +38,21 @@ export async function listPublicBrands() {
   }));
 }
 
+const VI_UPPER = 'ÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬĐÉÈẺẼẸÊẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÚÙỦŨỤƯỨỪỬỮỰÝỲỶỸỴ';
+const VI_LOWER = 'áàảãạăắằẳẵặâấầẩẫậđéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵ';
+const VI_ALL_ACCENTS = `${VI_UPPER}${VI_LOWER}`;
+const VI_ASCII_LOWER =
+  'aaaaaaaaaaaaaaaaadeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyy' +
+  'aaaaaaaaaaaaaaaaadeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyy';
+
+function sqlViLower(column) {
+  return `LOWER(translate(${column}, '${VI_UPPER}', '${VI_LOWER}'))`;
+}
+
+function sqlViFold(column) {
+  return `LOWER(translate(${column}, '${VI_ALL_ACCENTS}', '${VI_ASCII_LOWER}'))`;
+}
+
 export async function listPublicProducts({
   search,
   category,
@@ -56,8 +71,18 @@ export async function listPublicProducts({
   const conds = [`p.status = 'ACTIVE'`, `c.status = 'ACTIVE'`, `b.status = 'ACTIVE'`];
 
   if (search) {
-    params.push(`%${search.trim().toLowerCase()}%`);
-    conds.push(`(LOWER(p.name) LIKE $${params.length} OR LOWER(b.name) LIKE $${params.length} OR LOWER(c.name) LIKE $${params.length})`);
+    const cleaned = search.trim().toLowerCase();
+    const isAsciiOnly = /^[\x20-\x7e]+$/.test(cleaned);
+    params.push(`%${cleaned}%`);
+    if (isAsciiOnly) {
+      conds.push(
+        `(${sqlViFold('p.name')} LIKE $${params.length} OR ${sqlViFold('b.name')} LIKE $${params.length})`
+      );
+    } else {
+      conds.push(
+        `(${sqlViLower('p.name')} LIKE $${params.length} OR ${sqlViLower('b.name')} LIKE $${params.length})`
+      );
+    }
   }
   if (category) {
     params.push(category.trim());
@@ -287,18 +312,28 @@ export async function listActiveFlashSales() {
   const res = await pool.query(
     `SELECT pr.promotion_id, pr.name, pr.discount_type, pr.discount_value, pr.max_discount,
             pr.start_at, pr.end_at,
-            pp.variant_id, pp.quantity_limit, pp.quantity_used,
-            pv.sku, pv.selling_price, p.product_id, p.name AS product_name, p.slug,
+            p.product_id, p.name AS product_name, p.slug,
+            b.name AS brand_name,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id
              ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS primary_image_url,
-            inv.quantity_available
+            MIN(pv.variant_id)::text AS variant_id,
+            MIN(pv.sku) AS sku,
+            MIN(pv.selling_price) AS selling_price,
+            COUNT(DISTINCT pv.variant_id)::int AS variant_count,
+            COALESCE(SUM(inv.quantity_available), 0)::int AS quantity_available,
+            CASE WHEN BOOL_OR(pp.quantity_limit IS NULL) THEN NULL
+                 ELSE SUM(pp.quantity_limit)::int END AS quantity_limit,
+            COALESCE(SUM(pp.quantity_used), 0)::int AS quantity_used
      FROM promotions pr
      JOIN promotion_products pp ON pp.promotion_id = pr.promotion_id
      JOIN product_variants pv ON pv.variant_id = pp.variant_id AND pv.status = 'ACTIVE'
      JOIN products p ON p.product_id = pv.product_id AND p.status = 'ACTIVE'
+     JOIN brands b ON b.brand_id = p.brand_id AND b.status = 'ACTIVE'
      JOIN inventory inv ON inv.variant_id = pv.variant_id
      WHERE pr.type = 'FLASH_SALE' AND pr.status = 'ACTIVE' AND NOW() BETWEEN pr.start_at AND pr.end_at
-     ORDER BY pr.end_at ASC, pr.promotion_id ASC`
+     GROUP BY pr.promotion_id, pr.name, pr.discount_type, pr.discount_value, pr.max_discount,
+              pr.start_at, pr.end_at, p.product_id, p.name, p.slug, b.name
+     ORDER BY pr.end_at ASC, p.product_id DESC`
   );
   return res.rows.map((r) => ({
     promotionId: r.promotion_id,
@@ -310,11 +345,13 @@ export async function listActiveFlashSales() {
     endAt: r.end_at,
     productId: r.product_id,
     productName: r.product_name,
+    brandName: r.brand_name,
     slug: r.slug,
     productSlug: r.slug,
     primaryImageUrl: r.primary_image_url,
     variantId: r.variant_id,
     sku: r.sku,
+    variantCount: r.variant_count,
     sellingPrice: r.selling_price,
     availableQuantity: r.quantity_available,
     quantityLimit: r.quantity_limit,

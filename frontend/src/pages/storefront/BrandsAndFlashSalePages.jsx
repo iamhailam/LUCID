@@ -156,7 +156,7 @@ export function FlashSalePage() {
 
               return (
                 <Link
-                  key={`${item.promotionId}-${item.variantId}`}
+                  key={`${item.promotionId}-${item.productId || item.variantId}`}
                   to={`/products/${item.slug || item.productSlug || item.product_slug}`}
                   className="group flex flex-col border border-border bg-canvas transition-colors hover:border-ink"
                 >
@@ -183,7 +183,10 @@ export function FlashSalePage() {
 
                   <div className="flex flex-1 flex-col justify-between p-4">
                     <div>
-                      <p className="text-[11px] tracking-wider text-muted uppercase">{item.sku}</p>
+                      <p className="text-[11px] tracking-wider text-muted uppercase">
+                        {item.brandName || item.sku}
+                        {Number(item.variantCount) > 1 ? ` • ${item.variantCount} phiên bản` : ''}
+                      </p>
                       <h2 className="mt-1 line-clamp-2 font-serif text-lg font-medium text-ink">
                         {item.productName || item.product_name}
                       </h2>

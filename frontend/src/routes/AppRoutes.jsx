@@ -15,6 +15,7 @@ import {
   AccountLayout,
   AccountProfilePage,
   AccountAddressesPage,
+  AccountVouchersPage,
   AccountOrdersPage,
   AccountOrderDetailPage,
   AccountReturnsPage,
@@ -114,6 +115,7 @@ export function AppRoutes() {
         >
           <Route index element={<AccountProfilePage />} />
           <Route path="addresses" element={<AccountAddressesPage />} />
+          <Route path="vouchers" element={<AccountVouchersPage />} />
           <Route path="orders" element={<AccountOrdersPage />} />
           <Route path="orders/:orderId" element={<AccountOrderDetailPage />} />
           <Route path="returns" element={<AccountReturnsPage />} />

@@ -11,6 +11,45 @@ const PROMO_READ_ROLES = ['PROMOTION_STAFF', 'ORDER_STAFF', 'ADMIN'];
 export function createPromotionsRouter() {
   const router = Router();
 
+  // ==================== CUSTOMER SAVED VOUCHER WALLET ====================
+  router.get('/vouchers/saved', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
+    res.status(200).json({ data: await promotionsService.listCustomerSavedVouchers(req.user.userId) });
+  });
+
+  router.get('/vouchers/available', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
+    res.status(200).json({ data: await promotionsService.listAvailableVouchersForCustomer(req.user.userId) });
+  });
+
+  router.post(
+    '/vouchers/saved',
+    authenticate,
+    requireRoles('CUSTOMER'),
+    validate({
+      body: z
+        .object({
+          voucherId: bigIntIdSchema.optional(),
+          code: z.string().trim().min(2).max(50).optional(),
+        })
+        .refine((b) => Boolean(b.voucherId || b.code), {
+          message: 'Cần truyền voucherId hoặc code để lưu voucher.',
+        }),
+    }),
+    async (req, res) => {
+      res.status(201).json(await promotionsService.saveCustomerVoucher(req.user.userId, req.validatedBody));
+    }
+  );
+
+  router.delete(
+    '/vouchers/saved/:voucherId',
+    authenticate,
+    requireRoles('CUSTOMER'),
+    validate({ params: z.object({ voucherId: bigIntIdSchema }) }),
+    async (req, res) => {
+      await promotionsService.removeCustomerSavedVoucher(req.user.userId, req.validatedParams.voucherId);
+      res.status(204).end();
+    }
+  );
+
   router.get('/admin/promotions', authenticate, requireRoles(...PROMO_READ_ROLES), async (req, res) => {
     const pg = parsePagination(req.query);
     res.status(200).json(

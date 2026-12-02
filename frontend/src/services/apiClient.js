@@ -94,7 +94,7 @@ export async function apiRequest(
       body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', 'Không thể kết nối tới máy chủ API. Vui lòng thử lại.');
+    throw new ApiError(0, 'NETWORK_ERROR', 'Lỗi mạng. Vui lòng thử lại !');
   }
 
   if (
@@ -157,7 +157,7 @@ export async function fetchApiStatus(endpoint) {
       status: 0,
       data: {
         code: 'NETWORK_ERROR',
-        message: 'Không thể kết nối tới máy chủ API cục bộ.',
+        message: 'Lỗi mạng. Vui lòng thử lại !',
       },
     };
   }
