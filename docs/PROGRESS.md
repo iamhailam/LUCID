@@ -191,4 +191,5 @@
 - **Xác minh thực tế sau chỉnh sửa cuối**:
   - Backend Lint (`0` lỗi) + Vitest (`24/24 PASS`); Frontend Lint (`0` lỗi) + Vite build (`822ms`) + Vitest (`9/9 PASS`).
   - Headless Chrome CDP (`1440px` & `375px` mobile full-page, `/products`, `/products?brand=nike`, PDP): `0` ảnh lỗi (`brokenCount = 0`).
-  - Live Supabase API (`https://lucid-fashion-boutique.netlify.app/api/v1/products?limit=1`): trả `total = 121`, `inStock = true` (`totalAvailable = 28`). Frontend static bundle mới trên Netlify chờ deploy thủ công do Netlify MCP token đã ngắt sau khi khởi động lại IDE.
+  - Live Supabase API (`https://lucid-fashion-boutique.netlify.app/api/v1/products?limit=1`): trả `total = 121`, `inStock = true` (`totalAvailable = 28`).
+  - Đã deploy bản giao diện Storefront mới trực tiếp lên Netlify production (**Deploy ID `6b10538d547b5cbe904a8702`**) và chụp kiểm chứng trực tiếp trên `https://lucid-fashion-boutique.netlify.app/` (`1440px` & `375px`, `brokenCount = 0`).
