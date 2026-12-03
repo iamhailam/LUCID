@@ -24,7 +24,9 @@ coverage/
 frontend/coverage/
 backend/coverage/
 playwright-report/
+frontend/playwright-report/
 test-results/
+frontend/test-results/
 
 # Local Uploads & Database Dumps
 backend/uploads/*

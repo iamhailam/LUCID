@@ -194,8 +194,13 @@ export async function listMovements({ variantId, movementType, page, limit, offs
 }
 
 // ==================== STOCK RECEIPTS (T09) ====================
-export async function listStockReceipts({ page, limit, offset }) {
-  const cnt = await pool.query('SELECT COUNT(*)::int AS total FROM stock_receipts');
+export async function listStockReceipts({ page, limit, offset, search, status }) {
+  const params=[];const conditions=[];
+  if(search){params.push('%'+search.trim().toLowerCase()+'%');conditions.push(`LOWER(sr.receipt_code) LIKE $${params.length}`);}
+  if(status){params.push(status);conditions.push(`sr.status = $${params.length}`);}
+  const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
+  const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_receipts sr ${where}`,params);
+  params.push(limit,offset);
   const res = await pool.query(
     `SELECT sr.*, s.name AS supplier_name, u.full_name AS created_by_name,
             (SELECT COUNT(*)::int FROM stock_receipt_items sri WHERE sri.receipt_id = sr.receipt_id) AS item_count,
@@ -326,8 +331,13 @@ export async function postStockReceipt(receiptId, actorId) {
 }
 
 // ==================== STOCK ISSUES (T10 — MANUAL_OUT) ====================
-export async function listStockIssues({ page, limit, offset }) {
-  const cnt = await pool.query('SELECT COUNT(*)::int AS total FROM stock_issues');
+export async function listStockIssues({ page, limit, offset, search, status }) {
+  const params=[];const conditions=[];
+  if(search){params.push('%'+search.trim().toLowerCase()+'%');conditions.push(`LOWER(si.issue_code) LIKE $${params.length}`);}
+  if(status){params.push(status);conditions.push(`si.status = $${params.length}`);}
+  const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
+  const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_issues si ${where}`,params);
+  params.push(limit,offset);
   const res = await pool.query(
     `SELECT si.*, u.full_name AS created_by_name, o.order_code,
             (SELECT COUNT(*)::int FROM stock_issue_items sii WHERE sii.issue_id = si.issue_id) AS item_count
@@ -422,8 +432,13 @@ export async function postStockIssue(issueId, actorId) {
 }
 
 // ==================== STOCK CHECKS (T10) ====================
-export async function listStockChecks({ page, limit, offset }) {
-  const cnt = await pool.query('SELECT COUNT(*)::int AS total FROM stock_checks');
+export async function listStockChecks({ page, limit, offset, search, status }) {
+  const params=[];const conditions=[];
+  if(search){params.push('%'+search.trim().toLowerCase()+'%');conditions.push(`LOWER(sc.check_code) LIKE $${params.length}`);}
+  if(status){params.push(status);conditions.push(`sc.status = $${params.length}`);}
+  const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
+  const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_checks sc ${where}`,params);
+  params.push(limit,offset);
   const res = await pool.query(
     `SELECT sc.*, u.full_name AS created_by_name, u2.full_name AS approved_by_name,
             (SELECT COUNT(*)::int FROM stock_check_items sci WHERE sci.check_id = sc.check_id) AS item_count

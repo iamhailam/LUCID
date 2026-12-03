@@ -1,5 +1,9 @@
+import { AppError } from './errors.js';
 export function parsePagination(query = {}, { defaultLimit = 20, maxLimit = 100 } = {}) {
-  const page = Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1);
+  const pageValue = String(query.page ?? '1');
+  const limitValue = String(query.limit ?? defaultLimit);
+  if (!/^[1-9][0-9]*$/.test(pageValue) || !/^[1-9][0-9]*$/.test(limitValue) || !Number.isSafeInteger(Number(pageValue)) || !Number.isSafeInteger(Number(limitValue)) || Number(pageValue) > 1000000) throw AppError.badRequest('INVALID_PAGINATION', 'Trang và số dòng phải là số nguyên dương hợp lệ (trang tối đa 1000000).');
+  const page = Number(pageValue);
   const rawLimit = Number.parseInt(query.limit ?? String(defaultLimit), 10) || defaultLimit;
   const limit = Math.min(maxLimit, Math.max(1, rawLimit));
   const offset = (page - 1) * limit;

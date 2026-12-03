@@ -442,6 +442,8 @@ export function AdminReturnsPage() {
   const canWarehouse = hasRole('ADMIN', 'WAREHOUSE_STAFF');
 
   const [returns, setReturns] = useState([]);
+  const [page,setPage]=useState(1);
+  const [pagination,setPagination]=useState(null);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState(null);
@@ -455,14 +457,15 @@ export function AdminReturnsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get('/admin/returns', { query: { status, limit: 30 } });
+      const res = await api.get('/admin/returns', { query: { status, page, limit: 20 } });
       setReturns(res?.data || []);
+      setPagination(res?.pagination || null);
     } catch (err) {
       toast.error(err.message);
     } finally {
       setLoading(false);
     }
-  }, [status, toast]);
+  }, [status, page, toast]);
 
   useEffect(() => {
     load();
@@ -526,7 +529,7 @@ export function AdminReturnsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
         <h1 className="font-serif text-3xl font-semibold text-ink">Quản lý Đổi trả &amp; Hoàn tiền</h1>
         <div className="w-48">
-          <Select aria-label="Lọc trạng thái đổi trả" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select aria-label="Lọc trạng thái đổi trả" value={status} onChange={(e) => {setStatus(e.target.value);setPage(1);}}>
             <option value="">Tất cả trạng thái</option>
             <option value="REQUESTED">Đã gửi yêu cầu</option>
             <option value="APPROVED">Đã duyệt</option>
@@ -582,6 +585,7 @@ export function AdminReturnsPage() {
       )}
 
       {/* Return Workflow Modal */}
+      <Pagination pagination={pagination} onPageChange={setPage} />
       <Modal
         open={Boolean(detail)}
         onClose={() => setDetail(null)}

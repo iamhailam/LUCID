@@ -4,6 +4,9 @@ import { formatPaginated } from '../../utils/pagination.js';
 import { toVndString } from '../../utils/money.js';
 
 function validatePromotionBusinessRules(input) {
+  const expectedTypes = input.type === 'BUY_X_GET_Y' ? ['GIFT'] : input.type === 'FREE_SHIPPING' ? ['FREE_SHIP'] : ['PERCENT', 'FIXED_AMOUNT'];
+  if (!expectedTypes.includes(input.discountType)) throw AppError.badRequest('INVALID_DISCOUNT_TYPE', 'Kiểu giảm không phù hợp loại chương trình.');
+  if (input.products && new Set(input.products.map(p => p.variantId)).size !== input.products.length) throw AppError.badRequest('DUPLICATE_VARIANT', 'SKU áp dụng không được trùng.');
   if (new Date(input.startAt) >= new Date(input.endAt)) {
     throw AppError.badRequest('INVALID_TIME_WINDOW', 'Thời gian bắt đầu phải nhỏ hơn thời gian kết thúc.');
   }
@@ -18,9 +21,10 @@ function validatePromotionBusinessRules(input) {
   }
 }
 
-export async function listPromotions({ type, status, page, limit, offset }) {
+export async function listPromotions({ type, status, search, page, limit, offset }) {
   const params = [];
   const conds = [];
+  if (search) { params.push('%'+search.trim().toLowerCase()+'%'); conds.push(`LOWER(pr.name) LIKE $${params.length}`); }
   if (type) {
     params.push(type);
     conds.push(`pr.type = $${params.length}`);
@@ -68,7 +72,7 @@ export async function listPromotions({ type, status, page, limit, offset }) {
 }
 
 export async function getPromotionDetail(promotionId) {
-  const pRes = await pool.query('SELECT * FROM promotions WHERE promotion_id = $1', [promotionId]);
+  const pRes = await pool.query('SELECT p.*, EXISTS(SELECT 1 FROM promotion_usages pu WHERE pu.promotion_id=p.promotion_id) AS has_history FROM promotions p WHERE promotion_id = $1', [promotionId]);
   if (pRes.rowCount === 0) throw AppError.notFound('PROMOTION_NOT_FOUND', 'Chương trình khuyến mãi không tồn tại.');
   const r = pRes.rows[0];
   const [prodRes, giftRes, vouchRes] = await Promise.all([
@@ -93,6 +97,7 @@ export async function getPromotionDetail(promotionId) {
 
   return {
     promotionId: r.promotion_id,
+    hasHistory: r.has_history || false,
     name: r.name,
     description: r.description,
     type: r.type,
@@ -198,6 +203,40 @@ export async function updatePromotion(promotionId, input) {
     const ex = await client.query('SELECT * FROM promotions WHERE promotion_id = $1 FOR UPDATE', [promotionId]);
     if (ex.rowCount === 0) throw AppError.notFound('PROMOTION_NOT_FOUND', 'Chương trình không tồn tại.');
     const cur = ex.rows[0];
+    const history = await client.query('SELECT 1 FROM promotion_usages WHERE promotion_id=$1 LIMIT 1', [promotionId]);
+    const structural = ['type', 'discountType', 'discountValue', 'minOrderValue', 'maxDiscount', 'startAt', 'products', 'gifts', 'voucherCode'];
+    if (history.rowCount && structural.some(key => input[key] !== undefined)) {
+      throw AppError.conflict('PROMOTION_HISTORY_LOCKED', 'Chương trình đã có lịch sử sử dụng. Chỉ sửa tên, mô tả, thời điểm kết thúc, hạn mức, độ ưu tiên và trạng thái.');
+    }
+    if (input.usageLimit != null && input.usageLimit < cur.usage_count) throw AppError.conflict('QUOTA_BELOW_USAGE', 'Hạn mức không được thấp hơn số lượt đã sử dụng.');
+    if (input.perUserLimit != null) {
+      const max = await client.query("SELECT COUNT(*)::int AS n FROM promotion_usages WHERE promotion_id=$1 AND status='APPLIED' GROUP BY user_id ORDER BY n DESC LIMIT 1", [promotionId]);
+      if (max.rows[0]?.n > input.perUserLimit) throw AppError.conflict('QUOTA_BELOW_USAGE', 'Hạn mức mỗi khách thấp hơn số lượt đã dùng.');
+    }
+    const [products, gifts] = await Promise.all([
+      client.query('SELECT variant_id AS "variantId", quantity_limit AS "quantityLimit" FROM promotion_products WHERE promotion_id=$1', [promotionId]),
+      client.query('SELECT buy_variant_id AS "buyVariantId", gift_variant_id AS "giftVariantId", buy_qty AS "buyQty", gift_qty AS "giftQty" FROM promotion_gifts WHERE promotion_id=$1', [promotionId]),
+    ]);
+    validatePromotionBusinessRules({type:cur.type,discountType:cur.discount_type,discountValue:cur.discount_value,startAt:cur.start_at,endAt:cur.end_at,products:products.rows,gifts:gifts.rows,...input});
+    if (input.products !== undefined || (input.type && input.type !== cur.type)) {
+      await client.query('DELETE FROM promotion_products WHERE promotion_id=$1', [promotionId]);
+      for (const item of input.products || []) await client.query('INSERT INTO promotion_products(promotion_id,variant_id,quantity_limit) VALUES($1,$2,$3)',[promotionId,item.variantId,item.quantityLimit ?? null]);
+    }
+    if (input.gifts !== undefined || (input.type && input.type !== cur.type)) {
+      await client.query('DELETE FROM promotion_gifts WHERE promotion_id=$1', [promotionId]);
+      for (const item of input.gifts || []) await client.query('INSERT INTO promotion_gifts(promotion_id,buy_variant_id,gift_variant_id,buy_qty,gift_qty,max_gift_per_order) VALUES($1,$2,$3,$4,$5,$6)',[promotionId,item.buyVariantId,item.giftVariantId,item.buyQty,item.giftQty,item.maxGiftPerOrder ?? null]);
+    }
+    if (input.type && input.type !== cur.type && cur.type === 'VOUCHER') {
+      const voucher = await client.query('SELECT 1 FROM vouchers WHERE promotion_id=$1 LIMIT 1',[promotionId]);
+      if(voucher.rowCount) throw AppError.conflict('PROMOTION_VOUCHER_TYPE_LOCKED','Chương trình đã phát hành mã voucher, không thể đổi loại.');
+    }
+    if (input.voucherCode) {
+      const voucher = await client.query('SELECT voucher_id FROM vouchers WHERE promotion_id=$1 ORDER BY voucher_id LIMIT 1',[promotionId]);
+      if(voucher.rowCount) await client.query('UPDATE vouchers SET code=$1 WHERE voucher_id=$2',[input.voucherCode.toUpperCase(),voucher.rows[0].voucher_id]);
+      else await client.query("INSERT INTO vouchers(promotion_id,code,status) VALUES($1,$2,'ACTIVE')",[promotionId,input.voucherCode.toUpperCase()]);
+    }
+    await client.query('UPDATE promotions SET type=COALESCE($1,type), discount_type=COALESCE($2,discount_type) WHERE promotion_id=$3',[input.type ?? null,input.discountType ?? null,promotionId]);
+
     const startAt = input.startAt ?? cur.start_at;
     const endAt = input.endAt ?? cur.end_at;
     if (new Date(startAt) >= new Date(endAt)) {

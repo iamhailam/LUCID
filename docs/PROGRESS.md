@@ -225,9 +225,9 @@
   - Smoke test trực tiếp trên HTTPS Vercel đạt **100% PASS** (`ready = 31ms`, `121` sản phẩm, `5` áo thun khớp sạch, `10/10` Flash Sale độc nhất, 5/5 vai trò đăng nhập `200 OK` + 3 cookies, `savedVouchers = ["WELCOME50K", "LUCID10"]`, Vercel Blob `POST 201 → GET 200 image/png → DELETE 204`, Playwright Desktop `1440px` + Mobile `375px` `0` console error / `0` ảnh vỡ / `0` tràn ngang).
 
 
-## 2026-12-03 ? Post-audit T32?T41
+## 2026-12-03 — Post-audit T32–T41
 
-Theo y?u c?u m?i c?a Project Owner, m? l?i giai ?o?n ho?n thi?n s?n ph?m. K?t qu? c? l? l?ch s?; ch?a nghi?m thu thay ??i m?i. Xem [REMEDIATION.md](REMEDIATION.md). Checkpoint: `checkpoint/pre-remediation-f962ae0`. Kh?ng push/deploy, kh?ng T42.
+Theo yêu cầu mới của Project Owner, mở lại giai đoạn hoàn thiện sản phẩm. Kết quả cũ là lịch sử; chưa nghiệm thu thay đổi mới. Xem [REMEDIATION.md](REMEDIATION.md). Checkpoint: `checkpoint/pre-remediation-f962ae0`. Không push/deploy, không T42.
 
 
 ### 2026-12-03 ? T32/T33 implementation checkpoint

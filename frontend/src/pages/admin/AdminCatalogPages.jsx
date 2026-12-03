@@ -1,3 +1,4 @@
+import { ReferenceManager } from '../../components/admin/ReferenceManager.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Upload, Trash2, Layers, Eye, EyeOff, Edit3 } from 'lucide-react';
@@ -309,6 +310,9 @@ export function AdminVariantsPage() {
   const [newVar, setNewVar] = useState({ colorId: '', sizeId: '', sku: '', sellingPrice: '590000.00', lowStockThreshold: 5 });
   const [creatingVar, setCreatingVar] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [gallerySaving, setGallerySaving] = useState(false);
+  const [priceDraft, setPriceDraft] = useState(null);
+  const [savingPrice, setSavingPrice] = useState(false);
   const [prodSearch, setProdSearch] = useState('');
 
   const searchAdminProducts = async (keyword) => {
@@ -395,23 +399,41 @@ export function AdminVariantsPage() {
     }
   };
 
+  const savePrice = async (e) => {
+    e.preventDefault(); if (savingPrice) return;
+    setSavingPrice(true);
+    try {
+      await api.patch(`/admin/variants/${priceDraft.variantId}`, { sellingPrice: priceDraft.sellingPrice });
+      toast.success('Đã cập nhật giá bán SKU. Giá đơn cũ được giữ nguyên.');
+      setPriceDraft(null); await loadDetail();
+    } catch (err) { toast.error(err.message); }
+    finally { setSavingPrice(false); }
+  };
+
+  const saveGallery = async (images, primaryImageId) => {
+    if (gallerySaving) return;
+    setGallerySaving(true);
+    try {
+      await api.patch(`/admin/products/${selectedProductId}/images`, {imageIds:images.map(i=>i.imageId),primaryImageId});
+      toast.success('Đã lưu thứ tự và ảnh chính.');await loadDetail();
+    } catch(err){toast.error(err.message);} finally{setGallerySaving(false);}
+  };
+  const moveImage = (index, delta) => {
+    const images=[...detail.images];[images[index],images[index+delta]]=[images[index+delta],images[index]];
+    return saveGallery(images,images.find(i=>i.isPrimary)?.imageId || images[0].imageId);
+  };
   const handleUploadImage = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !selectedProductId) return;
+    const files=Array.from(e.target.files || []);if(!files.length || !selectedProductId || uploading)return;
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('isPrimary', String((detail?.images?.length || 0) === 0));
-      await api.post(`/admin/products/${selectedProductId}/images`, formData);
-      toast.success('Đã tải ảnh sản phẩm lên thành công.');
-      await loadDetail();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setUploading(false);
-      e.target.value = '';
-    }
+      for(let index=0;index<files.length;index++){
+        const formData=new FormData();formData.append('file',files[index]);
+        formData.append('isPrimary',String((detail?.images?.length || 0)===0 && index===0));
+        formData.append('sortOrder',String((detail?.images?.length || 0)+index));
+        await api.post(`/admin/products/${selectedProductId}/images`,formData);
+      }
+      toast.success('Đã tải hình ảnh lên.');
+    }catch(err){toast.error(err.message);}finally{await loadDetail();setUploading(false);e.target.value='';}
   };
 
   const handleDeleteImage = async (imageId) => {
@@ -527,7 +549,7 @@ export function AdminVariantsPage() {
                     <td className="px-4 py-3">
                       {v.colorName} / {v.sizeCode}
                     </td>
-                    <td className="px-4 py-3 text-right font-medium">{formatVnd(v.sellingPrice)}</td>
+                    <td className="px-4 py-3 text-right font-medium">{formatVnd(v.sellingPrice)} <Button size="xs" variant="subtle" onClick={() => setPriceDraft({variantId:v.variantId,sellingPrice:v.sellingPrice})}>Sửa giá</Button></td>
                     <td className="px-4 py-3 text-right text-muted-strong">{formatVnd(v.averageCost || 0)}</td>
                     <td className="px-4 py-3 text-right font-semibold">{v.quantityAvailable}</td>
                     <td className="px-4 py-3">
@@ -553,6 +575,8 @@ export function AdminVariantsPage() {
                 {uploading ? 'Đang tải...' : 'Tải ảnh lên'}
                 <input
                   type="file"
+                  multiple
+                  aria-label="Tải ảnh sản phẩm"
                   accept="image/jpeg,image/png,image/webp"
                   onChange={handleUploadImage}
                   disabled={uploading}
@@ -561,263 +585,36 @@ export function AdminVariantsPage() {
               </label>
             </div>
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
-              {(detail.images || []).map((img) => (
-                <div key={img.imageId} className="group relative aspect-[3/4] overflow-hidden border border-border bg-cream">
-                  <img src={img.imageUrl} alt={img.altText || detail.name} className="h-full w-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteImage(img.imageId)}
-                    aria-label="Xóa ảnh"
-                    className="absolute top-2 right-2 flex h-8 w-8 items-center justify-center bg-canvas/90 text-red-700 hover:bg-red-700 hover:text-canvas"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+              {(detail.images || []).map((img,index) => (
+                <div key={img.imageId} className="border border-border bg-cream">
+                  <img src={img.imageUrl} alt={img.altText || detail.name} className="aspect-[3/4] w-full object-cover" />
+                  <div className="flex flex-wrap gap-1 p-2">
+                    <Button size="xs" variant="subtle" disabled={gallerySaving || img.isPrimary} onClick={()=>saveGallery(detail.images,img.imageId)}>{img.isPrimary?'Ảnh chính':'Đặt ảnh chính'}</Button>
+                    <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} lên`} disabled={gallerySaving || index===0} onClick={()=>moveImage(index,-1)}>↑</Button>
+                    <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} xuống`} disabled={gallerySaving || index===detail.images.length-1} onClick={()=>moveImage(index,1)}>↓</Button>
+                    <Button size="xs" variant="ghost" aria-label={`Xóa ảnh ${index+1}`} disabled={gallerySaving} onClick={()=>handleDeleteImage(img.imageId)}><Trash2 className="h-4 w-4" /></Button>
+                  </div>
                 </div>
               ))}
             </div>
           </section>
         </div>
       ) : null}
+      <Modal open={Boolean(priceDraft)} onClose={() => !savingPrice && setPriceDraft(null)} title="Chỉnh sửa giá SKU">
+        {priceDraft && <form onSubmit={savePrice} className="space-y-4">
+          <Input label="Giá bán (VND)" type="number" min="0" step="0.01" required value={priceDraft.sellingPrice} onChange={e => setPriceDraft({...priceDraft,sellingPrice:e.target.value})} />
+          <Button type="submit" loading={savingPrice}>Lưu giá bán</Button>
+        </form>}
+      </Modal>
     </div>
   );
 }
 
 // ==================== AD-03: CATEGORIES ====================
-export function AdminCategoriesPage() {
-  const toast = useToast();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const load = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/categories');
-      setItems(res?.data || []);
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await api.post('/admin/categories', { name: name.trim(), slug: slug.trim() || slugify(name) });
-      setName('');
-      setSlug('');
-      toast.success('Đã tạo danh mục mới.');
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const toggleStatus = async (c) => {
-    try {
-      await api.patch(`/admin/categories/${c.categoryId}`, {
-        status: c.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-      });
-      toast.success('Đã cập nhật trạng thái danh mục.');
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="border-b border-border pb-4">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Quản lý Danh mục</h1>
-      </div>
-
-      <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 border border-border bg-canvas p-5 sm:grid-cols-3">
-        <Input
-          label="Tên danh mục"
-          required
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setSlug(slugify(e.target.value));
-          }}
-        />
-        <Input label="Slug" required value={slug} onChange={(e) => setSlug(e.target.value)} />
-        <div className="flex items-end">
-          <Button type="submit" loading={saving}>
-            Thêm danh mục
-          </Button>
-        </div>
-      </form>
-
-      {loading ? (
-        <LoadingSkeleton rows={4} />
-      ) : (
-        <div className="overflow-x-auto border border-border bg-canvas">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-cream/60 uppercase">
-              <tr>
-                <th className="px-4 py-3">Tên danh mục</th>
-                <th className="px-4 py-3">Slug</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {items.map((c) => (
-                <tr key={c.categoryId}>
-                  <td className="px-4 py-3 font-medium">{c.name}</td>
-                  <td className="px-4 py-3 font-mono text-muted-strong">{c.slug}</td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={c.status} />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Button variant="subtle" size="xs" onClick={() => toggleStatus(c)}>
-                      {c.status === 'ACTIVE' ? 'Tạm ẩn' : 'Kích hoạt'}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ==================== AD-04: BRANDS ====================
-export function AdminBrandsPage() {
-  const toast = useToast();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [description, setDescription] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const load = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/brands');
-      setItems(res?.data || []);
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await api.post('/admin/brands', {
-        name: name.trim(),
-        slug: slug.trim() || slugify(name),
-        description: description.trim() || null,
-      });
-      setName('');
-      setSlug('');
-      setDescription('');
-      toast.success('Đã tạo thương hiệu mới.');
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const toggleStatus = async (b) => {
-    try {
-      await api.patch(`/admin/brands/${b.brandId}`, {
-        status: b.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-      });
-      toast.success('Đã cập nhật trạng thái thương hiệu.');
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="border-b border-border pb-4">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Quản lý Thương hiệu</h1>
-      </div>
-
-      <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 border border-border bg-canvas p-5 sm:grid-cols-4">
-        <Input
-          label="Tên thương hiệu"
-          required
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setSlug(slugify(e.target.value));
-          }}
-        />
-        <Input label="Slug" required value={slug} onChange={(e) => setSlug(e.target.value)} />
-        <Input label="Mô tả ngắn" value={description} onChange={(e) => setDescription(e.target.value)} />
-        <div className="flex items-end">
-          <Button type="submit" loading={saving}>
-            Thêm thương hiệu
-          </Button>
-        </div>
-      </form>
-
-      {loading ? (
-        <LoadingSkeleton rows={4} />
-      ) : (
-        <div className="overflow-x-auto border border-border bg-canvas">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-cream/60 uppercase">
-              <tr>
-                <th className="px-4 py-3">Thương hiệu</th>
-                <th className="px-4 py-3">Slug</th>
-                <th className="px-4 py-3">Mô tả</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {items.map((b) => (
-                <tr key={b.brandId}>
-                  <td className="px-4 py-3 font-medium">{b.name}</td>
-                  <td className="px-4 py-3 font-mono text-muted-strong">{b.slug}</td>
-                  <td className="px-4 py-3 text-muted-strong">{b.description || '—'}</td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={b.status} />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Button variant="subtle" size="xs" onClick={() => toggleStatus(b)}>
-                      {b.status === 'ACTIVE' ? 'Ngừng hoạt động' : 'Kích hoạt'}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
+const categoryFields = [{key:'name',label:'Tên danh mục',required:true,maxLength:120},{key:'slug',label:'Slug',required:true,maxLength:140},{key:'sortOrder',label:'Thứ tự',type:'number'}];
+const brandFields = [{key:'name',label:'Tên thương hiệu',required:true,maxLength:120},{key:'slug',label:'Slug',required:true,maxLength:140},{key:'description',label:'Mô tả'}];
+export function AdminCategoriesPage() { return <ReferenceManager title="Quản lý Danh mục" endpoint="/admin/categories" idKey="categoryId" fields={categoryFields} />; }
+export function AdminBrandsPage() { return <ReferenceManager title="Quản lý Thương hiệu" endpoint="/admin/brands" idKey="brandId" fields={brandFields} />; }
 
 // ==================== REVIEW MODERATION (ADMIN) ====================
 export function AdminReviewsPage() {

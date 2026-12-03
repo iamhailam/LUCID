@@ -1,0 +1,67 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../../services/apiClient.js';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { Button, EmptyState, ErrorState, Input, LoadingSkeleton, Modal, Select, StatusBadge } from '../ui/UIKit.jsx';
+
+// Small reference lists have no destructive delete. Status changes retain FK history.
+export function ReferenceManager({ title, endpoint, idKey, fields }) {
+  const toast = useToast();
+  const [items, setItems] = useState([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setItems((await api.get(endpoint)).data || []); }
+    catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }, [endpoint]);
+  useEffect(() => { load(); }, [load]);
+  const open = (item = null) => {
+    setEditing(item);
+    setDraft(Object.fromEntries(fields.map(f => [f.key, item?.[f.key] ?? '']).concat([['status', item?.status || 'ACTIVE']])));
+  };
+  const save = async e => {
+    e.preventDefault(); if (saving) return;
+    setSaving(true);
+    try {
+      const body = Object.fromEntries(fields.map(f => [f.key, f.type === 'number' ? Number(draft[f.key] || 0) : draft[f.key].trim() || (f.required ? '' : null)]));
+      if (editing) await api.patch(`${endpoint}/${editing[idKey]}`, { ...body, status: draft.status });
+      else await api.post(endpoint, body);
+      toast.success(editing ? 'Đã lưu thay đổi.' : 'Đã tạo dữ liệu mới.');
+      setDraft(null); await load();
+    } catch (err) { toast.error(err.message); }
+    finally { setSaving(false); }
+  };
+  const filtered = items.filter(item => fields.some(f => String(item[f.key] ?? '').toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi'))));
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+      <h1 className="font-serif text-3xl font-semibold text-ink">{title}</h1>
+      <Button onClick={() => open()}>Thêm mới</Button>
+    </div>
+    <Input label="Tìm kiếm" value={search} onChange={e => setSearch(e.target.value)} />
+    {loading ? <LoadingSkeleton rows={4} /> : error ? <ErrorState message={error} onRetry={load} /> : !filtered.length ? <EmptyState title="Không có dữ liệu phù hợp" /> : <>
+      <p className="text-xs text-muted-strong">{filtered.length} / {items.length} bản ghi</p>
+      <div className="overflow-x-auto border border-border bg-canvas">
+        <table className="w-full min-w-[600px] text-left text-xs">
+          <thead className="border-b border-border bg-cream"><tr>{fields.map(f => <th key={f.key} className="px-4 py-3">{f.label}</th>)}<th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3">Thao tác</th></tr></thead>
+          <tbody className="divide-y divide-border">{filtered.map(item => <tr key={item[idKey]}>
+            {fields.map(f => <td key={f.key} className="max-w-xs px-4 py-3 break-words">{item[f.key] ?? '—'}</td>)}
+            <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
+            <td className="px-4 py-3"><Button size="sm" variant="subtle" onClick={() => open(item)}>Chỉnh sửa</Button></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </>}
+    <Modal open={Boolean(draft)} onClose={() => !saving && setDraft(null)} title={editing ? 'Chỉnh sửa thông tin' : 'Thêm mới'}>
+      {draft && <form onSubmit={save} className="space-y-4">
+        {fields.map(f => <Input key={f.key} label={f.label} type={f.type || 'text'} required={f.required} minLength={f.required ? 2 : undefined} maxLength={f.maxLength} min={f.type === 'number' ? 0 : undefined} value={draft[f.key]} onChange={e => setDraft({ ...draft, [f.key]: e.target.value })} />)}
+        {editing && <Select label="Trạng thái" value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option></Select>}
+        <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setDraft(null)} disabled={saving}>Hủy</Button><Button type="submit" loading={saving}>Lưu thông tin</Button></div>
+      </form>}
+    </Modal>
+  </div>;
+}

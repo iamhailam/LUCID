@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Heart, AlertTriangle, RefreshCw, X, ChevronLeft, ChevronRight, PackageOpen } from 'lucide-react';
 import { formatVnd, getStatusMeta } from '../../utils/format.js';
@@ -148,48 +149,31 @@ export function StatusBadge({ status, label, kind = 'auto' }) {
 }
 
 export function Modal({ open, onClose, title, subtitle, children, size = 'md' }) {
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
-  const maxWidth =
-    size === 'lg' ? 'max-w-3xl' : size === 'xl' ? 'max-w-5xl' : size === 'sm' ? 'max-w-md' : 'max-w-xl';
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
-      }}
-    >
-      <div className={`max-h-[90vh] w-full overflow-y-auto border border-border bg-canvas shadow-2xl ${maxWidth}`}>
+  const dialogRef=useRef(null);
+  const titleId=useId();
+  useEffect(()=>{
+    if(!open || !dialogRef.current)return undefined;
+    const dialog=dialogRef.current;
+    const trigger=document.activeElement;
+    const overflow=document.body.style.overflow;
+    dialog.showModal();
+    document.body.style.overflow='hidden';
+    return ()=>{dialog.close();document.body.style.overflow=overflow;if(trigger?.isConnected)trigger.focus();};
+  },[open]);
+  if(!open)return null;
+  const maxWidth=size==='lg'?'max-w-3xl':size==='xl'?'max-w-5xl':size==='sm'?'max-w-md':'max-w-xl';
+  return createPortal(
+    <dialog ref={dialogRef} aria-labelledby={titleId} aria-modal="true" onCancel={e=>{e.preventDefault();onClose?.();}}
+      className="fixed inset-0 m-0 flex h-[100dvh] max-h-none w-screen max-w-none items-center justify-center border-0 bg-black/50 p-4 text-ink backdrop:bg-transparent"
+      onClick={e=>{if(e.target===e.currentTarget)onClose?.();}}>
+      <div className={`max-h-[90dvh] w-full overflow-y-auto border border-border bg-canvas shadow-2xl ${maxWidth}`}>
         <div className="sticky top-0 z-10 flex items-start justify-between border-b border-border bg-canvas px-6 py-4">
-          <div>
-            <h2 className="font-serif text-2xl font-semibold text-ink">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-xs text-muted-strong">{subtitle}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng hộp thoại"
-            className="flex h-9 w-9 items-center justify-center text-muted hover:text-ink"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div><h2 id={titleId} className="font-serif text-2xl font-semibold text-ink">{title}</h2>{subtitle&&<p className="mt-0.5 text-xs text-muted-strong">{subtitle}</p>}</div>
+          <button type="button" onClick={onClose} aria-label="Đóng hộp thoại" className="flex h-10 w-10 items-center justify-center text-muted hover:text-ink"><X className="h-5 w-5"/></button>
         </div>
         <div className="p-6">{children}</div>
       </div>
-    </div>
-  );
+    </dialog>, document.body);
 }
 
 export function ConfirmDialog({

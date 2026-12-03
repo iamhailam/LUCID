@@ -1,3 +1,4 @@
+import { ReferenceManager } from '../../components/admin/ReferenceManager.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, CheckCircle2, Trash2 } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
@@ -6,6 +7,7 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
+  ErrorState,
   Input,
   LoadingSkeleton,
   Modal,
@@ -230,6 +232,11 @@ export function AdminInventoryPage() {
 // ==================== AD-07: STOCK RECEIPTS ====================
 export function AdminStockReceiptsPage() {
   const toast = useToast();
+  const [page,setPage]=useState(1);
+  const [pagination,setPagination]=useState(null);
+  const [statusFilter,setStatusFilter]=useState('');
+  const [search,setSearch]=useState('');
+  const [loadError,setLoadError]=useState(null);
   const [receipts, setReceipts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [skus, setSkus] = useState([]);
@@ -256,13 +263,15 @@ export function AdminStockReceiptsPage() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [rRes, sRes, invRes] = await Promise.all([
-        api.get('/admin/stock-receipts', { query: { limit: 30 } }),
+        api.get('/admin/stock-receipts', { query: { page,limit:20,status:statusFilter,search } }),
         api.get('/admin/suppliers'),
         api.get('/admin/variants/search', { query: { limit: 80 } }),
       ]);
       setReceipts(rRes?.data || []);
+      setPagination(rRes?.pagination || null);
       setSuppliers(sRes?.data || []);
       setSkus(invRes?.data || []);
       if (!supplierId && sRes?.data?.[0]) setSupplierId(String(sRes.data[0].supplierId));
@@ -270,7 +279,7 @@ export function AdminStockReceiptsPage() {
         setLines([{ variantId: String(invRes.data[0].variantId), quantity: 10, unitCost: '250000.0000' }]);
       }
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message);
     } finally {
       setLoading(false);
     }
@@ -279,7 +288,7 @@ export function AdminStockReceiptsPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [page,statusFilter,search]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -330,6 +339,11 @@ export function AdminStockReceiptsPage() {
         </Button>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
+        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="APPROVED">Đã duyệt</option></Select>
+      </div>
+      {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : receipts.length === 0 ? (
@@ -373,6 +387,8 @@ export function AdminStockReceiptsPage() {
           </table>
         </div>
       )}
+
+      <Pagination pagination={pagination} onPageChange={setPage} />
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu nhập kho" size="lg">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -494,6 +510,11 @@ export function AdminStockReceiptsPage() {
 // ==================== AD-08: STOCK ISSUES (MANUAL_OUT + ORDER_FULFILLMENT LIST) ====================
 export function AdminStockIssuesPage() {
   const toast = useToast();
+  const [page,setPage]=useState(1);
+  const [pagination,setPagination]=useState(null);
+  const [statusFilter,setStatusFilter]=useState('');
+  const [search,setSearch]=useState('');
+  const [loadError,setLoadError]=useState(null);
   const [issues, setIssues] = useState([]);
   const [skus, setSkus] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -519,16 +540,18 @@ export function AdminStockIssuesPage() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [iRes, invRes] = await Promise.all([
-        api.get('/admin/stock-issues', { query: { limit: 30 } }),
+        api.get('/admin/stock-issues', { query: { page,limit:20,status:statusFilter,search } }),
         api.get('/admin/variants/search', { query: { limit: 80 } }),
       ]);
       setIssues(iRes?.data || []);
+      setPagination(iRes?.pagination || null);
       setSkus(invRes?.data || []);
       if (!variantId && invRes?.data?.[0]) setVariantId(String(invRes.data[0].variantId));
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message);
     } finally {
       setLoading(false);
     }
@@ -537,7 +560,7 @@ export function AdminStockIssuesPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [page,statusFilter,search]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -579,6 +602,11 @@ export function AdminStockIssuesPage() {
         </Button>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
+        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="APPROVED">Đã duyệt</option></Select>
+      </div>
+      {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : (
@@ -617,6 +645,8 @@ export function AdminStockIssuesPage() {
           </table>
         </div>
       )}
+
+      <Pagination pagination={pagination} onPageChange={setPage} />
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu xuất kho ngoài đơn">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -667,6 +697,11 @@ export function AdminStockIssuesPage() {
 // ==================== AD-09: STOCK CHECKS ====================
 export function AdminStockChecksPage() {
   const toast = useToast();
+  const [page,setPage]=useState(1);
+  const [pagination,setPagination]=useState(null);
+  const [statusFilter,setStatusFilter]=useState('');
+  const [search,setSearch]=useState('');
+  const [loadError,setLoadError]=useState(null);
   const [checks, setChecks] = useState([]);
   const [skus, setSkus] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -695,19 +730,21 @@ export function AdminStockChecksPage() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [cRes, invRes] = await Promise.all([
-        api.get('/admin/stock-checks', { query: { limit: 30 } }),
+        api.get('/admin/stock-checks', { query: { page,limit:20,status:statusFilter,search } }),
         api.get('/admin/variants/search', { query: { limit: 80 } }),
       ]);
       setChecks(cRes?.data || []);
+      setPagination(cRes?.pagination || null);
       setSkus(invRes?.data || []);
       if (!variantId && invRes?.data?.[0]) {
         setVariantId(String(invRes.data[0].variantId));
         setCountedQty(invRes.data[0].quantityOnHand);
       }
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message);
     } finally {
       setLoading(false);
     }
@@ -716,7 +753,7 @@ export function AdminStockChecksPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [page,statusFilter,search]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -758,6 +795,11 @@ export function AdminStockChecksPage() {
         </Button>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
+        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="APPROVED">Đã duyệt</option></Select>
+      </div>
+      {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : (
@@ -794,6 +836,8 @@ export function AdminStockChecksPage() {
           </table>
         </div>
       )}
+
+      <Pagination pagination={pagination} onPageChange={setPage} />
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu kiểm kê kho">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -857,117 +901,5 @@ export function AdminStockChecksPage() {
 }
 
 // ==================== AD-10: SUPPLIERS ====================
-export function AdminSuppliersPage() {
-  const toast = useToast();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ name: '', phone: '', email: '', address: '' });
-  const [saving, setSaving] = useState(false);
-
-  const load = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/suppliers');
-      setItems(res?.data || []);
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await api.post('/admin/suppliers', {
-        name: form.name.trim(),
-        phone: form.phone.trim() || null,
-        email: form.email.trim() || null,
-        address: form.address.trim() || null,
-      });
-      setForm({ name: '', phone: '', email: '', address: '' });
-      toast.success('Đã thêm nhà cung cấp.');
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const toggleStatus = async (s) => {
-    try {
-      await api.patch(`/admin/suppliers/${s.supplierId}`, {
-        status: s.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-      });
-      toast.success('Đã cập nhật trạng thái nhà cung cấp.');
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="border-b border-border pb-4">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Quản lý Nhà cung cấp</h1>
-      </div>
-
-      <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 border border-border bg-canvas p-5 sm:grid-cols-5">
-        <Input label="Tên nhà cung cấp" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <Input label="Điện thoại" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-        <Input label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-        <Input label="Địa chỉ" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-        <div className="flex items-end">
-          <Button type="submit" loading={saving}>
-            Thêm NCC
-          </Button>
-        </div>
-      </form>
-
-      {loading ? (
-        <LoadingSkeleton rows={4} />
-      ) : (
-        <div className="overflow-x-auto border border-border bg-canvas">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-cream/60 uppercase">
-              <tr>
-                <th className="px-4 py-3">Nhà cung cấp</th>
-                <th className="px-4 py-3">Liên hệ</th>
-                <th className="px-4 py-3">Địa chỉ</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {items.map((s) => (
-                <tr key={s.supplierId}>
-                  <td className="px-4 py-3 font-medium">{s.name}</td>
-                  <td className="px-4 py-3">
-                    {s.phone || '—'}
-                    <p className="text-[11px] text-muted-strong">{s.email || ''}</p>
-                  </td>
-                  <td className="px-4 py-3 text-muted-strong">{s.address || '—'}</td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={s.status} />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Button variant="subtle" size="xs" onClick={() => toggleStatus(s)}>
-                      {s.status === 'ACTIVE' ? 'Ngừng hợp tác' : 'Kích hoạt'}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
+const supplierFields = [{key:'name',label:'Tên nhà cung cấp',required:true,maxLength:180},{key:'phone',label:'Điện thoại',maxLength:20},{key:'email',label:'Email',type:'email'},{key:'address',label:'Địa chỉ'}];
+export function AdminSuppliersPage() { return <ReferenceManager title="Quản lý Nhà cung cấp" endpoint="/admin/suppliers" idKey="supplierId" fields={supplierFields} />; }

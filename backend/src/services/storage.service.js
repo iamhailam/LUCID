@@ -208,10 +208,10 @@ export async function saveProductImage(file) {
     }
     decodedBuffer = await image.rotate().toBuffer();
   } catch {
-    throw AppError.badRequest('INVALID_IMAGE_DATA', '?nh b? h?ng ho?c v??t gi?i h?n 16 tri?u pixel / 8192 px m?i chi?u. Ch? nh?n JPEG, PNG, WebP t?nh.');
+    throw AppError.badRequest('INVALID_IMAGE_DATA', 'Ảnh bị hỏng hoặc vượt giới hạn 16 triệu pixel / 8192 px mỗi chiều. Chỉ nhận JPEG, PNG, WebP tĩnh.');
   }
   if (decodedBuffer.length > env.storage.maxSizeBytes) {
-    throw AppError.badRequest('FILE_TOO_LARGE', '?nh sau x? l? v??t gi?i h?n dung l??ng.');
+    throw AppError.badRequest('FILE_TOO_LARGE', 'Ảnh sau xử lý vượt giới hạn dung lượng.');
   }
 
   if (env.storage.driver === 'cloudinary') {

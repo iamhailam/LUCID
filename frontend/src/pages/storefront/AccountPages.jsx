@@ -117,7 +117,7 @@ export function AccountProfilePage() {
   const handleChangePassword = async (e) => {
     e.preventDefault();
     if (pwd.newPassword.length < 8 || pwd.newPassword.length > 128) {
-      toast.error('Mật khẩu mới cần tối thiểu 8 ký tự.');
+      toast.error('Mật khẩu mới cần từ 8 đến 128 ký tự.');
       return;
     }
     if (pwd.newPassword !== pwd.confirmPassword) {
@@ -723,6 +723,8 @@ export function AccountReturnsPage() {
   const [searchParams] = useSearchParams();
   const toast = useToast();
   const [returns, setReturns] = useState([]);
+  const [page,setPage]=useState(1);
+  const [pagination,setPagination]=useState(null);
   const [deliveredOrders, setDeliveredOrders] = useState([]);
   const [catalogVariants, setCatalogVariants] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -753,11 +755,12 @@ export function AccountReturnsPage() {
     setLoading(true);
     try {
       const [retRes, delRes, compRes] = await Promise.all([
-        api.get('/returns', { query: { limit: 30 } }),
+        api.get('/returns', { query: { page,limit:20 } }),
         api.get('/orders', { query: { status: 'DELIVERED', limit: 20 } }),
         api.get('/orders', { query: { status: 'COMPLETED', limit: 20 } }),
       ]);
       setReturns(retRes?.data || []);
+      setPagination(retRes?.pagination || null);
       setDeliveredOrders([...(delRes?.data || []), ...(compRes?.data || [])]);
     } catch (err) {
       toast.error(err.message);
@@ -769,7 +772,7 @@ export function AccountReturnsPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     const preOrderId = searchParams.get('orderId');
@@ -922,6 +925,7 @@ export function AccountReturnsPage() {
         )}
       </div>
 
+      <Pagination pagination={pagination} onPageChange={setPage} />
       <Modal
         open={Boolean(returnDetail)}
         onClose={() => setReturnDetail(null)}

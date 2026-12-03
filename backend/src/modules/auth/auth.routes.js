@@ -18,7 +18,7 @@ const registerSchema = z
 
 const loginSchema = z.object({
   email: z.string().email('Email không hợp lệ.'),
-  password: z.string().min(1, 'Vui lòng nhập mật khẩu.'),
+  password: z.string().min(1, 'Vui lòng nhập mật khẩu.').max(128),
 });
 
 const changePasswordSchema = z.object({
@@ -27,7 +27,7 @@ const changePasswordSchema = z.object({
 });
 
 export function createAuthRouter({ refreshLimit = 60 } = {}) {
-  const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: refreshLimit, standardHeaders: true, legacyHeaders: false, message: { code: 'TOO_MANY_REQUESTS', message: 'B?n y?u c?u kh?i ph?c phi?n qu? nhi?u l?n. Vui l?ng th? l?i sau.' } });
+  const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: refreshLimit, standardHeaders: true, legacyHeaders: false, message: { code: 'TOO_MANY_REQUESTS', message: 'Bạn yêu cầu khôi phục phiên quá nhiều lần. Vui lòng thử lại sau.' } });
   const router = Router();
 
   router.get('/session', optionalAuthenticate, (req, res) => {

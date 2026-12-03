@@ -127,7 +127,7 @@ export function createInventoryRouter() {
 
   // Stock receipts (T09)
   router.get('/admin/stock-receipts', authenticate, requireRoles(...WH_ROLES), async (req, res) => {
-    res.status(200).json(await inventoryService.listStockReceipts(parsePagination(req.query)));
+    res.status(200).json(await inventoryService.listStockReceipts({...parsePagination(req.query),search:req.query.search,status:req.query.status}));
   });
 
   router.post(
@@ -204,7 +204,7 @@ export function createInventoryRouter() {
 
   // Stock issues (T10 manual out)
   router.get('/admin/stock-issues', authenticate, requireRoles(...WH_ROLES), async (req, res) => {
-    res.status(200).json(await inventoryService.listStockIssues(parsePagination(req.query)));
+    res.status(200).json(await inventoryService.listStockIssues({...parsePagination(req.query),search:req.query.search,status:req.query.status}));
   });
 
   router.get(
@@ -251,7 +251,7 @@ export function createInventoryRouter() {
 
   // Stock checks (T10)
   router.get('/admin/stock-checks', authenticate, requireRoles(...WH_ROLES), async (req, res) => {
-    res.status(200).json(await inventoryService.listStockChecks(parsePagination(req.query)));
+    res.status(200).json(await inventoryService.listStockChecks({...parsePagination(req.query),search:req.query.search,status:req.query.status}));
   });
 
   router.get(

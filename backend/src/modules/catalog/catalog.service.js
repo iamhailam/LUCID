@@ -472,15 +472,28 @@ export async function listAdminProducts({ search, status, page, limit, offset })
   const params = [];
   const conds = [];
   if (search) {
-    params.push(`%${search.trim().toLowerCase()}%`);
-    conds.push(`(LOWER(p.name) LIKE $${params.length} OR LOWER(p.slug) LIKE $${params.length})`);
+    const cleaned = search.trim().toLowerCase();
+    const isAsciiOnly = /^[\x20-\x7e]+$/.test(cleaned);
+    params.push(`%${cleaned}%`);
+    if (isAsciiOnly) {
+      conds.push(
+        `(${sqlViFold('p.name')} LIKE $${params.length} OR LOWER(p.slug) LIKE $${params.length} OR ${sqlViFold('b.name')} LIKE $${params.length})`
+      );
+    } else {
+      conds.push(
+        `(${sqlViLower('p.name')} LIKE $${params.length} OR LOWER(p.slug) LIKE $${params.length} OR ${sqlViLower('b.name')} LIKE $${params.length})`
+      );
+    }
   }
   if (status) {
     params.push(status);
     conds.push(`p.status = $${params.length}`);
   }
   const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
-  const cnt = await pool.query(`SELECT COUNT(*)::int AS total FROM products p ${where}`, params);
+  const cnt = await pool.query(
+    `SELECT COUNT(*)::int AS total FROM products p JOIN brands b ON b.brand_id = p.brand_id ${where}`,
+    params
+  );
   params.push(limit, offset);
   const res = await pool.query(
     `SELECT p.*, c.name AS category_name, b.name AS brand_name,
@@ -539,7 +552,7 @@ export async function getAdminProductDetail(productId, { includeCost = false } =
        WHERE pv.product_id = $1 ORDER BY pv.variant_id ASC`,
       [productId]
     ),
-    pool.query('SELECT * FROM product_images WHERE product_id = $1 ORDER BY is_primary DESC, sort_order ASC', [
+    pool.query('SELECT * FROM product_images WHERE product_id = $1 ORDER BY sort_order ASC, image_id ASC', [
       productId,
     ]),
   ]);
@@ -699,6 +712,10 @@ export async function uploadProductImage(productId, file, { variantId = null, al
   const saved = await saveProductImage(file);
   try {
     return await withTransaction(async (client) => {
+      const parent = await client.query('SELECT product_id FROM products WHERE product_id=$1 FOR UPDATE', [productId]);
+      if (!parent.rowCount) throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
+      const existing = await client.query('SELECT 1 FROM product_images WHERE product_id=$1 LIMIT 1', [productId]);
+      isPrimary = isPrimary || existing.rowCount === 0;
       if (isPrimary) {
         await client.query('UPDATE product_images SET is_primary = FALSE WHERE product_id = $1', [productId]);
       }
@@ -724,8 +741,29 @@ export async function uploadProductImage(productId, file, { variantId = null, al
   }
 }
 
+export async function updateProductImages(productId, { imageIds, primaryImageId }) {
+  await withTransaction(async client => {
+    const parent=await client.query('SELECT product_id FROM products WHERE product_id=$1 FOR UPDATE',[productId]);
+    if(!parent.rowCount)throw AppError.notFound('PRODUCT_NOT_FOUND','Sản phẩm không tồn tại.');
+    const actual=await client.query('SELECT image_id FROM product_images WHERE product_id=$1 ORDER BY image_id',[productId]);
+    const ids=new Set(imageIds);
+    if(ids.size!==imageIds.length || actual.rowCount!==ids.size || actual.rows.some(r=>!ids.has(r.image_id)) || !ids.has(primaryImageId))throw AppError.conflict('GALLERY_CHANGED','Danh sách ảnh không hợp lệ hoặc đã thay đổi. Vui lòng tải lại.');
+    await client.query('UPDATE product_images SET is_primary=FALSE WHERE product_id=$1',[productId]);
+    await client.query('UPDATE product_images SET sort_order=array_position($1::bigint[],image_id)-1, is_primary=(image_id=$2::bigint) WHERE product_id=$3',[imageIds,primaryImageId,productId]);
+  });
+  return { productId, imageIds, primaryImageId };
+}
+
 export async function deleteProductImage(imageId) {
-  const res = await pool.query('DELETE FROM product_images WHERE image_id = $1 RETURNING image_url', [imageId]);
-  if (res.rowCount === 0) throw AppError.notFound('IMAGE_NOT_FOUND', 'Hình ảnh không tồn tại.');
-  await removeLocalImageIfOwned(res.rows[0].image_url);
+  const url=await withTransaction(async client=>{
+    const found=await client.query('SELECT product_id FROM product_images WHERE image_id=$1',[imageId]);
+    if(!found.rowCount)throw AppError.notFound('IMAGE_NOT_FOUND','Hình ảnh không tồn tại.');
+    const productId=found.rows[0].product_id;
+    await client.query('SELECT product_id FROM products WHERE product_id=$1 FOR UPDATE',[productId]);
+    const removed=await client.query('DELETE FROM product_images WHERE image_id=$1 RETURNING image_url,is_primary',[imageId]);
+    if(!removed.rowCount)throw AppError.notFound('IMAGE_NOT_FOUND','Hình ảnh không tồn tại.');
+    if(removed.rows[0].is_primary)await client.query('UPDATE product_images SET is_primary=TRUE WHERE image_id=(SELECT image_id FROM product_images WHERE product_id=$1 ORDER BY sort_order,image_id LIMIT 1)',[productId]);
+    return removed.rows[0].image_url;
+  });
+  await removeLocalImageIfOwned(url);
 }

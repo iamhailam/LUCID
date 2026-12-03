@@ -20,6 +20,7 @@
     "db:roles:dev": "node backend/src/db/setupRoles.js --target=dev",
     "db:roles:test": "node backend/src/db/setupRoles.js --target=test",
     "db:seed:dev": "node backend/src/db/seed.js --target=dev",
-    "db:seed:test": "node backend/src/db/seed.js --target=test"
+    "db:seed:test": "node backend/src/db/seed.js --target=test",
+    "test:e2e": "npm --prefix frontend run test:e2e"
   }
 }

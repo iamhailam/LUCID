@@ -338,6 +338,11 @@ export function createCatalogRouter() {
     }
   );
 
+  router.patch('/admin/products/:productId/images', authenticate, requireRoles('ADMIN'), validate({
+    params: z.object({productId:bigIntIdSchema}),
+    body: z.object({imageIds:z.array(bigIntIdSchema).min(1).max(100),primaryImageId:bigIntIdSchema}).strict(),
+  }), async(req,res)=>{res.status(200).json(await catalogService.updateProductImages(req.validatedParams.productId,req.validatedBody));});
+
   router.delete(
     '/admin/images/:imageId',
     authenticate,

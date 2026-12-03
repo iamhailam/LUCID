@@ -7,13 +7,13 @@ import { parsePagination } from '../../utils/pagination.js';
 import * as reportsService from './reports.service.js';
 
 const optionalDateQuery = z
-  .union([z.string().refine(v => !dateRangeError(v, null), 'Ng?y kh?ng h?p l? (YYYY-MM-DD).'), z.literal('')])
+  .union([z.string().refine(v => !dateRangeError(v, null), 'Ngày không hợp lệ (YYYY-MM-DD).'), z.literal('')])
   .optional()
   .transform((v) => (v ? v : null));
 
 export function createReportsRouter() {
   const router = Router();
-  router.use('/admin/reports', validate({ query: z.object({ from: optionalDateQuery, to: optionalDateQuery }).passthrough().refine(q => !dateRangeError(q.from, q.to), { message: 'Kho?ng ng?y kh?ng h?p l?: ng?y b?t ??u ph?i tr??c ho?c b?ng ng?y k?t th?c.', path: ['from'] }) }));
+  router.use('/admin/reports', validate({ query: z.object({ from: optionalDateQuery, to: optionalDateQuery }).passthrough().refine(q => !dateRangeError(q.from, q.to), { message: 'Khoảng ngày không hợp lệ: ngày bắt đầu phải trước hoặc bằng ngày kết thúc.', path: ['from'] }) }));
 
   router.get(
     '/admin/dashboard',

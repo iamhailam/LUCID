@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:4000';
 
   return {
+    test: { include: ['tests/**/*.test.js'] },
     plugins: [react(), tailwindcss()],
     server: {
       port: 5173,

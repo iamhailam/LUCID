@@ -1,3 +1,4 @@
+import { PromotionEditor } from '../../components/admin/PromotionEditor.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Shield, Lock, Unlock } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
@@ -6,6 +7,8 @@ import {
   Button,
   Input,
   LoadingSkeleton,
+  EmptyState,
+  ErrorState,
   Modal,
   Pagination,
   Select,
@@ -15,431 +18,39 @@ import { formatDateTime, formatVnd, getStatusMeta, PROMO_TYPE_LABELS, ROLE_LABEL
 
 const ALL_ROLES = ['CUSTOMER', 'ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
 
-function toLocalDateTimeInput(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-// ==================== AD-13: PROMOTIONS (5-TYPE BUILDER) ====================
 export function AdminPromotionsPage() {
-  const toast = useToast();
-  const [promos, setPromos] = useState([]);
-  const [skus, setSkus] = useState([]);
-  const [skuSearch, setSkuSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const [form, setForm] = useState(() => {
-    const nowLocal = toLocalDateTimeInput(new Date());
-    const nextMonthLocal = toLocalDateTimeInput(new Date(Date.now() + 30 * 86400000));
-    return {
-      name: '',
-      description: '',
-      type: 'PERCENTAGE',
-      discountType: 'PERCENT',
-      discountValue: '15.00',
-      minOrderValue: '0.00',
-      maxDiscount: '',
-      startAt: nowLocal,
-      endAt: nextMonthLocal,
-      usageLimit: '',
-      perUserLimit: '',
-      priority: 10,
-      status: 'ACTIVE',
-      voucherCode: '',
-      selectedVariantId: '',
-      quantityLimit: '10',
-      giftVariantId: '',
-      buyQty: 1,
-      giftQty: 1,
-    };
-  });
-
-  const searchPromotionSkus = async (keyword) => {
-    setSkuSearch(keyword);
-    try {
-      const res = await api.get('/admin/variants/search', { query: { q: keyword, limit: 80 } });
-      const flat = (res?.data || []).map((v) => ({
-        variantId: String(v.variantId),
-        label: `${v.sku} — ${v.productName} (${v.colorName}/${v.sizeCode})`,
-      }));
-      setSkus(flat);
-    } catch {
-      // ignore transient error
-    }
-  };
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [pRes, skuRes] = await Promise.all([
-        api.get('/admin/promotions', { query: { type: typeFilter, limit: 40 } }),
-        api.get('/admin/variants/search', { query: { limit: 80 } }),
-      ]);
-      setPromos(pRes?.data || []);
-      const flat = (skuRes?.data || []).map((v) => ({
-        variantId: String(v.variantId),
-        label: `${v.sku} — ${v.productName} (${v.colorName}/${v.sizeCode})`,
-      }));
-      if (skus.length === 0 && flat.length > 0) {
-        setSkus(flat);
-        if (flat[0]) {
-          setForm((prev) => ({
-            ...prev,
-            selectedVariantId: prev.selectedVariantId || flat[0].variantId,
-            giftVariantId: prev.giftVariantId || (flat[1]?.variantId || flat[0].variantId),
-          }));
-        }
-      }
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [typeFilter, skus.length, toast]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const handleTypeChange = (nextType) => {
-    const defaultDiscountType =
-      nextType === 'BUY_X_GET_Y'
-        ? 'GIFT'
-        : nextType === 'FREE_SHIPPING'
-          ? 'FREE_SHIP'
-          : 'PERCENT';
-    setForm((prev) => ({
-      ...prev,
-      type: nextType,
-      discountType: defaultDiscountType,
-      discountValue: nextType === 'FREE_SHIPPING' ? '30000.00' : nextType === 'BUY_X_GET_Y' ? '0.00' : '15.00',
-    }));
-  };
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        description: form.description.trim() || null,
-        type: form.type,
-        discountType: form.discountType,
-        discountValue: form.discountValue,
-        minOrderValue: form.minOrderValue || '0.00',
-        maxDiscount: form.maxDiscount ? form.maxDiscount : null,
-        startAt: new Date(form.startAt).toISOString(),
-        endAt: new Date(form.endAt).toISOString(),
-        usageLimit: form.usageLimit ? Number(form.usageLimit) : null,
-        perUserLimit: form.perUserLimit ? Number(form.perUserLimit) : null,
-        priority: Number(form.priority || 10),
-        status: form.status,
-      };
-      if (['PERCENTAGE', 'FLASH_SALE'].includes(form.type)) {
-        payload.products = [
-          {
-            variantId: form.selectedVariantId,
-            quantityLimit: form.type === 'FLASH_SALE' && form.quantityLimit ? Number(form.quantityLimit) : null,
-          },
-        ];
-      }
-      if (form.type === 'BUY_X_GET_Y') {
-        payload.gifts = [
-          {
-            buyVariantId: form.selectedVariantId,
-            giftVariantId: form.giftVariantId,
-            buyQty: Number(form.buyQty || 1),
-            giftQty: Number(form.giftQty || 1),
-          },
-        ];
-      }
-      if (form.type === 'VOUCHER' && form.voucherCode.trim()) {
-        payload.voucherCode = form.voucherCode.trim().toUpperCase();
-      }
-      await api.post('/admin/promotions', payload);
-      toast.success('Đã tạo chương trình khuyến mãi mới!');
-      setCreateOpen(false);
-      setForm((prev) => ({ ...prev, name: '', description: '', voucherCode: '' }));
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const setStatus = async (promotionId, status) => {
-    try {
-      await api.patch(`/admin/promotions/${promotionId}/status`, { status });
-      toast.success(`Đã chuyển trạng thái chương trình sang "${getStatusMeta(status).label}".`);
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
-        <div>
-          <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
-            Ưu đãi &amp; Khuyến mãi
-          </p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Chương trình Khuyến mãi</h1>
-        </div>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Tạo chương trình KM
-        </Button>
-      </div>
-
-      <div className="w-56">
-        <Select aria-label="Lọc loại khuyến mãi" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-          <option value="">Tất cả chương trình</option>
-          {Object.entries(PROMO_TYPE_LABELS).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </Select>
-      </div>
-
-      {loading ? (
-        <LoadingSkeleton rows={5} />
-      ) : (
-        <div className="overflow-x-auto border border-border bg-canvas">
-          <table className="w-full min-w-[820px] text-left text-xs">
-            <thead className="border-b border-border bg-cream/60 uppercase">
-              <tr>
-                <th className="px-4 py-3">Chương trình</th>
-                <th className="px-4 py-3">Loại</th>
-                <th className="px-4 py-3">Mức ưu đãi</th>
-                <th className="px-4 py-3">Thời gian áp dụng</th>
-                <th className="px-4 py-3 text-right">Đã dùng</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3 text-right">Điều khiển</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border tabular-nums">
-              {promos.map((p) => (
-                <tr key={p.promotionId}>
-                  <td className="px-4 py-3 font-medium text-ink">{p.name}</td>
-                  <td className="px-4 py-3">{PROMO_TYPE_LABELS[p.type] || p.type}</td>
-                  <td className="px-4 py-3">
-                    {p.discountType === 'PERCENT'
-                      ? `${p.discountValue}%`
-                      : p.discountType === 'FIXED_AMOUNT'
-                        ? formatVnd(p.discountValue)
-                        : p.discountType === 'FREE_SHIP'
-                          ? 'Miễn phí vận chuyển'
-                          : p.discountType === 'GIFT'
-                            ? 'Quà tặng kèm'
-                            : p.discountType}
-                    {p.minOrderValue && Number(p.minOrderValue) > 0 && (
-                      <p className="text-[11px] text-muted-strong">Đơn từ {formatVnd(p.minOrderValue)}</p>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-muted-strong">
-                    {formatDateTime(p.startAt)} → {formatDateTime(p.endAt)}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {p.usageCount}
-                    {p.usageLimit ? ` / ${p.usageLimit}` : ''}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={p.status} />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-1">
-                      {p.status !== 'ACTIVE' && p.status !== 'ENDED' && (
-                        <Button size="xs" variant="subtle" onClick={() => setStatus(p.promotionId, 'ACTIVE')}>
-                          Bật
-                        </Button>
-                      )}
-                      {p.status === 'ACTIVE' && (
-                        <Button size="xs" variant="subtle" onClick={() => setStatus(p.promotionId, 'PAUSED')}>
-                          Tạm dừng
-                        </Button>
-                      )}
-                      {p.status !== 'ENDED' && (
-                        <Button size="xs" variant="ghost" onClick={() => setStatus(p.promotionId, 'ENDED')}>
-                          Kết thúc
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo chương trình khuyến mãi" size="lg">
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label="Tên chương trình" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <Select label="Loại khuyến mãi" value={form.type} onChange={(e) => handleTypeChange(e.target.value)}>
-              {Object.entries(PROMO_TYPE_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          {form.type !== 'BUY_X_GET_Y' && form.type !== 'FREE_SHIPPING' && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Select
-                label="Kiểu giảm"
-                value={form.discountType}
-                onChange={(e) => setForm({ ...form, discountType: e.target.value })}
-              >
-                <option value="PERCENT">Phần trăm (%)</option>
-                <option value="FIXED_AMOUNT">Số tiền cố định (VND)</option>
-              </Select>
-              <Input
-                label="Giá trị giảm"
-                required
-                value={form.discountValue}
-                onChange={(e) => setForm({ ...form, discountValue: e.target.value })}
-              />
-              <Input
-                label="Giảm tối đa (tuỳ chọn)"
-                placeholder="300000.00"
-                value={form.maxDiscount}
-                onChange={(e) => setForm({ ...form, maxDiscount: e.target.value })}
-              />
-            </div>
-          )}
-
-          {['PERCENTAGE', 'FLASH_SALE', 'BUY_X_GET_Y'].includes(form.type) && (
-            <Input
-              label="Tìm nhanh SKU áp dụng (tìm trong toàn bộ 765 SKU)"
-              placeholder="Nhập mã SKU, Nike, Adidas, The North Face..."
-              value={skuSearch}
-              onChange={(e) => searchPromotionSkus(e.target.value)}
-            />
-          )}
-
-          {['PERCENTAGE', 'FLASH_SALE'].includes(form.type) && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select
-                label="SKU áp dụng"
-                value={form.selectedVariantId}
-                onChange={(e) => setForm({ ...form, selectedVariantId: e.target.value })}
-              >
-                {skus.map((s) => (
-                  <option key={s.variantId} value={s.variantId}>
-                    {s.label}
-                  </option>
-                ))}
-              </Select>
-              {form.type === 'FLASH_SALE' && (
-                <Input
-                  label="Giới hạn suất Flash Sale"
-                  type="number"
-                  min={1}
-                  value={form.quantityLimit}
-                  onChange={(e) => setForm({ ...form, quantityLimit: e.target.value })}
-                />
-              )}
-            </div>
-          )}
-
-          {form.type === 'BUY_X_GET_Y' && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select
-                label="SKU điều kiện mua (X)"
-                value={form.selectedVariantId}
-                onChange={(e) => setForm({ ...form, selectedVariantId: e.target.value })}
-              >
-                {skus.map((s) => (
-                  <option key={s.variantId} value={s.variantId}>
-                    {s.label}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                label="SKU quà tặng (Y)"
-                value={form.giftVariantId}
-                onChange={(e) => setForm({ ...form, giftVariantId: e.target.value })}
-              >
-                {skus.map((s) => (
-                  <option key={s.variantId} value={s.variantId}>
-                    {s.label}
-                  </option>
-                ))}
-              </Select>
-              <Input label="Mua tối thiểu (SL)" type="number" min={1} value={form.buyQty} onChange={(e) => setForm({ ...form, buyQty: e.target.value })} />
-              <Input label="Tặng kèm (SL)" type="number" min={1} value={form.giftQty} onChange={(e) => setForm({ ...form, giftQty: e.target.value })} />
-            </div>
-          )}
-
-          {form.type === 'VOUCHER' && (
-            <Input
-              label="Mã Voucher khởi tạo kèm"
-              required
-              placeholder="VIP2026"
-              value={form.voucherCode}
-              onChange={(e) => setForm({ ...form, voucherCode: e.target.value.toUpperCase() })}
-            />
-          )}
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Input
-              label="Giá trị đơn tối thiểu (VND)"
-              value={form.minOrderValue}
-              onChange={(e) => setForm({ ...form, minOrderValue: e.target.value })}
-            />
-            <Input
-              label="Giới hạn tổng lượt"
-              type="number"
-              min={1}
-              value={form.usageLimit}
-              onChange={(e) => setForm({ ...form, usageLimit: e.target.value })}
-            />
-            <Input
-              label="Giới hạn mỗi khách"
-              type="number"
-              min={1}
-              value={form.perUserLimit}
-              onChange={(e) => setForm({ ...form, perUserLimit: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input
-              label="Bắt đầu"
-              type="datetime-local"
-              required
-              value={form.startAt}
-              onChange={(e) => setForm({ ...form, startAt: e.target.value })}
-            />
-            <Input
-              label="Kết thúc"
-              type="datetime-local"
-              required
-              value={form.endAt}
-              onChange={(e) => setForm({ ...form, endAt: e.target.value })}
-            />
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
-              Hủy
-            </Button>
-            <Button type="submit" loading={saving}>
-              Lưu chương trình
-            </Button>
-          </div>
-        </form>
-      </Modal>
+  const toast=useToast();
+  const [promos,setPromos]=useState([]);
+  const [page,setPage]=useState(1);
+  const [pagination,setPagination]=useState(null);
+  const [type,setType]=useState('');
+  const [search,setSearch]=useState('');
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState(null);
+  const [editor,setEditor]=useState(null);
+  const load=useCallback(async()=>{
+    setLoading(true);setError(null);
+    try {const res=await api.get('/admin/promotions',{query:{page,limit:20,type,search}});setPromos(res.data);setPagination(res.pagination);}
+    catch(err){setError(err.message);}finally{setLoading(false);}
+  },[page,type,search]);
+  useEffect(()=>{load();},[load]);
+  const status=async(p)=>{try{await api.patch(`/admin/promotions/${p.promotionId}/status`,{status:p.status==='ACTIVE'?'PAUSED':'ACTIVE'});await load();toast.success('Đã cập nhật trạng thái.');}catch(err){toast.error(err.message);}};
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4"><h1 className="font-serif text-3xl font-semibold">Quản lý Chương trình Khuyến mãi</h1><Button onClick={()=>setEditor({id:null})}>Tạo chương trình KM</Button></div>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Input label="Tìm chương trình" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
+      <Select label="Loại khuyến mãi" value={type} onChange={e=>{setType(e.target.value);setPage(1);}}><option value="">Tất cả</option>{Object.entries(PROMO_TYPE_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select>
     </div>
-  );
+    {loading?<LoadingSkeleton rows={5}/>:error?<ErrorState message={error} onRetry={load}/>:!promos.length?<EmptyState title="Không có chương trình phù hợp"/>:<div className="overflow-x-auto border border-border bg-canvas">
+      <table className="w-full min-w-[800px] text-left text-xs"><thead className="bg-cream"><tr>{['Chương trình','Loại','Mức giảm','Thời gian','Đã dùng','Trạng thái','Thao tác'].map(v=><th key={v} className="px-4 py-3">{v}</th>)}</tr></thead>
+      <tbody className="divide-y divide-border">{promos.map(p=><tr key={p.promotionId}>
+        <td className="px-4 py-3 font-medium">{p.name}</td><td className="px-4 py-3">{PROMO_TYPE_LABELS[p.type]}</td><td className="px-4 py-3">{p.discountType==='PERCENT'?`${p.discountValue}%`:formatVnd(p.discountValue)}</td><td className="px-4 py-3">{formatDateTime(p.startAt)} → {formatDateTime(p.endAt)}</td><td className="px-4 py-3">{p.usageCount} / {p.usageLimit??'∞'}</td><td className="px-4 py-3"><StatusBadge status={p.status}/></td>
+        <td className="px-4 py-3"><Button size="xs" variant="subtle" onClick={()=>setEditor({id:p.promotionId})}>Chỉnh sửa</Button><Button size="xs" variant="ghost" onClick={()=>status(p)}>{p.status==='ACTIVE'?'Tạm dừng':'Kích hoạt'}</Button></td>
+      </tr>)}</tbody></table>
+    </div>}
+    <Pagination pagination={pagination} onPageChange={setPage}/>
+    {editor&&<PromotionEditor promotionId={editor.id} onClose={()=>setEditor(null)} onSaved={load}/>}
+  </div>;
 }
 
 // ==================== AD-14: VOUCHERS ====================

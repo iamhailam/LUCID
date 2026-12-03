@@ -252,20 +252,14 @@ export async function runSeed({ target = 'dev', skipRoles = process.env.SKIP_DB_
       for (let gIdx = 0; gIdx < gallery.length; gIdx++) {
         const sortOrder = gIdx + 1;
         const imgEx = await client.query(
-          'SELECT 1 FROM product_images WHERE product_id = $1 AND sort_order = $2',
-          [productId, sortOrder]
+          'SELECT 1 FROM product_images WHERE product_id = $1 AND image_url = $2',
+          [productId, gallery[gIdx]]
         );
         if (imgEx.rowCount === 0) {
           await client.query(
             `INSERT INTO product_images (product_id, image_url, alt_text, sort_order, is_primary)
-             VALUES ($1, $2, $3, $4, $5)`,
+             VALUES ($1, $2, $3, $4, $5 AND NOT EXISTS(SELECT 1 FROM product_images WHERE product_id=$1 AND is_primary))`,
             [productId, gallery[gIdx], p.name, sortOrder, sortOrder === 1]
-          );
-        } else {
-          await client.query(
-            `UPDATE product_images SET image_url = $1, alt_text = $2
-             WHERE product_id = $3 AND sort_order = $4`,
-            [gallery[gIdx], p.name, productId, sortOrder]
           );
         }
       }

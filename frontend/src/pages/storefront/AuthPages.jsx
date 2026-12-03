@@ -129,7 +129,7 @@ export function RegisterPage() {
     e.preventDefault();
     setError('');
     if (form.password.length < 8 || form.password.length > 128) {
-      setError('Mật khẩu cần tối thiểu 8 ký tự.');
+      setError('Mật khẩu cần từ 8 đến 128 ký tự.');
       return;
     }
     if (form.password !== form.confirmPassword) {
@@ -190,7 +190,9 @@ export function RegisterPage() {
             label="Mật khẩu"
             type="password"
             required
-            hint="Tối thiểu 8 ký tự"
+            hint="Từ 8 đến 128 ký tự, hỗ trợ Unicode"
+            minLength={8}
+            maxLength={128}
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
           />
