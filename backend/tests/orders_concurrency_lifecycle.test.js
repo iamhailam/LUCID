@@ -407,4 +407,36 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     inv = (await pool.query('SELECT * FROM inventory WHERE variant_id = $1', [variantId])).rows[0];
     expect(inv.quantity_on_hand).toBe(8);
   });
+
+  it('T38.3: Concurrent cancel (Promise.all) trên cùng đơn hàng -> đúng 1 thành công (200), 1 xung đột (409), giải phóng reserved đúng 1 lần', async () => {
+    const variantId = await createVariantWithStock('450000.00', 6, '180000.0000', 'CONC_CANCEL');
+    await clearCart(tokens.cust1);
+    await request(app)
+      .post('/api/v1/cart/items')
+      .set('Authorization', `Bearer ${tokens.cust1}`)
+      .send({ variantId, quantity: 2 });
+
+    const ordRes = await request(app)
+      .post('/api/v1/orders')
+      .set('Authorization', `Bearer ${tokens.cust1}`)
+      .set('Idempotency-Key', `conc-cancel-${Date.now()}`)
+      .send({ addressId: addrCust1 });
+    expect(ordRes.status).toBe(201);
+    const orderId = ordRes.body.order_id;
+
+    const [c1, c2] = await Promise.all([
+      request(app)
+        .post(`/api/v1/orders/${orderId}/cancel`)
+        .set('Authorization', `Bearer ${tokens.cust1}`)
+        .send({ reason: 'Hủy đồng thời A' }),
+      request(app)
+        .post(`/api/v1/orders/${orderId}/cancel`)
+        .set('Authorization', `Bearer ${tokens.cust1}`)
+        .send({ reason: 'Hủy đồng thời B' }),
+    ]);
+
+    expect([c1.status, c2.status].sort()).toEqual([200, 409]);
+    const inv = (await pool.query('SELECT quantity_on_hand, quantity_reserved, quantity_available FROM inventory WHERE variant_id = $1', [variantId])).rows[0];
+    expect(inv).toEqual({ quantity_on_hand: 6, quantity_reserved: 0, quantity_available: 6 });
+  });
 });
