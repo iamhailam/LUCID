@@ -80,9 +80,29 @@ export function createReportsRouter() {
     '/admin/reports/best-sellers',
     authenticate,
     requireRoles('ADMIN', 'ORDER_STAFF'),
-    validateDateRange,
+    validate({
+      query: z
+        .object({
+          from: optionalDateQuery,
+          to: optionalDateQuery,
+          limit: z
+            .union([
+              z
+                .string()
+                .regex(/^\d+$/, 'Giới hạn phải là số nguyên từ 1 đến 100.')
+                .refine((v) => Number(v) >= 1 && Number(v) <= 100, 'Giới hạn phải từ 1 đến 100.'),
+              z.literal(''),
+            ])
+            .optional()
+            .transform((v) => (v ? Number(v) : 20)),
+        })
+        .refine((q) => !dateRangeError(q.from, q.to), {
+          message: 'Khoảng ngày không hợp lệ: ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',
+          path: ['from'],
+        }),
+    }),
     async (req, res) => {
-      res.status(200).json(await reportsService.getBestSellersReport({ limit: req.query.limit }));
+      res.status(200).json(await reportsService.getBestSellersReport({ limit: req.validatedQuery.limit }));
     }
   );
 

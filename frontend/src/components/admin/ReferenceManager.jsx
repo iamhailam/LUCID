@@ -22,21 +22,45 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
   useEffect(() => { load(); }, [load]);
   const open = (item = null) => {
     setEditing(item);
-    setDraft(Object.fromEntries(fields.map(f => [f.key, item?.[f.key] ?? '']).concat([['status', item?.status || 'ACTIVE']])));
+    setDraft(
+      Object.fromEntries(
+        fields
+          .map((f) => [f.key, item?.[f.key] != null ? String(item[f.key]) : ''])
+          .concat([['status', item?.status || 'ACTIVE']])
+      )
+    );
   };
-  const save = async e => {
-    e.preventDefault(); if (saving) return;
+  const save = async (e) => {
+    e.preventDefault();
+    if (saving) return;
     setSaving(true);
     try {
-      const body = Object.fromEntries(fields.map(f => [f.key, f.type === 'number' ? Number(draft[f.key] || 0) : draft[f.key].trim() || (f.required ? '' : null)]));
+      const body = Object.fromEntries(
+        fields.map((f) => {
+          const raw = draft[f.key];
+          if (f.type === 'number') return [f.key, Number(raw || 0)];
+          if (f.type === 'select') return [f.key, raw ? raw : null];
+          const trimmed = String(raw ?? '').trim();
+          return [f.key, trimmed || (f.required ? '' : null)];
+        })
+      );
       if (editing) await api.patch(`${endpoint}/${editing[idKey]}`, { ...body, status: draft.status });
       else await api.post(endpoint, body);
       toast.success(editing ? 'Đã lưu thay đổi.' : 'Đã tạo dữ liệu mới.');
-      setDraft(null); await load();
-    } catch (err) { toast.error(err.message); }
-    finally { setSaving(false); }
+      setDraft(null);
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
   };
-  const filtered = items.filter(item => fields.some(f => String(item[f.key] ?? '').toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi'))));
+  const filtered = items.filter((item) =>
+    fields.some((f) => {
+      const display = f.renderCell ? f.renderCell(item, items) : item[f.key];
+      return String(display ?? '').toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi'));
+    })
+  );
   return <div className="space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
       <h1 className="font-serif text-3xl font-semibold text-ink">{title}</h1>
@@ -49,7 +73,7 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
         <table className="w-full min-w-[600px] text-left text-xs">
           <thead className="border-b border-border bg-cream"><tr>{fields.map(f => <th key={f.key} className="px-4 py-3">{f.label}</th>)}<th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3">Thao tác</th></tr></thead>
           <tbody className="divide-y divide-border">{filtered.map(item => <tr key={item[idKey]}>
-            {fields.map(f => <td key={f.key} className="max-w-xs px-4 py-3 break-words">{item[f.key] ?? '—'}</td>)}
+            {fields.map(f => <td key={f.key} className="max-w-xs px-4 py-3 break-words">{f.renderCell ? f.renderCell(item, items) : (item[f.key] ?? '—')}</td>)}
             <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
             <td className="px-4 py-3"><Button size="sm" variant="subtle" onClick={() => open(item)}>Chỉnh sửa</Button></td>
           </tr>)}</tbody>
@@ -58,7 +82,16 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
     </>}
     <Modal open={Boolean(draft)} onClose={() => !saving && setDraft(null)} title={editing ? 'Chỉnh sửa thông tin' : 'Thêm mới'}>
       {draft && <form onSubmit={save} className="space-y-4">
-        {fields.map(f => <Input key={f.key} label={f.label} type={f.type || 'text'} required={f.required} minLength={f.required ? 2 : undefined} maxLength={f.maxLength} min={f.type === 'number' ? 0 : undefined} value={draft[f.key]} onChange={e => setDraft({ ...draft, [f.key]: e.target.value })} />)}
+        {fields.map(f => f.type === 'select' ? (
+          <Select key={f.key} label={f.label} required={f.required} value={draft[f.key]} onChange={e => setDraft({ ...draft, [f.key]: e.target.value })}>
+            <option value="">{f.emptyOptionLabel || '— Không chọn —'}</option>
+            {(typeof f.options === 'function' ? f.options(items, editing) : (f.options || [])).map(opt => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </Select>
+        ) : (
+          <Input key={f.key} label={f.label} type={f.type || 'text'} required={f.required} minLength={f.required ? 2 : undefined} maxLength={f.maxLength} min={f.type === 'number' ? 0 : undefined} value={draft[f.key]} onChange={e => setDraft({ ...draft, [f.key]: e.target.value })} />
+        ))}
         {editing && <Select label="Trạng thái" value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option></Select>}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setDraft(null)} disabled={saving}>Hủy</Button><Button type="submit" loading={saving}>Lưu thông tin</Button></div>
       </form>}

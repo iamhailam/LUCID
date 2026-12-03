@@ -51,12 +51,122 @@ for(const width of [375,768,1024,1440])test(`responsive and accessibility ${widt
   await page.goto('/admin/categories');await page.getByRole('button',{name:'Thêm mới',exact:true}).click();
   const modal=page.getByRole('dialog');await expect(modal).toBeVisible();
   expect(await modal.evaluate(d=>d.contains(document.activeElement))).toBe(true);
-  for(let i=0;i<12;i++){await page.keyboard.press(i%2?'Shift+Tab':'Tab');expect(await modal.evaluate(d=>d.contains(document.activeElement))).toBe(true);}
+  // NEW-L02: Verify true circular keyboard Tab and Shift+Tab wrap-around inside native <dialog>
+  const focusableCount=await modal.evaluate(d=>d.querySelectorAll('a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),[tabindex]:not([tabindex="-1"])').length);
+  expect(focusableCount).toBeGreaterThanOrEqual(3);
+  const visitedForward=[];
+  for(let i=0;i<focusableCount+1;i++){
+    await page.keyboard.press('Tab');
+    const state=await modal.evaluate(d=>({inside:d.contains(document.activeElement),tag:document.activeElement?.tagName,label:document.activeElement?.getAttribute('aria-label')||document.activeElement?.name||document.activeElement?.textContent?.trim()||''}));
+    expect(state.inside,`forward step ${i}`).toBe(true);
+    visitedForward.push(`${state.tag}:${state.label}`);
+  }
+  expect(new Set(visitedForward).size).toBeGreaterThanOrEqual(3);
+  expect(visitedForward[visitedForward.length-1]).toBe(visitedForward[0]);
+  await page.keyboard.press('Shift+Tab');
+  expect(await modal.evaluate(d=>d.contains(document.activeElement))).toBe(true);
   const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
   expect(axe.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}))).toEqual([]);
   await page.screenshot({path:info.outputPath(`modal-${width}.png`)});
   await page.keyboard.press('Escape');await expect(modal).not.toBeVisible();await expect(page.getByRole('button',{name:'Thêm mới',exact:true})).toBeFocused();
   expect(errors).toEqual([]);
+});
+
+test('concurrent 401 protected API requests coalesce into a single refresh in real Chromium', async ({ page }) => {
+  await login(page, 'customer1');
+  await page.goto('/account');
+  await expect(page.locator('h1').first()).toBeVisible();
+
+  let refreshes = 0;
+  let returnsApiStatus = 0;
+  let ordersApiCount = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/v1/auth/refresh')) refreshes++;
+  });
+  page.on('response', (res) => {
+    if (res.url().includes('/api/v1/returns?') && res.status() === 200) returnsApiStatus = 200;
+    if (res.url().includes('/api/v1/orders?') && res.status() === 200) ordersApiCount++;
+  });
+
+  // Drop only access token; then SPA-navigate to /account/returns which fires 3 simultaneous protected api.get calls via Promise.all
+  await page.context().clearCookies({ name: 'lucid_access_token' });
+  await page.getByRole('link', { name: /Đổi trả/i }).first().click();
+  await expect(page).toHaveURL(/\/account\/returns/);
+  await expect(page.getByRole('heading', { name: /Yêu cầu Đổi trả/i })).toBeVisible();
+  await expect.poll(() => returnsApiStatus).toBe(200);
+  await expect.poll(() => ordersApiCount).toBeGreaterThanOrEqual(2);
+  expect(refreshes).toBe(1);
+});
+
+test('Admin SRS UI: category parentId, colors & sizes creation, promotion status filter & vouchers search/filter', async ({ page }) => {
+  await login(page, 'admin');
+  const stamp = Date.now();
+
+  // 1. Category parentId selection + clearing back to root
+  const parentName = `E2E Parent ${stamp}`;
+  const childName = `E2E Child ${stamp}`;
+  await page.goto('/admin/categories');
+  await page.getByRole('button', { name: 'Thêm mới', exact: true }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Tên danh mục').fill(parentName);
+  await dialog.getByLabel('Slug').fill(`e2e-parent-${stamp}`);
+  await dialog.getByRole('button', { name: 'Lưu thông tin' }).click();
+  await expect(dialog).not.toBeVisible();
+
+  await page.getByRole('button', { name: 'Thêm mới', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Tên danh mục').fill(childName);
+  await dialog.getByLabel('Slug').fill(`e2e-child-${stamp}`);
+  await dialog.getByLabel('Danh mục cha').selectOption({ label: parentName });
+  await dialog.getByRole('button', { name: 'Lưu thông tin' }).click();
+  await expect(dialog).not.toBeVisible();
+
+  const childRow = page.getByRole('row').filter({ hasText: childName });
+  await expect(childRow).toContainText(parentName);
+  await childRow.getByRole('button', { name: 'Chỉnh sửa' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Danh mục cha').selectOption('');
+  await dialog.getByRole('button', { name: 'Lưu thông tin' }).click();
+  await expect(dialog).not.toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('row').filter({ hasText: childName })).toContainText('Danh mục gốc');
+
+  // 2. Colors & Sizes creation modals on /admin/variants
+  const newColor = `Bronze ${stamp}`;
+  const newSize = `Z${String(stamp).slice(-4)}`;
+  await page.goto('/admin/variants');
+  await page.getByRole('button', { name: 'Thêm màu sắc', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Tên màu').fill(newColor);
+  await dialog.getByLabel('Mã màu Hex').fill('#8B6F47');
+  await dialog.getByRole('button', { name: 'Lưu màu sắc', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByLabel('Màu sắc').locator('option', { hasText: newColor })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Thêm kích cỡ', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Mã kích cỡ').fill(newSize);
+  await dialog.getByLabel('Thứ tự sắp xếp').fill('88');
+  await dialog.getByRole('button', { name: 'Lưu kích cỡ', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByLabel('Kích cỡ').locator('option', { hasText: newSize })).toHaveCount(1);
+
+  // 3. Promotion status filter & non-DRAFT editor hides DRAFT option (NEW-M01)
+  await page.goto('/admin/promotions');
+  await page.getByLabel('Trạng thái chương trình').selectOption('ACTIVE');
+  await expect(page.locator('tbody tr').first()).toBeVisible();
+  await page.locator('tbody tr').first().getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Trạng thái').locator('option[value="DRAFT"]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+
+  // 4. Vouchers search & status filter on /admin/vouchers
+  await page.goto('/admin/vouchers');
+  await page.getByLabel('Tìm mã voucher').fill('LUCID10');
+  await expect(page.getByRole('row').filter({ hasText: 'LUCID10' })).toBeVisible();
+  await page.getByLabel('Lọc trạng thái voucher').selectOption('ACTIVE');
+  await expect(page.getByRole('row').filter({ hasText: 'LUCID10' })).toBeVisible();
 });
 
 test('Admin edits category brand supplier and SKU price, persisted after reload',async({page})=>{

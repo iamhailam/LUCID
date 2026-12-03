@@ -12,6 +12,7 @@ const initial = () => ({name:'',description:'',type:'PERCENTAGE',discountType:'P
 export function PromotionEditor({ promotionId, onClose, onSaved }) {
   const toast = useToast();
   const [form, setForm] = useState(null);
+  const [initialStatus, setInitialStatus] = useState('DRAFT');
   const [locked, setLocked] = useState(false);
   const [skus, setSkus] = useState([]);
   const [search, setSearch] = useState('');
@@ -23,6 +24,7 @@ export function PromotionEditor({ promotionId, onClose, onSaved }) {
       .then(([p,s]) => {
         if(!active) return;
         setLocked(Boolean(p?.hasHistory));
+        setInitialStatus(p?.status || 'DRAFT');
         setForm(p ? {...p,description:p.description || '',maxDiscount:p.maxDiscount ?? '',usageLimit:p.usageLimit ?? '',perUserLimit:p.perUserLimit ?? '',startAt:localDate(p.startAt),endAt:localDate(p.endAt),voucherCode:p.vouchers?.[0]?.code || ''} : initial());
         setSkus(s.data || []);
       }).catch(err => {if(active)setError(err.message);});
@@ -96,7 +98,7 @@ export function PromotionEditor({ promotionId, onClose, onSaved }) {
         <Input label="Giới hạn mỗi khách" type="number" min="1" value={form.perUserLimit} onChange={e=>change('perUserLimit',e.target.value)} />
         <Input label="Độ ưu tiên" type="number" min="0" required value={form.priority} onChange={e=>change('priority',e.target.value)} />
       </div>
-      <Select label="Trạng thái" value={form.status} onChange={e=>change('status',e.target.value)}>{['DRAFT','ACTIVE','PAUSED','ENDED'].map(s=><option key={s} value={s}>{s}</option>)}</Select>
+      <Select label="Trạng thái" value={form.status} onChange={e=>change('status',e.target.value)}>{(!promotionId || initialStatus==='DRAFT' ? ['DRAFT','ACTIVE','PAUSED','ENDED'] : ['ACTIVE','PAUSED','ENDED']).map(s=><option key={s} value={s}>{s}</option>)}</Select>
       <Button type="submit" loading={saving}>Lưu chương trình</Button>
     </form>}
   </Modal>;

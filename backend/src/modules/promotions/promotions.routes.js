@@ -153,8 +153,16 @@ export function createPromotionsRouter() {
     }
   );
 
-  router.get('/admin/vouchers', authenticate, requireRoles(...PROMO_READ_ROLES), async (_req, res) => {
-    res.status(200).json({ data: await promotionsService.listVouchers() });
+  router.get('/admin/vouchers', authenticate, requireRoles(...PROMO_READ_ROLES), async (req, res) => {
+    const pg = parsePagination(req.query);
+    res.status(200).json(
+      await promotionsService.listVouchers({
+        search: req.query.search,
+        status: req.query.status,
+        promotionId: req.query.promotionId,
+        ...pg,
+      })
+    );
   });
 
   router.post(

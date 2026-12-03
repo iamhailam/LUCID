@@ -11,6 +11,7 @@ import { runMigrations } from '../src/db/migrate.js';
 import { runSeed } from '../src/db/seed.js';
 import { hashPassword, verifyPassword } from '../src/utils/password.js';
 import { signAccessToken, signRefreshToken } from '../src/utils/jwt.js';
+import { timingSafeStringEqual } from '../src/middlewares/csrf.middleware.js';
 
 const app = createApp();
 const cookieHeader = (res) => res.headers['set-cookie'].map(c => c.split(';')[0]).join('; ');
@@ -78,5 +79,42 @@ describe('T32 refresh security and role recovery', () => {
     const limited = express(); limited.use(cookieParser()); limited.use(createAuthRouter({ refreshLimit: 2 })); limited.use(errorMiddleware);
     for (let i=0;i<2;i++) expect((await request(limited).post('/refresh')).status).toBe(401);
     expect((await request(limited).post('/refresh')).status).toBe(429);
+  });
+
+  it('timingSafeStringEqual performs strict constant-time comparison (NEW-L04)', () => {
+    expect(timingSafeStringEqual('abc123', 'abc123')).toBe(true);
+    expect(timingSafeStringEqual('abc123', 'abc124')).toBe(false);
+    expect(timingSafeStringEqual('abc', 'abcd')).toBe(false);
+    expect(timingSafeStringEqual('', '')).toBe(false);
+    expect(timingSafeStringEqual(null, 'abc')).toBe(false);
+    expect(timingSafeStringEqual('abc', undefined)).toBe(false);
+  });
+
+  it('rate limits repeated failed logins per IP + normalized email without blocking other accounts or successful logins (T44)', async () => {
+    const limited = express();
+    limited.use(express.json());
+    limited.use(cookieParser());
+    limited.use(createAuthRouter({ loginAccountLimit: 3 }));
+    limited.use(errorMiddleware);
+
+    // 3 failed logins on admin@lucid.local -> 401
+    for (let i = 0; i < 3; i++) {
+      const r = await request(limited).post('/login').send({ email: 'admin@lucid.local', password: 'WrongPassword123!' });
+      expect(r.status).toBe(401);
+    }
+    // 4th attempt with uppercase/whitespace variant of same email -> 429
+    const blocked = await request(limited)
+      .post('/login')
+      .send({ email: '  ADMIN@LUCID.LOCAL  ', password: 'WrongPassword123!' });
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.code).toBe('TOO_MANY_REQUESTS');
+
+    // Different account from same IP is NOT blocked, and successful logins are skipped
+    for (let i = 0; i < 4; i++) {
+      const ok = await request(limited)
+        .post('/login')
+        .send({ email: 'customer1@lucid.local', password: process.env.SEED_DEMO_PASSWORD });
+      expect(ok.status).toBe(200);
+    }
   });
 });

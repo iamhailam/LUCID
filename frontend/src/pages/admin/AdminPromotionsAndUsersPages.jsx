@@ -24,22 +24,24 @@ export function AdminPromotionsPage() {
   const [page,setPage]=useState(1);
   const [pagination,setPagination]=useState(null);
   const [type,setType]=useState('');
+  const [statusFilter,setStatusFilter]=useState('');
   const [search,setSearch]=useState('');
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState(null);
   const [editor,setEditor]=useState(null);
   const load=useCallback(async()=>{
     setLoading(true);setError(null);
-    try {const res=await api.get('/admin/promotions',{query:{page,limit:20,type,search}});setPromos(res.data);setPagination(res.pagination);}
+    try {const res=await api.get('/admin/promotions',{query:{page,limit:20,type,status:statusFilter,search}});setPromos(res.data);setPagination(res.pagination);}
     catch(err){setError(err.message);}finally{setLoading(false);}
-  },[page,type,search]);
+  },[page,type,statusFilter,search]);
   useEffect(()=>{load();},[load]);
   const status=async(p)=>{try{await api.patch(`/admin/promotions/${p.promotionId}/status`,{status:p.status==='ACTIVE'?'PAUSED':'ACTIVE'});await load();toast.success('Đã cập nhật trạng thái.');}catch(err){toast.error(err.message);}};
   return <div className="space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4"><h1 className="font-serif text-3xl font-semibold">Quản lý Chương trình Khuyến mãi</h1><Button onClick={()=>setEditor({id:null})}>Tạo chương trình KM</Button></div>
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-3">
       <Input label="Tìm chương trình" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
       <Select label="Loại khuyến mãi" value={type} onChange={e=>{setType(e.target.value);setPage(1);}}><option value="">Tất cả</option>{Object.entries(PROMO_TYPE_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select>
+      <Select label="Trạng thái chương trình" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả trạng thái</option><option value="DRAFT">Nháp</option><option value="ACTIVE">Đang hoạt động</option><option value="PAUSED">Tạm dừng</option><option value="ENDED">Đã kết thúc</option></Select>
     </div>
     {loading?<LoadingSkeleton rows={5}/>:error?<ErrorState message={error} onRetry={load}/>:!promos.length?<EmptyState title="Không có chương trình phù hợp"/>:<div className="overflow-x-auto border border-border bg-canvas">
       <table className="w-full min-w-[800px] text-left text-xs"><thead className="bg-cream"><tr>{['Chương trình','Loại','Mức giảm','Thời gian','Đã dùng','Trạng thái','Thao tác'].map(v=><th key={v} className="px-4 py-3">{v}</th>)}</tr></thead>
@@ -57,35 +59,42 @@ export function AdminPromotionsPage() {
 export function AdminVouchersPage() {
   const toast = useToast();
   const [vouchers, setVouchers] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [voucherPromos, setVoucherPromos] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [promotionId, setPromotionId] = useState('');
   const [code, setCode] = useState('');
   const [usageLimit, setUsageLimit] = useState('100');
   const [saving, setSaving] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [vRes, pRes] = await Promise.all([
-        api.get('/admin/vouchers'),
+        api.get('/admin/vouchers', { query: { page, limit: 20, search, status: statusFilter } }),
         api.get('/admin/promotions', { query: { type: 'VOUCHER', limit: 50 } }),
       ]);
       setVouchers(vRes?.data || []);
+      setPagination(vRes?.pagination || null);
       const list = pRes?.data || [];
       setVoucherPromos(list);
-      if (!promotionId && list[0]) setPromotionId(String(list[0].promotionId));
+      setPromotionId((prev) => prev || String(list[0]?.promotionId || ''));
     } catch (err) {
+      setLoadError(err.message);
       toast.error(err.message);
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, search, statusFilter, toast]);
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -152,8 +161,36 @@ export function AdminVouchersPage() {
         </div>
       </form>
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input
+          label="Tìm mã voucher"
+          placeholder="Nhập mã hoặc tên chương trình..."
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+        />
+        <Select
+          label="Lọc trạng thái voucher"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="ACTIVE">Đang hoạt động</option>
+          <option value="PAUSED">Tạm dừng</option>
+          <option value="EXPIRED">Đã hết hạn</option>
+        </Select>
+      </div>
+
+      {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
         <LoadingSkeleton rows={4} />
+      ) : vouchers.length === 0 ? (
+        <EmptyState title="Không có mã voucher phù hợp" />
       ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
           <table className="w-full text-left text-xs">
@@ -189,6 +226,7 @@ export function AdminVouchersPage() {
           </table>
         </div>
       )}
+      <Pagination pagination={pagination} onPageChange={setPage} />
     </div>
   );
 }

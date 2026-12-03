@@ -148,32 +148,82 @@ export function StatusBadge({ status, label, kind = 'auto' }) {
   );
 }
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function Modal({ open, onClose, title, subtitle, children, size = 'md' }) {
-  const dialogRef=useRef(null);
-  const titleId=useId();
-  useEffect(()=>{
-    if(!open || !dialogRef.current)return undefined;
-    const dialog=dialogRef.current;
-    const trigger=document.activeElement;
-    const overflow=document.body.style.overflow;
-    dialog.showModal();
-    document.body.style.overflow='hidden';
-    return ()=>{dialog.close();document.body.style.overflow=overflow;if(trigger?.isConnected)trigger.focus();};
-  },[open]);
-  if(!open)return null;
-  const maxWidth=size==='lg'?'max-w-3xl':size==='xl'?'max-w-5xl':size==='sm'?'max-w-md':'max-w-xl';
+  const dialogRef = useRef(null);
+  const titleId = useId();
+  useEffect(() => {
+    if (!open || !dialogRef.current) return undefined;
+    const dialog = dialogRef.current;
+    const trigger = document.activeElement;
+    const overflow = document.body.style.overflow;
+    if (!dialog.open) dialog.showModal();
+    document.body.style.overflow = 'hidden';
+    return () => {
+      if (dialog.open) dialog.close();
+      document.body.style.overflow = overflow;
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, [open]);
+  const handleKeyDown = (e) => {
+    if (e.key !== 'Tab' || !dialogRef.current) return;
+    const focusables = Array.from(dialogRef.current.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+      (el) => el.offsetParent !== null && !el.closest('fieldset:disabled')
+    );
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || document.activeElement === dialogRef.current) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  if (!open) return null;
+  const maxWidth = size === 'lg' ? 'max-w-3xl' : size === 'xl' ? 'max-w-5xl' : size === 'sm' ? 'max-w-md' : 'max-w-xl';
   return createPortal(
-    <dialog ref={dialogRef} aria-labelledby={titleId} aria-modal="true" onCancel={e=>{e.preventDefault();onClose?.();}}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      aria-modal="true"
+      onKeyDown={handleKeyDown}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose?.();
+      }}
       className="fixed inset-0 m-0 flex h-[100dvh] max-h-none w-screen max-w-none items-center justify-center border-0 bg-black/50 p-4 text-ink backdrop:bg-transparent"
-      onClick={e=>{if(e.target===e.currentTarget)onClose?.();}}>
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
       <div className={`max-h-[90dvh] w-full overflow-y-auto border border-border bg-canvas shadow-2xl ${maxWidth}`}>
         <div className="sticky top-0 z-10 flex items-start justify-between border-b border-border bg-canvas px-6 py-4">
-          <div><h2 id={titleId} className="font-serif text-2xl font-semibold text-ink">{title}</h2>{subtitle&&<p className="mt-0.5 text-xs text-muted-strong">{subtitle}</p>}</div>
-          <button type="button" onClick={onClose} aria-label="Đóng hộp thoại" className="flex h-10 w-10 items-center justify-center text-muted hover:text-ink"><X className="h-5 w-5"/></button>
+          <div>
+            <h2 id={titleId} className="font-serif text-2xl font-semibold text-ink">
+              {title}
+            </h2>
+            {subtitle && <p className="mt-0.5 text-xs text-muted-strong">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng hộp thoại"
+            className="flex h-10 w-10 items-center justify-center text-muted hover:text-ink"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
         <div className="p-6">{children}</div>
       </div>
-    </dialog>, document.body);
+    </dialog>,
+    document.body
+  );
 }
 
 export function ConfirmDialog({

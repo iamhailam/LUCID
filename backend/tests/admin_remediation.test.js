@@ -112,4 +112,137 @@ describe('T34 Admin CRUD and historical safety',()=>{
     const badVoucher = await call('promo', 'patch', `/admin/promotions/${id}`, { voucherCode: `BAD${stamp}` });
     expect(badVoucher.status).toBe(400);
   });
+
+  it('blocks reverting non-DRAFT promotion to DRAFT (NEW-M01) while allowing DRAFT -> ACTIVE', async () => {
+    const startAt = new Date(Date.now() - 86400000).toISOString();
+    const endAt = new Date(Date.now() + 86400000).toISOString();
+    const draft = await call('promo', 'post', '/admin/promotions', {
+      name: `Draft Promo ${stamp}`,
+      type: 'FREE_SHIPPING',
+      discountType: 'FREE_SHIP',
+      discountValue: '30000',
+      startAt,
+      endAt,
+      status: 'DRAFT',
+    });
+    expect(draft.status).toBe(201);
+    const promoId = draft.body.promotionId;
+    const activated = await call('promo', 'patch', `/admin/promotions/${promoId}`, { status: 'ACTIVE' });
+    expect(activated.status).toBe(200);
+    expect(activated.body.status).toBe('ACTIVE');
+
+    const backToDraft = await call('promo', 'patch', `/admin/promotions/${promoId}`, { status: 'DRAFT' });
+    expect(backToDraft.status).toBe(409);
+    expect(backToDraft.body.code).toBe('INVALID_PROMOTION_STATUS_TRANSITION');
+
+    const paused = await call('promo', 'patch', `/admin/promotions/${promoId}`, { status: 'PAUSED' });
+    expect(paused.status).toBe(200);
+    const pausedToDraft = await call('promo', 'patch', `/admin/promotions/${promoId}`, { status: 'DRAFT' });
+    expect(pausedToDraft.status).toBe(409);
+    expect(pausedToDraft.body.code).toBe('INVALID_PROMOTION_STATUS_TRANSITION');
+  });
+
+  it('persists explicit null clearing on optional fields across promotions, users, products, categories and stock receipts (NEW-M02)', async () => {
+    const startAt = new Date(Date.now() - 86400000).toISOString();
+    const endAt = new Date(Date.now() + 86400000).toISOString();
+    const promo = await call('promo', 'post', '/admin/promotions', {
+      name: `Clear Desc Promo ${stamp}`,
+      description: 'Initial promo description',
+      type: 'FREE_SHIPPING',
+      discountType: 'FREE_SHIP',
+      discountValue: '30000',
+      startAt,
+      endAt,
+    });
+    expect(promo.status).toBe(201);
+    const clearedPromo = await call('promo', 'patch', `/admin/promotions/${promo.body.promotionId}`, { description: null });
+    expect(clearedPromo.status).toBe(200);
+    expect(clearedPromo.body.description).toBeNull();
+    const reloadedPromo = await call('promo', 'get', `/admin/promotions/${promo.body.promotionId}`);
+    expect(reloadedPromo.body.description).toBeNull();
+
+    // User profile phone clear
+    const meBefore = await call('customer1', 'get', '/users/me');
+    const setPhone = await call('customer1', 'patch', '/users/me', { fullName: meBefore.body.fullName, phone: '0909888777' });
+    expect(setPhone.status).toBe(200);
+    expect(setPhone.body.phone).toBe('0909888777');
+    const clearedPhone = await call('customer1', 'patch', '/users/me', { fullName: meBefore.body.fullName, phone: null });
+    expect(clearedPhone.status).toBe(200);
+    expect(clearedPhone.body.phone).toBeNull();
+    await call('customer1', 'patch', '/users/me', { fullName: meBefore.body.fullName, phone: meBefore.body.phone || null });
+
+    // Product description clear
+    const refs = (await pool.query('SELECT category_id,brand_id FROM products ORDER BY product_id LIMIT 1')).rows[0];
+    const prod = await call('admin', 'post', '/admin/products', {
+      name: `Clear Prod ${stamp}`,
+      slug: `clear-prod-${stamp}`,
+      description: 'Has description',
+      categoryId: refs.category_id,
+      brandId: refs.brand_id,
+      gender: 'UNISEX',
+    });
+    expect(prod.status).toBe(201);
+    const clearedProd = await call('admin', 'patch', `/admin/products/${prod.body.productId}`, { description: null });
+    expect(clearedProd.status).toBe(200);
+    expect(clearedProd.body.description).toBeNull();
+
+    // Category parentId set & clear back to root (null)
+    const parentCat = await call('admin', 'post', '/admin/categories', { name: `Parent Cat ${stamp}`, slug: `parent-cat-${stamp}` });
+    const childCat = await call('admin', 'post', '/admin/categories', {
+      name: `Child Cat ${stamp}`,
+      slug: `child-cat-${stamp}`,
+      parentId: parentCat.body.categoryId,
+    });
+    expect(childCat.status).toBe(201);
+    expect(childCat.body.parentId).toBe(parentCat.body.categoryId);
+    const clearedParent = await call('admin', 'patch', `/admin/categories/${childCat.body.categoryId}`, { parentId: null });
+    expect(clearedParent.status).toBe(200);
+    expect(clearedParent.body.parentId).toBeNull();
+
+    // Stock receipt draft note clear
+    const supplier = (await pool.query('SELECT supplier_id FROM suppliers ORDER BY supplier_id LIMIT 1')).rows[0].supplier_id;
+    const receipt = await call('warehouse', 'post', '/admin/stock-receipts', {
+      supplierId: supplier,
+      note: 'Initial note',
+      items: [{ variantId: historicalVariant, quantity: 1, unitCost: '100000' }],
+    });
+    expect(receipt.status).toBe(201);
+    const clearedReceipt = await call('warehouse', 'patch', `/admin/stock-receipts/${receipt.body.receiptId}`, { note: null });
+    expect(clearedReceipt.status).toBe(200);
+    expect(clearedReceipt.body.note).toBeNull();
+
+    const owner = testOwnerClient();
+    await owner.connect();
+    try {
+      await owner.query('DELETE FROM categories WHERE category_id IN ($1,$2)', [childCat.body.categoryId, parentCat.body.categoryId]);
+    } finally {
+      await owner.end();
+    }
+  });
+
+  it('supports Admin Colors & Sizes creation with duplicate protection and RBAC (T45)', async () => {
+    const colorName = `Obsidian ${stamp}`;
+    const c = await call('admin', 'post', '/admin/colors', { name: colorName, hexCode: '#1C1B1A' });
+    expect(c.status).toBe(201);
+    expect(c.body.name).toBe(colorName);
+    expect((await call('admin', 'post', '/admin/colors', { name: colorName, hexCode: '#1C1B1A' })).status).toBe(409);
+    expect((await call('customer1', 'post', '/admin/colors', { name: `Nope ${stamp}` })).status).toBe(403);
+    expect((await call('orders', 'post', '/admin/colors', { name: `Nope2 ${stamp}` })).status).toBe(403);
+
+    const sizeCode = `S${String(stamp).slice(-5)}`;
+    const s = await call('admin', 'post', '/admin/sizes', { sizeCode, sizeType: 'CLOTHING', sortOrder: 99 });
+    expect(s.status).toBe(201);
+    expect(s.body.sizeCode).toBe(sizeCode);
+    expect((await call('admin', 'post', '/admin/sizes', { sizeCode, sizeType: 'CLOTHING', sortOrder: 99 })).status).toBe(409);
+    expect((await call('customer1', 'post', '/admin/sizes', { sizeCode: `X${String(stamp).slice(-4)}`, sizeType: 'CLOTHING' })).status).toBe(403);
+
+    const owner = testOwnerClient();
+    await owner.connect();
+    try {
+      await owner.query('DELETE FROM colors WHERE color_id=$1', [c.body.colorId]);
+      await owner.query('DELETE FROM sizes WHERE size_id=$1', [s.body.sizeId]);
+    } finally {
+      await owner.end();
+    }
+  });
 });

@@ -279,23 +279,31 @@ export async function updatePromotion(promotionId, input) {
     if (new Date(startAt) >= new Date(endAt)) {
       throw AppError.badRequest('INVALID_TIME_WINDOW', 'Thời gian bắt đầu phải nhỏ hơn kết thúc.');
     }
+    if (input.status === 'DRAFT' && cur.status !== 'DRAFT') {
+      throw AppError.conflict(
+        'INVALID_PROMOTION_STATUS_TRANSITION',
+        'Chương trình đã kích hoạt, tạm dừng hoặc kết thúc không thể chuyển ngược về trạng thái nháp.'
+      );
+    }
 
+    const hasDescription = Object.prototype.hasOwnProperty.call(input, 'description');
     await client.query(
       `UPDATE promotions
        SET name = COALESCE($1, name),
-           description = COALESCE($2, description),
-           discount_value = COALESCE($3, discount_value),
-           min_order_value = COALESCE($4, min_order_value),
-           max_discount = CASE WHEN $5::boolean THEN $6 ELSE max_discount END,
-           start_at = $7,
-           end_at = $8,
-           usage_limit = CASE WHEN $9::boolean THEN $10 ELSE usage_limit END,
-           per_user_limit = CASE WHEN $11::boolean THEN $12 ELSE per_user_limit END,
-           priority = COALESCE($13, priority),
-           status = COALESCE($14, status)
-       WHERE promotion_id = $15`,
+           description = CASE WHEN $2::boolean THEN $3 ELSE description END,
+           discount_value = COALESCE($4, discount_value),
+           min_order_value = COALESCE($5, min_order_value),
+           max_discount = CASE WHEN $6::boolean THEN $7 ELSE max_discount END,
+           start_at = $8,
+           end_at = $9,
+           usage_limit = CASE WHEN $10::boolean THEN $11 ELSE usage_limit END,
+           per_user_limit = CASE WHEN $12::boolean THEN $13 ELSE per_user_limit END,
+           priority = COALESCE($14, priority),
+           status = COALESCE($15, status)
+       WHERE promotion_id = $16`,
       [
         input.name?.trim() ?? null,
+        hasDescription,
         input.description ?? null,
         input.discountValue !== undefined ? toVndString(input.discountValue) : null,
         input.minOrderValue !== undefined ? toVndString(input.minOrderValue) : null,
@@ -325,14 +333,40 @@ export async function updatePromotionStatus(promotionId, status) {
   return { promotionId: res.rows[0].promotion_id, status: res.rows[0].status };
 }
 
-export async function listVouchers() {
+export async function listVouchers({ page = 1, limit = 20, offset = 0, search, status, promotionId } = {}) {
+  const params = [];
+  const conds = [];
+  if (search && search.trim()) {
+    params.push(`%${search.trim().toLowerCase()}%`);
+    conds.push(`(LOWER(v.code) LIKE $${params.length} OR LOWER(p.name) LIKE $${params.length})`);
+  }
+  if (status) {
+    params.push(status);
+    conds.push(`v.status = $${params.length}`);
+  }
+  if (promotionId) {
+    params.push(promotionId);
+    conds.push(`v.promotion_id = $${params.length}`);
+  }
+  const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  const cnt = await pool.query(
+    `SELECT COUNT(*)::int AS total
+     FROM vouchers v
+     JOIN promotions p ON p.promotion_id = v.promotion_id
+     ${where}`,
+    params
+  );
+  params.push(limit, offset);
   const res = await pool.query(
     `SELECT v.*, p.name AS promotion_name, p.discount_type, p.discount_value, p.min_order_value, p.max_discount, p.start_at, p.end_at, p.status AS promotion_status
      FROM vouchers v
      JOIN promotions p ON p.promotion_id = v.promotion_id
-     ORDER BY v.voucher_id DESC`
+     ${where}
+     ORDER BY v.voucher_id DESC
+     LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
   );
-  return res.rows.map((v) => ({
+  const rows = res.rows.map((v) => ({
     voucherId: v.voucher_id,
     promotionId: v.promotion_id,
     promotionName: v.promotion_name,
@@ -348,6 +382,7 @@ export async function listVouchers() {
     usageLimit: v.usage_limit,
     usageCount: v.usage_count,
   }));
+  return formatPaginated(rows, cnt.rows[0].total, page, limit);
 }
 
 export async function createVoucher({ promotionId, code, usageLimit = null }) {

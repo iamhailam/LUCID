@@ -73,4 +73,67 @@ describe('T35 pagination with more than two pages',()=>{
     }
     expect((await call('get',`/admin/${endpoint}?limit=10000`)).body.pagination.limit).toBe(100);
   });
+
+  it('admin vouchers supports pagination, search, status filter and invalid page handling (T45)', async () => {
+    const stamp = Date.now();
+    const startAt = new Date(Date.now() - 86400000).toISOString();
+    const endAt = new Date(Date.now() + 86400000).toISOString();
+    const promo = await call('post', '/admin/promotions', {
+      name: `Voucher Page Promo ${stamp}`,
+      type: 'VOUCHER',
+      discountType: 'PERCENT',
+      discountValue: '10',
+      startAt,
+      endAt,
+      voucherCode: `VPBASE${stamp}`,
+    });
+    expect(promo.status).toBe(201);
+    const createdCodes = [`VPBASE${stamp}`];
+    for (let i = 0; i < 22; i++) {
+      const code = `VP${stamp}X${i}`;
+      const r = await call('post', '/admin/vouchers', {
+        promotionId: promo.body.promotionId,
+        code,
+        usageLimit: 5,
+      });
+      expect(r.status).toBe(201);
+      createdCodes.push(code);
+    }
+
+    const first = await call('get', '/admin/vouchers?limit=10&page=1');
+    expect(first.status).toBe(200);
+    expect(first.body.pagination.total).toBeGreaterThanOrEqual(23);
+    expect(first.body.pagination.totalPages).toBeGreaterThanOrEqual(3);
+    const ids = [...first.body.data.map((v) => v.voucherId)];
+    for (let page = 2; page <= first.body.pagination.totalPages; page++) {
+      const r = await call('get', `/admin/vouchers?limit=10&page=${page}`);
+      expect(r.status).toBe(200);
+      ids.push(...r.body.data.map((v) => v.voucherId));
+    }
+    expect(new Set(ids).size).toBe(first.body.pagination.total);
+    expect(ids.length).toBe(first.body.pagination.total);
+
+    for (const bad of ['abc', '0', '-1', '9007199254740992']) {
+      expect((await call('get', `/admin/vouchers?page=${bad}`)).status).toBe(400);
+    }
+    expect((await call('get', '/admin/vouchers?limit=10000')).body.pagination.limit).toBe(100);
+    const found = await call('get', `/admin/vouchers?search=${encodeURIComponent(createdCodes[5])}`);
+    expect(found.status).toBe(200);
+    expect(found.body.pagination.total).toBe(1);
+    expect(found.body.data[0].code).toBe(createdCodes[5]);
+
+    const noMatch = await call('get', '/admin/vouchers?search=__NO_SUCH_VOUCHER_99999__');
+    expect(noMatch.status).toBe(200);
+    expect(noMatch.body.pagination.total).toBe(0);
+    expect(noMatch.body.data).toEqual([]);
+
+    const activeList = await call('get', `/admin/vouchers?status=ACTIVE&promotionId=${promo.body.promotionId}&limit=50`);
+    expect(activeList.status).toBe(200);
+    expect(activeList.body.data.every((v) => v.status === 'ACTIVE')).toBe(true);
+    expect(activeList.body.pagination.total).toBe(23);
+
+    const pausedList = await call('get', `/admin/vouchers?status=PAUSED&promotionId=${promo.body.promotionId}`);
+    expect(pausedList.status).toBe(200);
+    expect(pausedList.body.pagination.total).toBe(0);
+  });
 });

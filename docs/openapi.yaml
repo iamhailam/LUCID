@@ -609,7 +609,7 @@ paths:
   /auth/login:
     post:
       tags: [Auth]
-      summary: Đăng nhập cho mọi vai trò (có rate limit)
+      summary: Đăng nhập cho mọi vai trò (có rate limit theo IP và IP+email chuẩn hóa đối với đăng nhập thất bại)
       requestBody:
         required: true
         content:
@@ -2482,7 +2482,7 @@ paths:
           description: Chi tiết khuyến mãi
     patch:
       tags: [Promotions]
-      summary: Cập nhật cấu hình khuyến mãi (không làm sai lịch sử đơn cũ)
+      summary: Cập nhật cấu hình khuyến mãi (không làm sai lịch sử đơn cũ; chặn chuyển ngược về DRAFT và cho phép xóa rỗng description bằng null)
       x-roles: [PROMOTION_STAFF, ADMIN]
       security:
         - cookieAuth: []
@@ -2541,14 +2541,32 @@ paths:
   /admin/vouchers:
     get:
       tags: [Promotions]
-      summary: Danh sách mã voucher
+      summary: Danh sách mã voucher phân trang kèm tìm kiếm và lọc trạng thái
       x-roles: [PROMOTION_STAFF, ORDER_STAFF, ADMIN]
       security:
         - cookieAuth: []
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, PAUSED, EXPIRED]
+        - name: promotionId
+          in: query
+          schema:
+            $ref: '#/components/schemas/BigIntId'
       responses:
         '200':
-          description: Danh sách voucher
+          description: Danh sách voucher phân trang
+        '400':
+          $ref: '#/components/responses/BadRequest'
     post:
       tags: [Promotions]
       summary: Phát hành mã voucher mới gắn chương trình loại VOUCHER
@@ -3423,6 +3441,8 @@ paths:
           in: query
           schema:
             type: integer
+            minimum: 1
+            maximum: 100
             default: 10
       responses:
         '200':

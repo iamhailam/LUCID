@@ -310,7 +310,9 @@ export async function createStockReceipt(actorId, { supplierId, note = null, ite
   return getStockReceiptDetail(receiptId);
 }
 
-export async function updateStockReceipt(receiptId, { supplierId, note, items }) {
+export async function updateStockReceipt(receiptId, input) {
+  const { supplierId, note, items } = input;
+  const hasNote = Object.prototype.hasOwnProperty.call(input, 'note');
   await withTransaction(async (client) => {
     const cur = await client.query('SELECT status FROM stock_receipts WHERE receipt_id = $1 FOR UPDATE', [receiptId]);
     if (cur.rowCount === 0) throw AppError.notFound('RECEIPT_NOT_FOUND', 'Phiếu nhập kho không tồn tại.');
@@ -318,8 +320,11 @@ export async function updateStockReceipt(receiptId, { supplierId, note, items })
       throw AppError.conflict('RECEIPT_IMMUTABLE', 'Phiếu nhập kho đã chốt hoặc đã hủy không thể chỉnh sửa.');
     }
     await client.query(
-      `UPDATE stock_receipts SET supplier_id = COALESCE($1, supplier_id), note = COALESCE($2, note) WHERE receipt_id = $3`,
-      [supplierId ?? null, note ?? null, receiptId]
+      `UPDATE stock_receipts
+       SET supplier_id = COALESCE($1, supplier_id),
+           note = CASE WHEN $2::boolean THEN $3 ELSE note END
+       WHERE receipt_id = $4`,
+      [supplierId ?? null, hasNote, note ?? null, receiptId]
     );
     if (items) {
       await client.query('DELETE FROM stock_receipt_items WHERE receipt_id = $1', [receiptId]);

@@ -620,21 +620,23 @@ export async function createProduct({ categoryId, brandId, name, slug, descripti
 }
 
 export async function updateProduct(productId, input) {
+  const hasDesc = Object.prototype.hasOwnProperty.call(input, 'description');
   const res = await pool.query(
     `UPDATE products
      SET category_id = COALESCE($1, category_id),
          brand_id = COALESCE($2, brand_id),
          name = COALESCE($3, name),
          slug = COALESCE($4, slug),
-         description = COALESCE($5, description),
-         gender = COALESCE($6, gender),
-         status = COALESCE($7, status)
-     WHERE product_id = $8 RETURNING *`,
+         description = CASE WHEN $5::boolean THEN $6 ELSE description END,
+         gender = COALESCE($7, gender),
+         status = COALESCE($8, status)
+     WHERE product_id = $9 RETURNING *`,
     [
       input.categoryId ?? null,
       input.brandId ?? null,
       input.name?.trim() ?? null,
       input.slug?.trim().toLowerCase() ?? null,
+      hasDesc,
       input.description ?? null,
       input.gender ?? null,
       input.status ?? null,

@@ -313,6 +313,12 @@ export function AdminVariantsPage() {
   const [gallerySaving, setGallerySaving] = useState(false);
   const [priceDraft, setPriceDraft] = useState(null);
   const [savingPrice, setSavingPrice] = useState(false);
+  const [colorModalOpen, setColorModalOpen] = useState(false);
+  const [colorForm, setColorForm] = useState({ name: '', hexCode: '#111111' });
+  const [savingColor, setSavingColor] = useState(false);
+  const [sizeModalOpen, setSizeModalOpen] = useState(false);
+  const [sizeForm, setSizeForm] = useState({ sizeCode: '', sizeType: 'CLOTHING', sortOrder: '0' });
+  const [savingSize, setSavingSize] = useState(false);
   const [prodSearch, setProdSearch] = useState('');
 
   const searchAdminProducts = async (keyword) => {
@@ -436,6 +442,51 @@ export function AdminVariantsPage() {
     }catch(err){toast.error(err.message);}finally{await loadDetail();setUploading(false);e.target.value='';}
   };
 
+  const handleCreateColor = async (e) => {
+    e.preventDefault();
+    if (savingColor) return;
+    setSavingColor(true);
+    try {
+      const created = await api.post('/admin/colors', {
+        name: colorForm.name.trim(),
+        hexCode: colorForm.hexCode.trim() || null,
+      });
+      const cRes = await api.get('/admin/colors');
+      setColors(cRes?.data || []);
+      setNewVar((prev) => ({ ...prev, colorId: String(created.colorId) }));
+      setColorForm({ name: '', hexCode: '#111111' });
+      setColorModalOpen(false);
+      toast.success('Đã thêm màu sắc mới.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingColor(false);
+    }
+  };
+
+  const handleCreateSize = async (e) => {
+    e.preventDefault();
+    if (savingSize) return;
+    setSavingSize(true);
+    try {
+      const created = await api.post('/admin/sizes', {
+        sizeCode: sizeForm.sizeCode.trim(),
+        sizeType: sizeForm.sizeType,
+        sortOrder: Number(sizeForm.sortOrder || 0),
+      });
+      const sRes = await api.get('/admin/sizes');
+      setSizes(sRes?.data || []);
+      setNewVar((prev) => ({ ...prev, sizeId: String(created.sizeId) }));
+      setSizeForm({ sizeCode: '', sizeType: 'CLOTHING', sortOrder: '0' });
+      setSizeModalOpen(false);
+      toast.success('Đã thêm kích cỡ mới.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingSize(false);
+    }
+  };
+
   const handleDeleteImage = async (imageId) => {
     try {
       await api.delete(`/admin/images/${imageId}`);
@@ -448,9 +499,21 @@ export function AdminVariantsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-border pb-4">
-        <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Biến thể &amp; Hình ảnh</p>
-        <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Biến thể SKU &amp; Hình ảnh</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Biến thể &amp; Hình ảnh</p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Biến thể SKU &amp; Hình ảnh</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setColorModalOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Thêm màu sắc
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setSizeModalOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Thêm kích cỡ
+          </Button>
+        </div>
       </div>
 
       <div className="grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
@@ -606,12 +669,97 @@ export function AdminVariantsPage() {
           <Button type="submit" loading={savingPrice}>Lưu giá bán</Button>
         </form>}
       </Modal>
+
+      <Modal open={colorModalOpen} onClose={() => !savingColor && setColorModalOpen(false)} title="Thêm màu sắc mới" size="sm">
+        <form onSubmit={handleCreateColor} className="space-y-4">
+          <Input
+            label="Tên màu sắc"
+            required
+            maxLength={60}
+            placeholder="Ví dụ: Xanh Rêu"
+            value={colorForm.name}
+            onChange={(e) => setColorForm({ ...colorForm, name: e.target.value })}
+          />
+          <Input
+            label="Mã màu HEX"
+            placeholder="#1F3A2C"
+            pattern="^#[0-9A-Fa-f]{6}$"
+            hint="Định dạng #RRGGBB (tùy chọn)"
+            value={colorForm.hexCode}
+            onChange={(e) => setColorForm({ ...colorForm, hexCode: e.target.value })}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setColorModalOpen(false)} disabled={savingColor}>
+              Hủy
+            </Button>
+            <Button type="submit" loading={savingColor}>
+              Lưu màu sắc
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={sizeModalOpen} onClose={() => !savingSize && setSizeModalOpen(false)} title="Thêm kích cỡ mới" size="sm">
+        <form onSubmit={handleCreateSize} className="space-y-4">
+          <Input
+            label="Mã kích cỡ"
+            required
+            maxLength={20}
+            placeholder="Ví dụ: XXL, 46, ONE_SIZE"
+            value={sizeForm.sizeCode}
+            onChange={(e) => setSizeForm({ ...sizeForm, sizeCode: e.target.value })}
+          />
+          <Select
+            label="Nhóm kích cỡ"
+            value={sizeForm.sizeType}
+            onChange={(e) => setSizeForm({ ...sizeForm, sizeType: e.target.value })}
+          >
+            <option value="CLOTHING">Quần áo (CLOTHING)</option>
+            <option value="SHOE">Giày dép (SHOE)</option>
+            <option value="ONE_SIZE">Một kích cỡ (ONE_SIZE)</option>
+          </Select>
+          <Input
+            label="Thứ tự sắp xếp"
+            type="number"
+            min="0"
+            value={sizeForm.sortOrder}
+            onChange={(e) => setSizeForm({ ...sizeForm, sortOrder: e.target.value })}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setSizeModalOpen(false)} disabled={savingSize}>
+              Hủy
+            </Button>
+            <Button type="submit" loading={savingSize}>
+              Lưu kích cỡ
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
 
 // ==================== AD-03: CATEGORIES ====================
-const categoryFields = [{key:'name',label:'Tên danh mục',required:true,maxLength:120},{key:'slug',label:'Slug',required:true,maxLength:140},{key:'sortOrder',label:'Thứ tự',type:'number'}];
+const categoryFields = [
+  { key: 'name', label: 'Tên danh mục', required: true, maxLength: 120 },
+  { key: 'slug', label: 'Slug', required: true, maxLength: 140 },
+  {
+    key: 'parentId',
+    label: 'Danh mục cha',
+    type: 'select',
+    emptyOptionLabel: '— Danh mục gốc —',
+    options: (items, editing) =>
+      items
+        .filter((c) => !editing || String(c.categoryId) !== String(editing.categoryId))
+        .map((c) => ({ value: String(c.categoryId), label: c.name })),
+    renderCell: (item, items) => {
+      if (!item.parentId) return 'Danh mục gốc';
+      const parent = items.find((c) => String(c.categoryId) === String(item.parentId));
+      return parent ? parent.name : `#${item.parentId}`;
+    },
+  },
+  { key: 'sortOrder', label: 'Thứ tự', type: 'number' },
+];
 const brandFields = [{key:'name',label:'Tên thương hiệu',required:true,maxLength:120},{key:'slug',label:'Slug',required:true,maxLength:140},{key:'description',label:'Mô tả'}];
 export function AdminCategoriesPage() { return <ReferenceManager title="Quản lý Danh mục" endpoint="/admin/categories" idKey="categoryId" fields={categoryFields} />; }
 export function AdminBrandsPage() { return <ReferenceManager title="Quản lý Thương hiệu" endpoint="/admin/brands" idKey="brandId" fields={brandFields} />; }

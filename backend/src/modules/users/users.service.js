@@ -4,14 +4,16 @@ import { AppError } from '../../utils/errors.js';
 import { formatPaginated } from '../../utils/pagination.js';
 import { formatUserProfile, getUserWithRolesById } from '../auth/auth.service.js';
 
-export async function updateMyProfile(userId, { fullName, phone }) {
+export async function updateMyProfile(userId, input) {
+  const { fullName, phone } = input;
+  const hasPhone = Object.prototype.hasOwnProperty.call(input, 'phone');
   const res = await pool.query(
     `UPDATE users
      SET full_name = COALESCE($1, full_name),
-         phone = COALESCE($2, phone)
-     WHERE user_id = $3
+         phone = CASE WHEN $2::boolean THEN $3 ELSE phone END
+     WHERE user_id = $4
      RETURNING user_id`,
-    [fullName?.trim() ?? null, phone !== undefined ? phone?.trim() || null : null, userId]
+    [fullName?.trim() ?? null, hasPhone, phone?.trim() || null, userId]
   );
   if (res.rowCount === 0) throw AppError.notFound();
   return formatUserProfile(await getUserWithRolesById(pool, userId));

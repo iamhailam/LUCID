@@ -1,8 +1,9 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { pool } from '../config/db.js';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/errors.js';
 import { ACCESS_COOKIE, CSRF_COOKIE, verifyAccessToken } from '../utils/jwt.js';
+import { timingSafeStringEqual } from './csrf.middleware.js';
 
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -16,6 +17,25 @@ export const authRateLimiter = rateLimit({
     message: 'Bạn thao tác quá nhiều lần. Vui lòng thử lại sau 15 phút.',
   },
 });
+
+export function createLoginAccountRateLimiter({ limit = env.isTest ? 500 : 10 } = {}) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const ip = ipKeyGenerator(req.ip || 'unknown');
+      const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      return `${ip}:${email}`;
+    },
+    message: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Bạn đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+    },
+  });
+}
 
 async function loadActiveUserWithRoles(userId) {
   const res = await pool.query(
@@ -59,7 +79,7 @@ export async function authenticate(req, _res, next) {
     if (authViaCookie && MUTATION_METHODS.has(req.method)) {
       const cookieCsrf = req.cookies?.[CSRF_COOKIE];
       const headerCsrf = req.headers['x-csrf-token'];
-      if (!cookieCsrf || !headerCsrf || cookieCsrf !== headerCsrf) {
+      if (!timingSafeStringEqual(cookieCsrf, headerCsrf)) {
         return next(AppError.forbidden('CSRF_TOKEN_INVALID', 'Mã xác thực CSRF không hợp lệ.'));
       }
     }

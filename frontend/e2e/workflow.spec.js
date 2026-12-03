@@ -268,3 +268,351 @@ test('Admin creates and edits promotion via UI and navigates multi-page paginati
   await page.getByRole('button', { name: 'Trước' }).click();
   await expect.poll(async () => page.locator('tbody tr').first().innerText()).toBe(page1FirstRow);
 });
+
+test('EXCHANGE full UI workflow creates replacement order and reconciles stock in PostgreSQL', async ({ browser }) => {
+  const adminCtx = await browser.newContext();
+  const custCtx = await browser.newContext();
+  const admin = await adminCtx.newPage();
+  const customer = await custCtx.newPage();
+  try {
+    await login(admin, 'admin');
+    await login(customer, 'customer1');
+    const stamp = Date.now();
+    const categories = await api(admin, 'get', '/admin/categories');
+    const brands = await api(admin, 'get', '/admin/brands');
+    const colors = await api(admin, 'get', '/admin/colors');
+    const sizes = await api(admin, 'get', '/admin/sizes');
+    const suppliers = await api(admin, 'get', '/admin/suppliers');
+
+    const product = await api(admin, 'post', '/admin/products', {
+      name: `E2E Exchange ${stamp}`,
+      slug: `e2e-exchange-${stamp}`,
+      categoryId: categories.data[0].categoryId,
+      brandId: brands.data[0].brandId,
+      gender: 'UNISEX',
+    }, 201);
+    const varA = await api(admin, 'post', `/admin/products/${product.productId}/variants`, {
+      colorId: colors.data[0].colorId,
+      sizeId: sizes.data[0].sizeId,
+      sku: `EXA-${stamp}`,
+      sellingPrice: '1000000',
+    }, 201);
+    const varB = await api(admin, 'post', `/admin/products/${product.productId}/variants`, {
+      colorId: colors.data[0].colorId,
+      sizeId: sizes.data[1].sizeId,
+      sku: `EXB-${stamp}`,
+      sellingPrice: '1200000',
+    }, 201);
+    const receipt = await api(admin, 'post', '/admin/stock-receipts', {
+      supplierId: suppliers.data[0].supplierId,
+      items: [
+        { variantId: varA.variantId, quantity: 10, unitCost: '400000' },
+        { variantId: varB.variantId, quantity: 10, unitCost: '450000' },
+      ],
+    }, 201);
+    await api(admin, 'post', `/admin/stock-receipts/${receipt.receiptId}/post`);
+
+    const cart = await api(customer, 'get', '/cart');
+    for (const it of cart.items || []) await api(customer, 'delete', `/cart/items/${it.cartItemId}`);
+    await api(customer, 'post', '/cart/items', { variantId: varA.variantId, quantity: 1 });
+    const addrs = await api(customer, 'get', '/addresses');
+    const addressId = addrs.data[0].addressId;
+    const order = await api(customer, 'post', '/orders', { addressId }, 201);
+
+    await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'CONFIRMED' });
+    await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'PACKING' });
+    await api(admin, 'post', `/admin/orders/${order.order_id}/issue-stock`, {});
+    await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'SHIPPING' });
+    await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'DELIVERED' });
+    await api(admin, 'post', `/admin/orders/${order.order_id}/confirm-cod`, {});
+
+    // Customer submits EXCHANGE request via UI
+    await customer.goto(`/account/returns?orderId=${order.order_id}`);
+    const modal = customer.getByRole('dialog', { name: 'Gửi yêu cầu Đổi / Trả hàng' });
+    await modal.getByLabel('Hình thức yêu cầu').selectOption('EXCHANGE');
+    await modal.getByRole('checkbox').first().check();
+    await expect.poll(async () => modal.getByLabel('Đổi sang phiên bản').locator(`option[value="${varB.variantId}"]`).count()).toBe(1);
+    await modal.getByLabel('Đổi sang phiên bản').selectOption(String(varB.variantId));
+    await modal.getByLabel('Lý do đổi / trả chi tiết').fill('E2E exchange: need next size');
+    await modal.getByRole('button', { name: 'Gửi yêu cầu', exact: true }).click();
+    await expect(modal).not.toBeVisible();
+
+    const retList = await api(customer, 'get', '/returns');
+    const ret = retList.data.find((r) => r.order_id === order.order_id);
+    expect(ret).toBeTruthy();
+
+    // Admin processes EXCHANGE request via UI -> creates replacement order
+    await admin.goto('/admin/returns');
+    await admin.getByRole('row').filter({ hasText: ret.return_code }).getByRole('button', { name: 'Xem & xử lý' }).click();
+    await admin.getByRole('button', { name: 'Duyệt yêu cầu', exact: true }).click();
+    await admin.getByRole('button', { name: 'Xác nhận kho đã nhận hàng', exact: true }).click();
+    await admin.getByRole('button', { name: 'Xác nhận kết quả kiểm định', exact: true }).click();
+    await admin.getByRole('button', { name: 'Tạo đơn đổi thay thế & Hoàn tất', exact: true }).click();
+    await admin.getByRole('dialog').last().getByRole('button', { name: 'Xác nhận thực hiện' }).click();
+
+    await expect.poll(async () => (await api(customer, 'get', `/returns/${ret.return_id}`)).status).toBe('RESOLVED');
+    const replacement = (await pool.query('SELECT order_id, status, exchange_credit_amount FROM orders WHERE replacement_for_order_id=$1', [order.order_id])).rows[0];
+    expect(replacement).toBeTruthy();
+    expect(Number(replacement.exchange_credit_amount)).toBeGreaterThan(0);
+
+    const invA = (await pool.query('SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id=$1', [varA.variantId])).rows[0];
+    const invB = (await pool.query('SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id=$1', [varB.variantId])).rows[0];
+    expect(invA).toEqual({ quantity_on_hand: 10, quantity_reserved: 0 });
+    expect(invB).toEqual({ quantity_on_hand: 10, quantity_reserved: 1 });
+  } finally {
+    await adminCtx.close();
+    await custCtx.close();
+  }
+});
+
+test('DELIVERY_FAILED -> Warehouse reconciliation -> Cancel UI workflow enforces stock & reconciliation invariants', async ({ browser }) => {
+  const orderStaffCtx = await browser.newContext();
+  const warehouseCtx = await browser.newContext();
+  const custCtx = await browser.newContext();
+  const adminCtx = await browser.newContext();
+  const orderStaff = await orderStaffCtx.newPage();
+  const warehouse = await warehouseCtx.newPage();
+  const customer = await custCtx.newPage();
+  const admin = await adminCtx.newPage();
+  try {
+    await login(admin, 'admin');
+    await login(orderStaff, 'orders');
+    await login(warehouse, 'warehouse');
+    await login(customer, 'customer1');
+    const stamp = Date.now();
+    const categories = await api(admin, 'get', '/admin/categories');
+    const brands = await api(admin, 'get', '/admin/brands');
+    const colors = await api(admin, 'get', '/admin/colors');
+    const sizes = await api(admin, 'get', '/admin/sizes');
+    const suppliers = await api(admin, 'get', '/admin/suppliers');
+
+    const product = await api(admin, 'post', '/admin/products', {
+      name: `E2E Failed Delivery ${stamp}`,
+      slug: `e2e-failed-${stamp}`,
+      categoryId: categories.data[0].categoryId,
+      brandId: brands.data[0].brandId,
+      gender: 'UNISEX',
+    }, 201);
+    const sku = await api(admin, 'post', `/admin/products/${product.productId}/variants`, {
+      colorId: colors.data[0].colorId,
+      sizeId: sizes.data[0].sizeId,
+      sku: `FLD-${stamp}`,
+      sellingPrice: '850000',
+    }, 201);
+    const receipt = await api(warehouse, 'post', '/admin/stock-receipts', {
+      supplierId: suppliers.data[0].supplierId,
+      items: [{ variantId: sku.variantId, quantity: 10, unitCost: '300000' }],
+    }, 201);
+    await api(warehouse, 'post', `/admin/stock-receipts/${receipt.receiptId}/post`);
+
+    const cart = await api(customer, 'get', '/cart');
+    for (const it of cart.items || []) await api(customer, 'delete', `/cart/items/${it.cartItemId}`);
+    await api(customer, 'post', '/cart/items', { variantId: sku.variantId, quantity: 1 });
+    const addrs = await api(customer, 'get', '/addresses');
+    const order = await api(customer, 'post', '/orders', { addressId: addrs.data[0].addressId }, 201);
+    await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'CONFIRMED' });
+    await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'PACKING' });
+    await api(warehouse, 'post', `/admin/orders/${order.order_id}/issue-stock`, {});
+    await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'SHIPPING' });
+
+    // Order staff marks DELIVERY_FAILED via UI
+    await orderStaff.goto('/admin/orders');
+    await orderStaff.getByLabel('Tìm đơn hàng').fill(order.order_code);
+    await orderStaff.getByRole('row').filter({ hasText: order.order_code }).getByRole('button', { name: 'Xử lý' }).click();
+    await orderStaff.getByRole('button', { name: 'Giao thất bại', exact: true }).click();
+    const failDlg = orderStaff.getByRole('dialog', { name: 'Ghi nhận giao hàng thất bại' });
+    await failDlg.getByLabel('Lý do').fill('Khách không nghe máy');
+    await failDlg.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+    await expect(failDlg).not.toBeVisible();
+
+    // Before warehouse reconciliation: stock MUST NOT be restored, Cancel button MUST NOT be shown
+    await expect(orderStaff.getByRole('button', { name: 'Hủy đơn', exact: true })).toHaveCount(0);
+    let inv = (await pool.query('SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id=$1', [sku.variantId])).rows[0];
+    expect(inv).toEqual({ quantity_on_hand: 9, quantity_reserved: 0 });
+    let dbOrd = (await pool.query('SELECT status, return_reconciled_at FROM orders WHERE order_id=$1', [order.order_id])).rows[0];
+    expect(dbOrd.status).toBe('DELIVERY_FAILED');
+    expect(dbOrd.return_reconciled_at).toBeNull();
+
+    // Warehouse staff reconciles returned package via UI
+    await warehouse.goto('/admin/orders');
+    await warehouse.getByLabel('Tìm đơn hàng').fill(order.order_code);
+    await warehouse.getByRole('row').filter({ hasText: order.order_code }).getByRole('button', { name: 'Xử lý' }).click();
+    await warehouse.getByRole('button', { name: 'Nhận & đối soát hàng hoàn', exact: true }).click();
+    const recDlg = warehouse.getByRole('dialog', { name: 'Nhận & Đối soát hàng hoàn về kho' });
+    await recDlg.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+    await expect(recDlg).not.toBeVisible();
+
+    inv = (await pool.query('SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id=$1', [sku.variantId])).rows[0];
+    expect(inv).toEqual({ quantity_on_hand: 10, quantity_reserved: 0 });
+    dbOrd = (await pool.query('SELECT status, return_reconciled_at FROM orders WHERE order_id=$1', [order.order_id])).rows[0];
+    expect(dbOrd.return_reconciled_at).not.toBeNull();
+
+    // Order staff cancels reconciled DELIVERY_FAILED order via UI
+    await orderStaff.goto('/admin/orders');
+    await orderStaff.getByLabel('Tìm đơn hàng').fill(order.order_code);
+    await orderStaff.getByRole('row').filter({ hasText: order.order_code }).getByRole('button', { name: 'Xử lý' }).click();
+    await orderStaff.getByRole('button', { name: 'Hủy đơn', exact: true }).click();
+    const cancelDlg = orderStaff.getByRole('dialog', { name: 'Xác nhận hủy đơn hàng' });
+    await cancelDlg.getByLabel('Lý do').fill('Đã hoàn hàng về kho, hủy đơn');
+    await cancelDlg.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+    await expect(cancelDlg).not.toBeVisible();
+
+    await expect.poll(async () => (await pool.query('SELECT status FROM orders WHERE order_id=$1', [order.order_id])).rows[0].status).toBe('CANCELLED');
+  } finally {
+    await orderStaffCtx.close();
+    await warehouseCtx.close();
+    await custCtx.close();
+    await adminCtx.close();
+  }
+});
+
+test('Warehouse Staff creates and approves Stock Check via UI, updating PostgreSQL inventory', async ({ browser }) => {
+  const adminCtx = await browser.newContext();
+  const whCtx = await browser.newContext();
+  const admin = await adminCtx.newPage();
+  const warehouse = await whCtx.newPage();
+  try {
+    await login(admin, 'admin');
+    await login(warehouse, 'warehouse');
+    const stamp = Date.now();
+    const categories = await api(admin, 'get', '/admin/categories');
+    const brands = await api(admin, 'get', '/admin/brands');
+    const colors = await api(admin, 'get', '/admin/colors');
+    const sizes = await api(admin, 'get', '/admin/sizes');
+    const suppliers = await api(admin, 'get', '/admin/suppliers');
+
+    const product = await api(admin, 'post', '/admin/products', {
+      name: `E2E StockCheck ${stamp}`,
+      slug: `e2e-stockcheck-${stamp}`,
+      categoryId: categories.data[0].categoryId,
+      brandId: brands.data[0].brandId,
+      gender: 'UNISEX',
+    }, 201);
+    const skuCode = `CHK-${stamp}`;
+    const sku = await api(admin, 'post', `/admin/products/${product.productId}/variants`, {
+      colorId: colors.data[0].colorId,
+      sizeId: sizes.data[0].sizeId,
+      sku: skuCode,
+      sellingPrice: '600000',
+    }, 201);
+    const receipt = await api(warehouse, 'post', '/admin/stock-receipts', {
+      supplierId: suppliers.data[0].supplierId,
+      items: [{ variantId: sku.variantId, quantity: 20, unitCost: '250000' }],
+    }, 201);
+    await api(warehouse, 'post', `/admin/stock-receipts/${receipt.receiptId}/post`);
+
+    const checkReason = `E2E Audit Check ${stamp}`;
+    await warehouse.goto('/admin/stock-checks');
+    await warehouse.getByRole('button', { name: 'Tạo phiếu kiểm kê', exact: true }).click();
+    const modal = warehouse.getByRole('dialog', { name: 'Tạo phiếu kiểm kê kho' });
+    await modal.getByLabel(/Tìm nhanh SKU/).fill(skuCode);
+    await expect.poll(async () => modal.getByLabel('Chọn SKU kiểm đếm').locator(`option[value="${sku.variantId}"]`).count()).toBe(1);
+    await modal.getByLabel('Chọn SKU kiểm đếm').selectOption(String(sku.variantId));
+    await modal.getByLabel('Số lượng thực đếm').fill('18');
+    await modal.getByLabel('Lý do kiểm kê').fill(checkReason);
+    await modal.getByRole('button', { name: 'Lưu phiếu nháp', exact: true }).click();
+    await expect(modal).not.toBeVisible();
+
+    const row = warehouse.getByRole('row').filter({ hasText: checkReason });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'Duyệt kiểm kê', exact: true }).click();
+    const confirmDlg = warehouse.getByRole('dialog', { name: 'Xác nhận duyệt kiểm kê tồn kho' });
+    await confirmDlg.getByRole('button', { name: 'Duyệt kiểm kê', exact: true }).click();
+    await expect(confirmDlg).not.toBeVisible();
+
+    await expect.poll(async () => (await pool.query('SELECT quantity_on_hand FROM inventory WHERE variant_id=$1', [sku.variantId])).rows[0].quantity_on_hand).toBe(18);
+  } finally {
+    await adminCtx.close();
+    await whCtx.close();
+  }
+});
+
+test('BUY_X_GET_Y gift promotion renders free gift on checkout UI and reserves both buy & gift SKUs in PostgreSQL', async ({ browser }) => {
+  const adminCtx = await browser.newContext();
+  const custCtx = await browser.newContext();
+  const admin = await adminCtx.newPage();
+  const customer = await custCtx.newPage();
+  try {
+    await login(admin, 'admin');
+    await login(customer, 'customer1');
+    const stamp = Date.now();
+    const categories = await api(admin, 'get', '/admin/categories');
+    const brands = await api(admin, 'get', '/admin/brands');
+    const colors = await api(admin, 'get', '/admin/colors');
+    const sizes = await api(admin, 'get', '/admin/sizes');
+    const suppliers = await api(admin, 'get', '/admin/suppliers');
+
+    const buyProd = await api(admin, 'post', '/admin/products', {
+      name: `E2E BuyItem ${stamp}`,
+      slug: `e2e-buyitem-${stamp}`,
+      categoryId: categories.data[0].categoryId,
+      brandId: brands.data[0].brandId,
+      gender: 'UNISEX',
+    }, 201);
+    const giftProd = await api(admin, 'post', '/admin/products', {
+      name: `E2E GiftItem ${stamp}`,
+      slug: `e2e-giftitem-${stamp}`,
+      categoryId: categories.data[0].categoryId,
+      brandId: brands.data[0].brandId,
+      gender: 'UNISEX',
+    }, 201);
+    const buySku = await api(admin, 'post', `/admin/products/${buyProd.productId}/variants`, {
+      colorId: colors.data[0].colorId,
+      sizeId: sizes.data[0].sizeId,
+      sku: `BUY-${stamp}`,
+      sellingPrice: '1500000',
+    }, 201);
+    const giftSku = await api(admin, 'post', `/admin/products/${giftProd.productId}/variants`, {
+      colorId: colors.data[0].colorId,
+      sizeId: sizes.data[0].sizeId,
+      sku: `GFT-${stamp}`,
+      sellingPrice: '350000',
+    }, 201);
+    const receipt = await api(admin, 'post', '/admin/stock-receipts', {
+      supplierId: suppliers.data[0].supplierId,
+      items: [
+        { variantId: buySku.variantId, quantity: 10, unitCost: '500000' },
+        { variantId: giftSku.variantId, quantity: 10, unitCost: '100000' },
+      ],
+    }, 201);
+    await api(admin, 'post', `/admin/stock-receipts/${receipt.receiptId}/post`);
+
+    await api(admin, 'post', '/admin/promotions', {
+      name: `E2E Buy1Get1 ${stamp}`,
+      type: 'BUY_X_GET_Y',
+      discountType: 'GIFT',
+      discountValue: '0',
+      startAt: new Date(Date.now() - 86400000).toISOString(),
+      endAt: new Date(Date.now() + 86400000).toISOString(),
+      gifts: [{ buyVariantId: buySku.variantId, giftVariantId: giftSku.variantId, buyQty: 1, giftQty: 1, maxGiftPerOrder: 2 }],
+    }, 201);
+
+    const cart = await api(customer, 'get', '/cart');
+    for (const it of cart.items || []) await api(customer, 'delete', `/cart/items/${it.cartItemId}`);
+    await api(customer, 'post', '/cart/items', { variantId: buySku.variantId, quantity: 1 });
+
+    await customer.goto('/checkout');
+    await expect(customer.getByText(`E2E GiftItem ${stamp}`)).toBeVisible();
+    await expect(customer.getByText(/Quà tặng kèm/i)).toBeVisible();
+
+    const created = customer.waitForResponse((r) => r.url().endsWith('/api/v1/orders') && r.request().method() === 'POST');
+    await customer.getByRole('button', { name: 'Xác nhận đặt hàng COD', exact: true }).click();
+    const order = await (await created).json();
+    await expect(customer).toHaveURL(/order-success/);
+
+    const items = (await pool.query('SELECT variant_id, is_gift, line_total FROM order_items WHERE order_id=$1 ORDER BY is_gift ASC', [order.order_id])).rows;
+    expect(items).toHaveLength(2);
+    expect(items.find((i) => i.variant_id === buySku.variantId && !i.is_gift)).toBeTruthy();
+    const giftRow = items.find((i) => i.variant_id === giftSku.variantId && i.is_gift);
+    expect(giftRow).toBeTruthy();
+    expect(giftRow.line_total).toBe('0.00');
+
+    const buyInv = (await pool.query('SELECT quantity_reserved FROM inventory WHERE variant_id=$1', [buySku.variantId])).rows[0];
+    const giftInv = (await pool.query('SELECT quantity_reserved FROM inventory WHERE variant_id=$1', [giftSku.variantId])).rows[0];
+    expect(buyInv.quantity_reserved).toBe(1);
+    expect(giftInv.quantity_reserved).toBe(1);
+  } finally {
+    await adminCtx.close();
+    await custCtx.close();
+  }
+});

@@ -3,7 +3,12 @@ import { requireCookieCsrf } from '../../middlewares/csrf.middleware.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../middlewares/validate.middleware.js';
-import { authenticate, authRateLimiter, optionalAuthenticate } from '../../middlewares/auth.middleware.js';
+import {
+  authenticate,
+  authRateLimiter,
+  createLoginAccountRateLimiter,
+  optionalAuthenticate,
+} from '../../middlewares/auth.middleware.js';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from '../../utils/jwt.js';
 import * as authService from './auth.service.js';
 
@@ -26,8 +31,11 @@ const changePasswordSchema = z.object({
   newPassword: z.string().min(8, 'Mật khẩu mới phải có ít nhất 8 ký tự.').max(128),
 });
 
-export function createAuthRouter({ refreshLimit = 60 } = {}) {
+export function createAuthRouter({ refreshLimit = 60, loginAccountLimit } = {}) {
   const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: refreshLimit, standardHeaders: true, legacyHeaders: false, message: { code: 'TOO_MANY_REQUESTS', message: 'Bạn yêu cầu khôi phục phiên quá nhiều lần. Vui lòng thử lại sau.' } });
+  const loginAccountLimiter = createLoginAccountRateLimiter(
+    loginAccountLimit !== undefined ? { limit: loginAccountLimit } : {}
+  );
   const router = Router();
 
   router.get('/session', optionalAuthenticate, (req, res) => {
@@ -43,7 +51,7 @@ export function createAuthRouter({ refreshLimit = 60 } = {}) {
     res.status(201).json({ ...user, csrfToken, accessToken: tokens.accessToken });
   });
 
-  router.post('/login', authRateLimiter, validate({ body: loginSchema }), async (req, res) => {
+  router.post('/login', authRateLimiter, loginAccountLimiter, validate({ body: loginSchema }), async (req, res) => {
     const { user, tokens } = await authService.loginUser(req.validatedBody);
     const csrfToken = setAuthCookies(res, tokens);
     res.status(200).json({ ...user, csrfToken, accessToken: tokens.accessToken });

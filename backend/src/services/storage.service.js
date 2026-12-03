@@ -199,11 +199,19 @@ export async function saveProductImage(file) {
   }
 
   // Decode before storage. Header-only checks cannot detect truncated images.
+  const expectedSharpFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[detected.mime];
   let decodedBuffer;
   try {
     const image = sharp(file.buffer, { failOn: 'warning', limitInputPixels: 16000000, animated: false });
     const meta = await image.metadata();
-    if (!['jpeg', 'png', 'webp'].includes(meta.format) || !meta.width || !meta.height || meta.width > 8192 || meta.height > 8192 || (meta.pages || 1) > 1) {
+    if (
+      meta.format !== expectedSharpFormat ||
+      !meta.width ||
+      !meta.height ||
+      meta.width > 8192 ||
+      meta.height > 8192 ||
+      (meta.pages || 1) > 1
+    ) {
       throw new Error('Invalid image dimensions or format');
     }
     decodedBuffer = await image.rotate().toBuffer();

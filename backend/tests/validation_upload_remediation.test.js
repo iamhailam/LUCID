@@ -39,16 +39,38 @@ describe('T33 calendar dates and range validation',()=> {
       expect(ordBad.body.code).toBe('VALIDATION_ERROR');
     }
   });
+  it('validates best-sellers limit query strictly as integer 1..100 (NEW-L01)', async () => {
+    for (const bad of ['abc', '-5', '0', '101', '1.5']) {
+      const r = await request(app)
+        .get(`/api/v1/admin/reports/best-sellers?limit=${encodeURIComponent(bad)}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(r.status, `limit=${bad}`).toBe(400);
+      expect(r.body.code).toBe('VALIDATION_ERROR');
+    }
+    const ok = await request(app)
+      .get('/api/v1/admin/reports/best-sellers?limit=5')
+      .set('Authorization', `Bearer ${token}`);
+    expect(ok.status).toBe(200);
+    expect(Array.isArray(ok.body.data)).toBe(true);
+    expect(ok.body.data.length).toBeLessThanOrEqual(5);
+  });
 });
 describe('T33 decoded uploads',()=>{
   const upload=buffer=>request(app).post(`/api/v1/admin/products/${productId}/images`).set('Authorization',`Bearer ${token}`).attach('file',buffer,'test.png');
-  it('rejects empty, truncated, fake, oversize and excessive pixel/dimension files without persisting anything',async()=>{
+  it('rejects empty, truncated, fake, oversize, animated WebP and excessive pixel/dimension files without persisting anything',async()=>{
     const before=(await pool.query('SELECT COUNT(*)::int AS n FROM product_images')).rows[0].n;
     const files=await fs.readdir(env.storage.uploadDir);
     const huge=await sharp({create:{width:4100,height:4100,channels:3,background:'white'}}).png().toBuffer();
     const wide=await sharp({create:{width:9000,height:1,channels:3,background:'white'}}).png().toBuffer();
     const truncated=Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13]);
-    for(const buffer of [Buffer.alloc(0),truncated,Buffer.from('fake image file'),Buffer.alloc(5*1024*1024+1),huge,wide]) {
+    const f1 = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'white' } }).raw().toBuffer();
+    const f2 = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'black' } }).raw().toBuffer();
+    const animWebp = await sharp(Buffer.concat([f1, f2]), {
+      raw: { width: 8, height: 16, channels: 3, pages: 2, pageHeight: 8 },
+    }).webp().toBuffer();
+    const animMeta = await sharp(animWebp, { animated: true }).metadata();
+    expect(animMeta.pages).toBe(2);
+    for(const buffer of [Buffer.alloc(0),truncated,Buffer.from('fake image file'),Buffer.alloc(5*1024*1024+1),huge,wide,animWebp]) {
       expect((await upload(buffer)).status).toBe(400);
     }
     expect((await pool.query('SELECT COUNT(*)::int AS n FROM product_images')).rows[0].n).toBe(before);
