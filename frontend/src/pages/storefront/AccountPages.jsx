@@ -116,7 +116,7 @@ export function AccountProfilePage() {
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
-    if (pwd.newPassword.length < 8) {
+    if (pwd.newPassword.length < 8 || pwd.newPassword.length > 128) {
       toast.error('Mật khẩu mới cần tối thiểu 8 ký tự.');
       return;
     }

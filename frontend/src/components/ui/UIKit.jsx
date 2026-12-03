@@ -50,6 +50,7 @@ export function Button({
 }
 
 export function Input({ label, error, hint, id, className = '', ...props }) {
+  if (props.type === 'password' && props.maxLength === undefined) props.maxLength = 128;
   const generatedId = useId();
   const inputId = id || generatedId;
   return (

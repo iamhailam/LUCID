@@ -1,3 +1,4 @@
+import { dateRangeError } from '../../../../shared/dateRange.js';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -315,6 +316,8 @@ export function AdminReportsPage() {
     setReportState({ tab: null, data: null });
     setError(null);
     try {
+      const rangeError = dateRangeError(from, to);
+      if (rangeError) throw new Error(rangeError);
       const query = {};
       if (from) query.from = from;
       if (to) query.to = to;

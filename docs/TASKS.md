@@ -270,3 +270,8 @@
 - **Đầu ra**: `docs/FINAL_REPORT.md`, `docs/DEMO_SCRIPT.md`, `docs/KNOWN_LIMITATIONS.md`, cập nhật `README.md`.
 - **Subtasks**: `T31.1` Đối chiếu toàn diện SRS, `traceability.md`, 36 bảng & ERD/3NF/Data Dictionary khớp code thực, OpenAPI, SQL nâng cao; `T31.2` Soạn báo cáo tổng kết, kịch bản demo trực tiếp (nhập kho → checkout có KM → xuất → COD → đổi trả → báo cáo + concurrency) & danh mục hạn chế; `T31.3` Review độc lập và chốt **Gate 6**.
 - **Tiêu chí nghiệm thu**: 100% chức năng trong phạm vi có bằng chứng xác minh (hoặc ghi trung thực nếu thiếu); website online xác minh được; bàn giao hoàn chỉnh cho buổi bảo vệ đồ án.
+
+
+## 2026-12-03 ? Post-audit T32?T41
+
+Theo y?u c?u m?i c?a Project Owner, m? l?i giai ?o?n ho?n thi?n s?n ph?m. K?t qu? c? l? l?ch s?; ch?a nghi?m thu thay ??i m?i. Xem [REMEDIATION.md](REMEDIATION.md). Checkpoint: `checkpoint/pre-remediation-f962ae0`. Kh?ng push/deploy, kh?ng T42.

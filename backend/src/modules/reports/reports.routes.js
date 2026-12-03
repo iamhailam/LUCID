@@ -1,3 +1,4 @@
+import { dateRangeError } from '../../../../shared/dateRange.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
@@ -6,12 +7,13 @@ import { parsePagination } from '../../utils/pagination.js';
 import * as reportsService from './reports.service.js';
 
 const optionalDateQuery = z
-  .union([z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/), z.literal('')])
+  .union([z.string().refine(v => !dateRangeError(v, null), 'Ng?y kh?ng h?p l? (YYYY-MM-DD).'), z.literal('')])
   .optional()
   .transform((v) => (v ? v : null));
 
 export function createReportsRouter() {
   const router = Router();
+  router.use('/admin/reports', validate({ query: z.object({ from: optionalDateQuery, to: optionalDateQuery }).passthrough().refine(q => !dateRangeError(q.from, q.to), { message: 'Kho?ng ng?y kh?ng h?p l?: ng?y b?t ??u ph?i tr??c ho?c b?ng ng?y k?t th?c.', path: ['from'] }) }));
 
   router.get(
     '/admin/dashboard',

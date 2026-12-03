@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '../../utils/password.js';
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { formatPaginated } from '../../utils/pagination.js';
@@ -175,7 +175,7 @@ export async function listAdminUsers({ role, search, page, limit, offset, custom
 
 export async function createAdminUser(actorId, { email, password, fullName, phone, roles }) {
   const normalizedEmail = email.trim().toLowerCase();
-  const passwordHash = await bcrypt.hash(password, 12);
+  const passwordHash = await hashPassword(password);
 
   return withTransaction(async (client) => {
     const existing = await client.query('SELECT 1 FROM users WHERE LOWER(email) = $1', [normalizedEmail]);

@@ -128,7 +128,7 @@ export function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (form.password.length < 8) {
+    if (form.password.length < 8 || form.password.length > 128) {
       setError('Mật khẩu cần tối thiểu 8 ký tự.');
       return;
     }

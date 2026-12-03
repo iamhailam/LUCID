@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -186,7 +187,7 @@ export async function saveProductImage(file) {
   if (!file || !file.buffer) {
     throw AppError.badRequest('FILE_REQUIRED', 'Vui lòng chọn tệp hình ảnh.');
   }
-  if (file.size > env.storage.maxSizeBytes) {
+  if (file.buffer.length > env.storage.maxSizeBytes) {
     throw AppError.badRequest('FILE_TOO_LARGE', 'Kích thước ảnh vượt quá giới hạn 5 MB.');
   }
   const detected = detectImageType(file.buffer);
@@ -197,23 +198,39 @@ export async function saveProductImage(file) {
     );
   }
 
+  // Decode before storage. Header-only checks cannot detect truncated images.
+  let decodedBuffer;
+  try {
+    const image = sharp(file.buffer, { failOn: 'warning', limitInputPixels: 16000000, animated: false });
+    const meta = await image.metadata();
+    if (!['jpeg', 'png', 'webp'].includes(meta.format) || !meta.width || !meta.height || meta.width > 8192 || meta.height > 8192 || (meta.pages || 1) > 1) {
+      throw new Error('Invalid image dimensions or format');
+    }
+    decodedBuffer = await image.rotate().toBuffer();
+  } catch {
+    throw AppError.badRequest('INVALID_IMAGE_DATA', '?nh b? h?ng ho?c v??t gi?i h?n 16 tri?u pixel / 8192 px m?i chi?u. Ch? nh?n JPEG, PNG, WebP t?nh.');
+  }
+  if (decodedBuffer.length > env.storage.maxSizeBytes) {
+    throw AppError.badRequest('FILE_TOO_LARGE', '?nh sau x? l? v??t gi?i h?n dung l??ng.');
+  }
+
   if (env.storage.driver === 'cloudinary') {
-    return uploadToCloudinary(file.buffer, detected);
+    return uploadToCloudinary(decodedBuffer, detected);
   }
   if (env.storage.driver === 'vercel-blob') {
-    return uploadToVercelBlob(file.buffer, detected);
+    return uploadToVercelBlob(decodedBuffer, detected);
   }
   if (env.storage.driver === 'supabase') {
-    return uploadToSupabaseStorage(file.buffer, detected);
+    return uploadToSupabaseStorage(decodedBuffer, detected);
   }
   if (env.storage.driver === 'netlify-blobs') {
-    return uploadToNetlifyBlobs(file.buffer, detected);
+    return uploadToNetlifyBlobs(decodedBuffer, detected);
   }
 
   await fs.mkdir(env.storage.uploadDir, { recursive: true });
   const filename = `${crypto.randomUUID()}${detected.ext}`;
   const fullPath = path.join(env.storage.uploadDir, filename);
-  await fs.writeFile(fullPath, file.buffer);
+  await fs.writeFile(fullPath, decodedBuffer);
   return {
     url: `/uploads/${filename}`,
     mime: detected.mime,

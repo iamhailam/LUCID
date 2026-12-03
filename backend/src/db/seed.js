@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import pg from 'pg';
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '../utils/password.js';
 import { getMigrationDbConfig } from './migrate.js';
 import { setupRolesAndGrants } from './setupRoles.js';
 import { EXPANSION_BRANDS, EXPANSION_PRODUCTS } from './catalogExpansion.js';
@@ -136,7 +136,7 @@ export async function runSeed({ target = 'dev', skipRoles = process.env.SKIP_DB_
     throw new Error('SEED_DEMO_PASSWORD missing in local environment.');
   }
 
-  const passwordHash = await bcrypt.hash(demoPassword, 12);
+  const passwordHash = await hashPassword(demoPassword);
   const client = new pg.Client(getMigrationDbConfig(target));
   await client.connect();
 

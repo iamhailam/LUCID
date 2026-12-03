@@ -10,7 +10,7 @@ let inMemoryCsrfToken = null;
 let refreshPromise = null;
 
 export function setCsrfToken(token) {
-  if (token) inMemoryCsrfToken = token;
+  inMemoryCsrfToken = token || null;
 }
 
 export function readCsrfCookie() {
@@ -161,4 +161,14 @@ export async function fetchApiStatus(endpoint) {
       },
     };
   }
+}
+
+// The public session probe stays 200 for visitors. Refresh once only when a CSRF
+// cookie signals a prior session, keeping the initial auth loading state intact.
+export async function restoreSession() {
+  let session = await api.get('/auth/session', { skipAuthRefresh: true });
+  if (!session?.authenticated && readCsrfCookie() && await tryRefreshSession()) {
+    session = await api.get('/auth/session', { skipAuthRefresh: true });
+  }
+  return session?.authenticated ? session.user : null;
 }

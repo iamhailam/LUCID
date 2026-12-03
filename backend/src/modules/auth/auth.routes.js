@@ -1,3 +1,5 @@
+import rateLimit from 'express-rate-limit';
+import { requireCookieCsrf } from '../../middlewares/csrf.middleware.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../middlewares/validate.middleware.js';
@@ -20,11 +22,12 @@ const loginSchema = z.object({
 });
 
 const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1),
+  currentPassword: z.string().min(1).max(128),
   newPassword: z.string().min(8, 'Mật khẩu mới phải có ít nhất 8 ký tự.').max(128),
 });
 
-export function createAuthRouter() {
+export function createAuthRouter({ refreshLimit = 60 } = {}) {
+  const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: refreshLimit, standardHeaders: true, legacyHeaders: false, message: { code: 'TOO_MANY_REQUESTS', message: 'B?n y?u c?u kh?i ph?c phi?n qu? nhi?u l?n. Vui l?ng th? l?i sau.' } });
   const router = Router();
 
   router.get('/session', optionalAuthenticate, (req, res) => {
@@ -46,7 +49,7 @@ export function createAuthRouter() {
     res.status(200).json({ ...user, csrfToken, accessToken: tokens.accessToken });
   });
 
-  router.post('/refresh', async (req, res) => {
+  router.post('/refresh', refreshLimiter, (req, res, next) => req.cookies?.[REFRESH_COOKIE] ? requireCookieCsrf(req, res, next) : next(), async (req, res) => {
     const refreshToken = req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken;
     const { user, tokens } = await authService.refreshSession(refreshToken);
     const csrfToken = setAuthCookies(res, tokens);

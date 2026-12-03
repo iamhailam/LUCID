@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { hashPassword, verifyPassword } from '../../utils/password.js';
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import {
@@ -7,7 +7,7 @@ import {
   verifyRefreshToken,
 } from '../../utils/jwt.js';
 
-const BCRYPT_ROUNDS = 12;
+
 
 export function formatUserProfile(row) {
   return {
@@ -45,7 +45,7 @@ function issueTokenPair(userRow) {
 
 export async function registerCustomer({ email, password, fullName, phone }) {
   const normalizedEmail = email.trim().toLowerCase();
-  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const passwordHash = await hashPassword(password);
 
   const userRow = await withTransaction(async (client) => {
     const existing = await client.query('SELECT 1 FROM users WHERE LOWER(email) = $1', [normalizedEmail]);
@@ -97,7 +97,7 @@ export async function loginUser({ email, password }) {
   if (!userRow) {
     throw AppError.unauthorized('INVALID_CREDENTIALS', 'Email hoặc mật khẩu không chính xác.');
   }
-  const ok = await bcrypt.compare(password, userRow.password_hash);
+  const ok = await verifyPassword(password, userRow.password_hash);
   if (!ok) {
     throw AppError.unauthorized('INVALID_CREDENTIALS', 'Email hoặc mật khẩu không chính xác.');
   }
@@ -143,11 +143,11 @@ export async function changePassword({ userId, currentPassword, newPassword }) {
     if (!u || u.status !== 'ACTIVE') {
       throw AppError.unauthorized();
     }
-    const ok = await bcrypt.compare(currentPassword, u.password_hash);
+    const ok = await verifyPassword(currentPassword, u.password_hash);
     if (!ok) {
       throw AppError.unauthorized('INVALID_CREDENTIALS', 'Mật khẩu hiện tại không chính xác.');
     }
-    const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    const newHash = await hashPassword(newPassword);
     await client.query(
       `UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE user_id = $2`,
       [newHash, userId]

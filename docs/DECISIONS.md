@@ -271,3 +271,11 @@
 | `DEC-23` | Điều chỉnh 36 bảng nền | Giữ 36 bảng cốt lõi + `#37 schema_migrations` + `#38 return_status_history` và các cột audit/idempotency/phân bổ đã chốt tại `T02` | `CONFIRMED` (`2026-12-02`) |
 | `DEC-24` | Phiên bản Node.js local | Test trên Node `v26.13.0` ở `T03`, dự phòng chuyển Node 22 LTS qua `nvm-windows` nếu native addon lỗi | `CONFIRMED` (`2026-12-02`) |
 | `DEC-25` | Chế độ Full Autonomous Development | Project Owner ủy quyền tự lập kế hoạch, tự khởi động dịch vụ local, tự triển khai, tự kiểm thử, tự review/sửa lỗi và tự chuyển task `T03 → T31` mà không dừng chờ phê duyệt từng bước; giữ nguyên 100% quy tắc nghiệp vụ SRS, bảo mật, toàn vẹn dữ liệu và kiểm thử thực | `CONFIRMED` (`2026-12-02`) |
+
+
+### DEC-25 ? Post-audit password, session and upload policy (2026-12-03)
+- New customer/staff/seed/password-change hashes use `lucid-sha256-bcrypt-v1:` + bcrypt cost 12 of domain-separated SHA-256 UTF-8 digest encoded as base64 (44 bytes). Complete 8?128 JS string code units are preserved, including Unicode and bytes beyond 72. No algorithm or DB replacement.
+- Existing raw bcrypt hashes remain verifiable for inputs <=72 UTF-8 bytes. Ambiguous legacy inputs >72 bytes return explicit `LEGACY_PASSWORD_RECOVERY_REQUIRED`; their original suffix is mathematically unrecoverable. No silent truncation, automatic credential rewrite or production data changes. Such accounts require an operator-assisted credential recovery outside this automated run. There is no public reset-password feature in the SRS.
+- Cookie refresh requires Double-Submit CSRF and has a separate 60 requests/15 minutes/IP in-memory limiter. JSON token clients retain the existing non-cookie flow. CORS allowlist is unchanged. Initial session restoration keeps auth loading until the single shared refresh attempt completes.
+- Report date filters use real calendar dates `YYYY-MM-DD`, inclusive and from <= to, interpreted in existing reporting timezone Asia/Ho_Chi_Minh. Month-only filters now return 400 instead of leaking to SQL.
+- Upload: decode and re-encode static JPEG/PNG/WebP via Sharp before storage; <=5 MiB input/output, <=16 million pixels, <=8192 pixels/side. No storage call for invalid images. Provider adapters remain intact. Reference: https://sharp.pixelplumbing.com/api-constructor/ ; bcrypt limit: https://github.com/dcodeIO/bcrypt.js/ .

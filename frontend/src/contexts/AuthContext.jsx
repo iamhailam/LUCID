@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setCsrfToken } from '../services/apiClient.js';
+import { api, setCsrfToken, restoreSession } from '../services/apiClient.js';
 
 const AuthContext = createContext(null);
 const STAFF_ROLES = ['ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
@@ -10,8 +10,7 @@ export function AuthProvider({ children }) {
 
   const refreshUser = useCallback(async () => {
     try {
-      const res = await api.get('/auth/session', { skipAuthRefresh: true });
-      const me = res?.authenticated ? res.user : null;
+      const me = await restoreSession();
       setUser(me);
       return me;
     } catch {
@@ -41,11 +40,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await api.post('/auth/logout', {});
-    } catch {
-      // Ignore logout network error
-    }
+    await api.post('/auth/logout', {});
+    setCsrfToken(null);
     setUser(null);
   }, []);
 

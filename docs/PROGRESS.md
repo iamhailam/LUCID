@@ -223,3 +223,12 @@
   - Đã tạo & gắn **Vercel Blob store** `lucid-product-uploads` (`store_fPMzrh7mkVpNp7KZ`, region `sin1`, `STORAGE_DRIVER=vercel-blob`), tích hợp `attachDatabasePool(pool)` (`@vercel/functions`) và cấp role hạn quyền `lucid_vercel` (thừa hưởng `lucid_app`) kết nối Supavisor `:6543` trên Supabase `LUCID`.
   - **Live Production URL**: **`https://lucid-fashion-boutique.vercel.app`** (Deployment `dpl_DWgukCreBsFXWX4oTDYKqJ4ouwsH`, commit `87c5d19`, state **`READY`**, `0` runtime errors).
   - Smoke test trực tiếp trên HTTPS Vercel đạt **100% PASS** (`ready = 31ms`, `121` sản phẩm, `5` áo thun khớp sạch, `10/10` Flash Sale độc nhất, 5/5 vai trò đăng nhập `200 OK` + 3 cookies, `savedVouchers = ["WELCOME50K", "LUCID10"]`, Vercel Blob `POST 201 → GET 200 image/png → DELETE 204`, Playwright Desktop `1440px` + Mobile `375px` `0` console error / `0` ảnh vỡ / `0` tràn ngang).
+
+
+## 2026-12-03 ? Post-audit T32?T41
+
+Theo y?u c?u m?i c?a Project Owner, m? l?i giai ?o?n ho?n thi?n s?n ph?m. K?t qu? c? l? l?ch s?; ch?a nghi?m thu thay ??i m?i. Xem [REMEDIATION.md](REMEDIATION.md). Checkpoint: `checkpoint/pre-remediation-f962ae0`. Kh?ng push/deploy, kh?ng T42.
+
+
+### 2026-12-03 ? T32/T33 implementation checkpoint
+Fresh execution after changes: backend 56/56 PASS (10 suites), frontend 16/16 PASS (5 suites), both lint PASS and production build PASS. Added real PostgreSQL/Supertest regression for password suffix collision, Unicode, legacy bcrypt, 5-role expired/invalid/revoked refresh, cookie CSRF, forbidden origin, limiter, all seven report date inputs, leap days and decoded uploads. Client concurrency unit test uses a fetch stub only; business integration uses PostgreSQL. UI/E2E verification remains pending T36/T37, so this checkpoint is not final product acceptance. See DEC-25 and REMEDIATION.md.

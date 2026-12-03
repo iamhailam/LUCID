@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -183,7 +184,7 @@ describe('T06/T07/T08 API Foundation, Auth/Cookie/CSRF, 5-Role RBAC, IDOR & Cata
     expect(badUpload.body.code).toBe('INVALID_IMAGE_TYPE');
 
     // Valid PNG magic bytes upload succeeds and can be deleted cleanly
-    const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    const validPng = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#111111' } }).png().toBuffer();
     const okUpload = await request(app)
       .post(`/api/v1/admin/products/${pid}/images`)
       .set('Authorization', `Bearer ${tokens.admin}`)

@@ -504,3 +504,8 @@ node -v
 
 ### Bước 3 — Khởi tạo Git (sẽ thực hiện có kiểm soát ở `T03`)
 Không cần tự tạo repo bây giờ; tại `T03`, sau khi `.gitignore` hoàn chỉnh (chặn `.env` và `node_modules`), ta sẽ chạy `git init` và tạo commit đầu tiên sạch sẽ.
+
+
+## 2026-12-03 ? Post-audit T32?T41
+
+Theo y?u c?u m?i c?a Project Owner, m? l?i giai ?o?n ho?n thi?n s?n ph?m. K?t qu? c? l? l?ch s?; ch?a nghi?m thu thay ??i m?i. Xem [REMEDIATION.md](REMEDIATION.md). Checkpoint: `checkpoint/pre-remediation-f962ae0`. Kh?ng push/deploy, kh?ng T42.
