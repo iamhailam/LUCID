@@ -6,9 +6,9 @@ Từ ngày `2026-12-03`, LUCID chạy triển khai trọn gói **Frontend + Back
 
 | Thành phần | Nền tảng | Định danh / URL đang chạy |
 | --- | --- | --- |
-| **Website (Storefront + Admin + REST API cùng origin)** | **Vercel** (Hobby · Node `24.x` · Region `sin1`) | **`https://lucid-fashion-boutique.vercel.app`** (Project `prj_h9YdwktAY2gmA71LntJC1gIQgNba`, Deploy `dpl_DWgukCreBsFXWX4oTDYKqJ4ouwsH`) |
-| **Express 5 REST API (`/api/v1/*`)** | **Vercel Serverless Functions** (`sin1`) | Root `vercel.json` + `api/index.mjs` export `createApp()` (`attachDatabasePool` từ `@vercel/functions`), rewrite `/api/(.*)` & `/uploads/(.*)` → `/api/index.mjs` |
-| **Cơ sở dữ liệu PostgreSQL 17.12** | **Supabase** (`LUCID` / `pedlnlxjntiyilhfaium`) | 39 bảng (gồm `010_user_saved_vouchers.sql`), 10 views (`security_invoker = true`), RLS toàn bộ bảng (`Security Advisors = 0 lints`), role hạn quyền `lucid_vercel` (kế thừa `lucid_app`) |
+| **Website (Storefront + Admin + REST API cùng origin)** | **Vercel** (Hobby · Node `24.x` · Region `sin1`) | **`https://lucid-fashion-boutique.vercel.app`** (Project `prj_h9YdwktAY2gmA71LntJC1gIQgNba`, Deploy **`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`**, commit `2cf326e`, state `READY`) |
+| **Express 5 REST API (`/api/v1/*`)** | **Vercel Serverless Functions** (`sin1`) | Root `vercel.json` + `api/index.mjs` export `createApp()` (`attachDatabasePool` từ `@vercel/functions`, `sharp` Linux x64 hoạt động `0` runtime errors), rewrite `/api/(.*)` & `/uploads/(.*)` → `/api/index.mjs` |
+| **Cơ sở dữ liệu PostgreSQL 17.12** | **Supabase** (`LUCID` / `pedlnlxjntiyilhfaium`) | 39 bảng, **11 migrations** (đã áp dụng `010_user_saved_vouchers` và `011_product_image_primary` / `uq_product_images_one_primary`), 10 views (`security_invoker = true`), RLS toàn bộ bảng (`Security Advisors = 0 lints`), role hạn quyền `lucid_vercel` (kế thừa `lucid_app`) |
 | **Lưu trữ ảnh upload sản phẩm** | **Vercel Blob** (`STORAGE_DRIVER=vercel-blob`) | Store `lucid-product-uploads` (`store_fPMzrh7mkVpNp7KZ`, Singapore `sin1`, `BLOB_READ_WRITE_TOKEN` tự động gắn) |
 
 - **Cài đặt trên Vercel Project (Deploy từ gốc Repository — Root Directory để trống `.`)**:
@@ -23,12 +23,12 @@ Từ ngày `2026-12-03`, LUCID chạy triển khai trọn gói **Frontend + Back
     - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` *(Secret — hai chuỗi ngẫu nhiên độc lập >= 32 ký tự)*
     - `STORAGE_DRIVER=vercel-blob` + `BLOB_READ_WRITE_TOKEN` *(tự gắn từ Vercel Blob store `lucid-product-uploads`)*
 
-- **Lưu ý nâng cấp khi Project Owner duyệt phát hành bản vá hậu kiểm (`T32–T41`) lên Production**:
-  1. **Migration DB mới**: Áp dụng `database/migrations/011_product_image_primary.sql` (chuẩn hóa ảnh đại diện và tạo partial unique index `uq_product_images_one_primary`) trên Supabase `pedlnlxjntiyilhfaium` trước hoặc cùng lúc deploy code mới; không thay đổi quyền role `lucid_vercel`/`lucid_app` và không làm gián đoạn bảng hiện có.
-  2. **Dependency native/Linux cho Vercel (`sharp`)**: `backend/package.json` bổ sung `sharp` để decode/tái mã hóa ảnh tĩnh JPEG/PNG/WebP (`T33`); `npm --prefix backend install --omit=dev` trên Vercel Linux x64 tự tải prebuilt binary Linux (`@img/sharp-linux-x64`).
-  3. **Tương thích mật khẩu & Cookie/CSRF (`DEC-26`)**: Hash mật khẩu mới dùng `lucid-sha256-bcrypt-v1:`, tương thích ngược với hash bcrypt cũ `<= 72` byte UTF-8 hiện có trên Supabase; `POST /api/v1/auth/refresh` khi dùng cookie bắt buộc gửi `X-CSRF-Token` (đã đồng bộ sẵn ở `frontend/src/services/apiClient.js`).
-  4. **Kiểm thử cấu hình tự động (`T39`)**: Đã xác minh bằng `frontend/tests/vercel.test.js` (9 tests — kiểm root `vercel.json`, `api/index.mjs`, legacy `frontend/vercel.js`) và `backend/tests/deployment_config.test.js` (4 tests — kiểm `api/index.mjs`, `env.js` production guards, `netlify.toml`).
-  5. **Read-Only Live Smoke (`2026-12-03`, chỉ `GET`, không ghi dữ liệu)**: Cả `https://lucid-fashion-boutique.vercel.app` (6/6 routes `200 OK`, `total: 121` sản phẩm) và `https://lucid-fashion-boutique.netlify.app` (6/6 routes `200 OK`, bản legacy) đều phản hồi bình thường.
+- **Trạng thái Phát hành Production (`T32–T48` — ĐÃ TRIỂN KHAI LIVE `2026-12-03`)**:
+  1. **Migration DB mới (`APPLIED`)**: Đã áp dụng thành công `011_product_image_primary` (`uq_product_images_one_primary`) trên Supabase `pedlnlxjntiyilhfaium` trước khi phát hành code; `get_advisors(security)` xác nhận **`0` lỗi / `0` cảnh báo**.
+  2. **Dependency Linux cho Vercel (`sharp`) (`VERIFIED`)**: Vercel build commit `2cf326e` hoàn tất sạch thành deployment **`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`** (`READY`), `get_runtime_errors` trong cửa sổ 1 giờ ghi nhận **`0` runtime errors** sau toàn bộ lưu lượng API và trình duyệt.
+  3. **Bảo mật & Tương thích mật khẩu/Cookie/CSRF (`LIVE`)**: Kiểm chứng trực tiếp trên HTTPS xác nhận `GET /api/v1/auth/session` (`200`), `POST /api/v1/auth/refresh` thiếu CSRF bị chặn `403 CSRF_TOKEN_INVALID`, untrusted Origin bị chặn `403 CORS_NOT_ALLOWED`, và `/admin/reports/*` chưa xác thực trả `401` trước khi kiểm ngày.
+  4. **Kiểm chứng Trực tuyến Sau Phát hành (chỉ đọc — 0 dữ liệu rác ghi vào production)**: `21/21` HTTPS API/security/SPA checks `PASS` (`121` sản phẩm, `5` áo thun, `10` sản phẩm Flash Sale độc nhất) và Headless Chromium QA trên `10` route (`1440px` & `375px`) đạt `0` console error, `0` failed request, `0` ảnh vỡ, `0` tràn ngang.
+  5. **Kiểm thử cấu hình tự động**: `frontend/tests/vercel.test.js` (`9/9`) và `backend/tests/deployment_config.test.js` (`4/4`) đều `PASS`.
 
 ---
 

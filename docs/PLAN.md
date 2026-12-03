@@ -524,3 +524,16 @@ Theo yêu cầu của Project Owner ngày `2026-12-03`, dự án bổ sung lộ 
 - **`T41`**: Independent Final Audit (review độc lập, chạy lại toàn bộ hồi quy + audit bảo mật, cập nhật `traceability.md`, `TEST_REPORT.md`, `FINAL_REPORT.md`).
 
 Xem chi tiết theo dõi trạng thái từng hạng mục tại [TASKS.md](TASKS.md) và [REMEDIATION.md](REMEDIATION.md).
+
+---
+
+## 11. Giai đoạn 7 — Khắc phục Sau Kiểm toán Độc lập `349bc64` & Phát hành Production (`T43–T48`, `2026-12-03`)
+
+Căn cứ báo cáo kiểm toán độc lập tại commit `349bc64`, dự án triển khai tiếp 6 nhiệm vụ (`T43–T48`) để xử lý triệt để toàn bộ 2 lỗi Medium & 4 lỗi Low, gia cố bảo mật còn lại, hoàn thiện các chức năng Admin UI theo SRS, mở rộng kiểm thử tự động và phát hành chính thức lên Supabase + GitHub + Vercel (vẫn giữ nguyên `AGENTS.md`, `prompts/`, `.agents/` — không thực hiện `T42`):
+
+- **`T43`**: Sửa toàn bộ `NEW-M01` (chặn hạ trạng thái khuyến mãi về `DRAFT`), `NEW-M02` (cho phép xóa trắng về `null` trên trường tùy chọn), `NEW-L01` (validate `best-sellers` `limit` `1..100`), `NEW-L02` (vòng focus `Tab`/`Shift+Tab` tuần hoàn trong `Modal`), `NEW-L03` (`repoRoot` động trong `scripts/e2e-server.mjs`) và `NEW-L04` (`crypto.timingSafeEqual` cho CSRF).
+- **`T44`**: Gia cố `POST /auth/login` bằng bộ đếm giới hạn đăng nhập thất bại theo `IP + email` chuẩn hóa (`DEC-20`) và siết khớp chặt định dạng `sharp` vs magic bytes khi upload ảnh.
+- **`T45`**: Hoàn thiện giao diện & API Admin theo SRS: thêm Màu sắc/Kích cỡ trên `/admin/variants`, chọn Danh mục cha (`parentId`) trên `/admin/categories`, lọc trạng thái trên `/admin/promotions`, và phân trang/tìm kiếm/lọc trạng thái trên `/admin/vouchers`.
+- **`T46`**: Bổ sung regression test Backend (`78 → 85` tests) và mở rộng Playwright E2E (`16 → 22` kịch bản, phủ thêm concurrent 401 refresh trên Chromium thật, Modal wrap-around, Admin SRS UI, `EXCHANGE`, `DELIVERY_FAILED → đối soát → hủy`, `Stock Check`, `BUY_X_GET_Y`).
+- **`T47`**: Tái xác minh toàn bộ cục bộ (`127/127` automated tests + fresh DB/backup-restore + OpenAPI `121/121`), áp dụng migration `011_product_image_primary` trên Supabase production, đẩy `main` lên GitHub và phát hành/kiểm chứng trực tuyến chỉ đọc trên Vercel **`https://lucid-fashion-boutique.vercel.app`**.
+- **`T48`**: Đồng bộ toàn bộ tài liệu kỹ thuật, OpenAPI, ma trận truy vết (`NFR-09 = VERIFIED`), nhật ký tiến độ và báo cáo nghiệm thu cuối.

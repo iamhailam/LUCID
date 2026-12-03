@@ -106,7 +106,7 @@ npm run test:e2e      # Playwright Chromium E2E tái lập trên DB sạch lucid
 
 ---
 
-## 4. Các cổng phê duyệt & Danh mục nhiệm vụ (`T00–T41`)
+## 4. Các cổng phê duyệt & Danh mục nhiệm vụ (`T00–T48`)
 
 - **Cổng phê duyệt (`T00–T31` — đã `DONE`)**:
   - **Gate 1 (`T00`)**: Duyệt chính sách mở `DEC-09..24` (`DONE`).
@@ -115,6 +115,7 @@ npm run test:e2e      # Playwright Chromium E2E tái lập trên DB sạch lucid
   - **Gate 4 (`T29`)**: Nghiệm thu E2E/Security/Backup-Restore & duyệt dịch vụ/chi phí Hosting (`DONE`).
   - **Gate 5 (`T30`)**: Xác minh URL HTTPS thật online (`DONE` — `https://lucid-fashion-boutique.vercel.app`).
   - **Gate 6 (`T31`)**: Nghiệm thu cuối đợt 1 & bàn giao bảo vệ đồ án (`DONE`).
-- **Giai đoạn Hậu kiểm & Hoàn thiện Sản phẩm (`T32–T41`)**: Khắc phục bảo mật/phiên (`T32`), validation ngày & upload `sharp` (`T33`), hoàn thiện Admin CRUD/gallery/pagination (`T34–T35`), Modal `<dialog>`/WCAG 2.1 AA (`T36`), Playwright E2E tái lập (`T37`), DB integrity & `pg_dump/pg_restore` (`T38`), load test & deploy config (`T39`), đồng bộ tài liệu (`T40`) và Independent Final Audit (`T41`).
+- **Giai đoạn Hậu kiểm & Hoàn thiện Sản phẩm (`T32–T41`, `DONE`)**: Khắc phục bảo mật/phiên (`T32`), validation ngày & upload `sharp` (`T33`), hoàn thiện Admin CRUD/gallery/pagination (`T34–T35`), Modal `<dialog>`/WCAG 2.1 AA (`T36`), Playwright E2E tái lập (`T37`), DB integrity & `pg_dump/pg_restore` (`T38`), load test & deploy config (`T39`), đồng bộ tài liệu (`T40`) và Independent Final Audit (`T41`).
+- **Giai đoạn Đóng Kiểm toán Độc lập & Phát hành Production (`T43–T48`, `DONE`)**: Khắc phục toàn bộ 2 Medium + 4 Low (`T43`), gia cố CSRF hằng thời gian + login rate limit IP/email + khớp chặt định dạng `sharp` (`T44`), hoàn thiện Admin SRS UI/API Màu sắc/Kích cỡ/Danh mục cha/Voucher pagination (`T45`), mở rộng `127/127` kiểm thử tự động (`85` Backend + `20` Frontend + `22` Playwright E2E — `T46`), áp dụng `011_product_image_primary` trên Supabase & phát hành live lên Vercel **`https://lucid-fashion-boutique.vercel.app`** kèm xác minh trực tuyến chỉ đọc (`T47`) và đồng bộ toàn bộ tài liệu (`T48`).
 - **Theo dõi tiến độ chi tiết**: Xem [docs/TASKS.md](docs/TASKS.md), [docs/PROGRESS.md](docs/PROGRESS.md), [docs/REMEDIATION.md](docs/REMEDIATION.md), [docs/TEST_REPORT.md](docs/TEST_REPORT.md) và [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
 - **Quy tắc vận hành**: Không tự ý thay đổi phạm vi/stack, không lưu secret vào Git, mỗi task hoàn thành đều cần bằng chứng kiểm thử thực tế.

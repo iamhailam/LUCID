@@ -272,6 +272,7 @@
 | `DEC-24` | Phiên bản Node.js local | Test trên Node `v26.13.0` (`bcryptjs` pure JS không phụ thuộc native addon), tương thích Node 22/24 LTS | `CONFIRMED` (`2026-12-02`) |
 | `DEC-25` | Chế độ Full Autonomous Development | Project Owner ủy quyền tự lập kế hoạch, tự khởi động dịch vụ local, tự triển khai, tự kiểm thử, tự review/sửa lỗi và tự chuyển task `T03 → T31` và hậu kiểm `T32 → T41` mà không dừng chờ phê duyệt từng bước; giữ nguyên 100% quy tắc nghiệp vụ SRS, bảo mật, toàn vẹn dữ liệu và kiểm thử thực | `CONFIRMED` (`2026-12-03`) |
 | `DEC-26` | Chính sách Hậu kiểm Bảo mật, Phiên, Báo cáo & Upload (`T32–T33`) | Password hash `lucid-sha256-bcrypt-v1:` bảo toàn đủ 8–128 ký tự UTF-8; Double-Submit CSRF + rate limit 60 req/15p/IP cho `/auth/refresh`; khôi phục phiên single-flight; kiểm ngày lịch dương thực trên 7 báo cáo (`400`); decode & re-encode ảnh tĩnh qua `sharp` | `CONFIRMED` (`2026-12-03`) |
+| `DEC-27` | Gia cố Bảo mật, Semantics Trường Tùy chọn & Phát hành Production (`T43–T48`) | CSRF dùng `crypto.timingSafeEqual`; `POST /auth/login` áp dụng rate limit đăng nhập thất bại theo `IP + email` chuẩn hóa; `sharp` khớp chặt format với magic bytes; trường tùy chọn hỗ trợ xóa về `null` tường minh; cấm chuyển ngược KM ngoài `DRAFT` về `DRAFT`; phát hành chính thức lên Supabase (`011`), GitHub `main` và Vercel kèm kiểm chứng live chỉ đọc | `CONFIRMED` (`2026-12-03`) |
 
 ---
 
@@ -287,3 +288,13 @@
   - Mọi endpoint `/api/v1/admin/reports/*` chỉ chấp nhận ngày lịch dương thực `YYYY-MM-DD` (bao gồm kiểm tra năm nhuận) với `from <= to`, diễn giải theo múi giờ `Asia/Ho_Chi_Minh`. Ngày không tồn tại (vd `2026-02-30`), chuỗi sai định dạng (vd `2026-12`) hoặc `from > to` đều trả `HTTP 400` trước khi chạm SQL.
 - **Upload & Decode Ảnh thực (`sharp`)**:
   - Mọi ảnh upload đều được decode và tái mã hóa tĩnh JPEG/PNG/WebP qua `sharp` trước khi ghi vào `StorageAdapter`; giới hạn `<= 5 MiB` đầu vào/đầu ra, `<= 16 triệu` pixel, `<= 8192 px/cạnh`. Ảnh giả/cắt cụt (vd 12 byte header giả) bị từ chối với `HTTP 400` và không gọi storage. Tham khảo: [Sharp API](https://sharp.pixelplumbing.com/api-constructor/), [bcrypt 72-byte limit](https://github.com/dcodeIO/bcrypt.js/).
+
+---
+
+### `DEC-27` — Gia cố Bảo mật, Semantics Cập nhật `null` & Phát hành Production (`T43–T48`, `2026-12-03`)
+- **Trạng thái**: `CONFIRMED (T43–T48 — 2026-12-03)`
+- **So sánh CSRF hằng thời gian (`NEW-L04`)**: Mọi kiểm tra Double-Submit CSRF (`csrf.middleware.js` và `auth.middleware.js`) sử dụng hàm dùng chung `timingSafeStringEqual(a, b)` dựa trên `crypto.timingSafeEqual` trên UTF-8 buffer cùng độ dài.
+- **Rate limit đăng nhập thất bại theo IP + Email (`T44` / `DEC-20`)**: Ngoài bộ đếm theo IP (`authRateLimiter`), `POST /api/v1/auth/login` áp dụng thêm `createLoginAccountRateLimiter` (`10` lần thất bại / 15 phút trên khóa `ipKeyGenerator(req.ip) + ':' + email.trim().toLowerCase()`, `skipSuccessfulRequests: true`), giúp chặn brute-force theo tài khoản mà không khóa nhầm tài khoản khác dùng chung NAT/IP hoặc người dùng đăng nhập đúng.
+- **Siết chặt định dạng ảnh `sharp` (`T44`)**: Định dạng do `sharp` decode (`meta.format`) bắt buộc trùng khớp 1-1 với định dạng suy từ magic bytes (`jpeg`/`png`/`webp`), đồng thời từ chối ảnh động nhiều khung hình (`pages > 1`) với `HTTP 400`.
+- **Semantics trường tùy chọn & trạng thái khuyến mãi (`NEW-M01`, `NEW-M02`)**: Các endpoint `PATCH` phân biệt rõ "không gửi field (`undefined` → giữ nguyên)" và "gửi `null`/chuỗi rỗng (`hasOwnProperty` → xóa trắng `NULL`)" trên `promotions.description`, `users.phone`, `products.description`, `categories.parent_id`, `brands.description`, `suppliers.*`, `stock_receipts.note`. `PATCH /admin/promotions/:id` chặn tuyệt đối chuyển ngược bản ghi ngoài `DRAFT` về `DRAFT` (`409 INVALID_PROMOTION_STATUS_TRANSITION`).
+- **Phát hành Production có kiểm soát (`T47`)**: Sau khi hoàn tất `127/127` kiểm thử cục bộ trên `lucid_test`/`lucid_e2e`, áp dụng `011_product_image_primary` lên Supabase `pedlnlxjntiyilhfaium`, đẩy `main` lên GitHub để Vercel tự build và chỉ chạy kiểm chứng trực tuyến **chỉ đọc** (tuyệt đối không ghi dữ liệu test vào DB production).

@@ -8,11 +8,11 @@
 
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
-| **Giai đoạn hiện tại** | **HOÀN TẤT TOÀN BỘ (`T00–T31` & Post-Audit `T32–T41`)** — Independent Final Audit **`PASS`** |
-| **Task gần nhất** | `2026-12-03` — Hoàn tất **`T41` (Independent Final Audit, khắc phục `H-01`/`M-01..M-03`/`L-01..L-05`, hồi quy 114/114 tests PASS & chốt báo cáo nghiệm thu)** |
-| **Số task `DONE`** | **`42 / 42`** (`T00–T31` = `32/32 DONE`, `T32–T41` = `10/10 DONE` cục bộ; không thực hiện `T42` theo đúng yêu cầu) |
-| **Blocker hiện tại** | **Không có** (chỉ giữ thay đổi `T32–T41` ở local theo đúng ủy quyền — không push/deploy production) |
-| **URL Production HTTPS** | **`https://lucid-fashion-boutique.vercel.app`** (Vercel `sin1` · Vercel Blob `lucid-product-uploads` · Supabase `LUCID` `ap-southeast-1` — hiện chạy bản `87c5d19` trước đợt vá cục bộ `T32–T41`) |
+| **Giai đoạn hiện tại** | **HOÀN TẤT TOÀN BỘ & ĐÃ PHÁT HÀNH PRODUCTION (`T00–T31`, `T32–T41`, `T43–T48`)** |
+| **Task gần nhất** | `2026-12-03` — Hoàn tất **`T43–T48` (Đóng toàn bộ 2 Medium + 4 Low từ kiểm toán `349bc64`, gia cố bảo mật, hoàn thiện Admin SRS UI, `127/127` automated tests PASS, phát hành Supabase `011` + GitHub `2cf326e` + Vercel `dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH` & xác minh live PASS)** |
+| **Số task `DONE`** | **`48 / 48`** (`T00–T31` = `32/32`, `T32–T41` = `10/10`, `T43–T48` = `6/6`; giữ nguyên `AGENTS.md`/`prompts/`/`.agents/`, không chạy `T42`) |
+| **Blocker hiện tại** | **Không có** |
+| **URL Production HTTPS** | **`https://lucid-fashion-boutique.vercel.app`** (Vercel Full-Stack `sin1` · Deploy **`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`** · commit `2cf326e` · `READY` · `0` runtime errors · Supabase `LUCID` `pedlnlxjntiyilhfaium` đã áp dụng `011_product_image_primary`, `0` security lints) |
 
 ---
 
@@ -245,4 +245,19 @@ Theo yêu cầu mới của Project Owner, mở lại giai đoạn hoàn thiện
   - Đã sửa triệt để 9/9 phát hiện (gắn `${where}`/`params` cho 3 danh sách kho `inventory.service.js`; bảo toàn SKU khi chuyển `PERCENTAGE ↔ FLASH_SALE` & chặn `voucherCode` sai loại ở `promotions.service.js`; đặt validate ngày báo cáo sau `authenticate`/`requireRoles`; áp dụng `shared/dateRange.js` cho `/admin/orders` + map PG `22008 → 400`; cho phép xóa trắng trường tùy chọn Brand/Supplier; sửa dropdown trạng thái & `checkedAt` ở `AdminInventoryPages.jsx`; dọn state `logout()` trong `finally`; thêm `"sharp"` vào `netlify.toml`; sửa 5 tên file migration & chi tiết `openapi.yaml`/docs).
   - Chạy lại toàn bộ hồi quy sau sửa cuối: `npm run lint` (`0` lỗi), `backend` Vitest **78/78 PASS** (`13` suites, `41.51s`), `frontend` Vitest **20/20 PASS** (`5` suites, `311ms`), `npm run build` (`2,838` modules, `841ms`), `npm run test:e2e` **16/16 PASS** (`1.9m` trên `lucid_e2e`), `npm audit --omit=dev` (`0` vuln), secret scan (`0` hits), `SwaggerParser.validate('docs/openapi.yaml')` **PASS** (`121/121` routes).
   - Independent Auditor tái kiểm và chốt **`Gate Verdict: PASS`** (`0` Critical/High/Medium). Cập nhật hoàn chỉnh `docs/traceability.md`, `docs/TEST_REPORT.md`, `docs/FINAL_REPORT.md`, `docs/TASKS.md`, `docs/REMEDIATION.md`, `docs/PROGRESS.md`.
-- **Trạng thái bàn giao**: Sẵn sàng để Project Owner kiểm duyệt cục bộ và quyết định thời điểm áp dụng `011_product_image_primary.sql` + `git push` phát hành lên Vercel/Supabase production.
+- **Trạng thái bàn giao**: Đã bàn giao xong `T41` và chuyển sang giai đoạn đóng kiểm toán `349bc64` & phát hành production `T43–T48`.
+
+---
+
+### `[2026-12-03]` — Đóng Kiểm toán Độc lập `349bc64` & Phát hành Production (`T43–T48` — `DONE`)
+- **Commit `2cf326e` (`T43–T46` — đã đẩy lên `origin/main`)**:
+  - `T43`: Sửa toàn bộ 2 Medium (`NEW-M01` chặn hạ trạng thái khuyến mãi về `DRAFT`; `NEW-M02` cho phép xóa trắng về `null` trên `promotions.description`, `users.phone`, `products.description`, `stock_receipts.note`) và 4 Low (`NEW-L01` validate `best-sellers` `limit 1..100`; `NEW-L02` vòng lặp `Tab`/`Shift+Tab` tuần hoàn trong `Modal`; `NEW-L03` `repoRoot` trong `scripts/e2e-server.mjs`; `NEW-L04` `timingSafeStringEqual` dùng `crypto.timingSafeEqual` cho CSRF).
+  - `T44`: Gia cố `POST /auth/login` với `createLoginAccountRateLimiter` (`IP + email` chuẩn hóa, `skipSuccessfulRequests: true`, `10` lần/15 phút theo `DEC-20`); siết khớp chặt `meta.format === expectedSharpFormat` trong `storage.service.js` kèm test từ chối WebP động 2 khung hình.
+  - `T45`: Hoàn thiện Admin SRS UI/API — thêm Màu sắc & Kích cỡ bằng Modal trên `/admin/variants`, chọn Danh mục cha (`parentId`) & đưa về gốc trên `/admin/categories`, bộ lọc trạng thái trên `/admin/promotions`, phân trang + tìm kiếm + lọc trạng thái (`ACTIVE`/`PAUSED`/`EXPIRED`) đầy đủ backend & UI cho `/admin/vouchers`.
+  - `T46`: Mở rộng kiểm thử tự động lên **`127 / 127 PASS`**: Backend Vitest **`85 / 85 PASS`** (`13` suites, `45.08s` trên `lucid_test`), Frontend Vitest **`20 / 20 PASS`** (`5` suites, `301ms`), Playwright Chromium E2E **`22 / 22 PASS`** (`2.2m` trên `lucid_e2e`, bổ sung circular Modal trap, real Chromium concurrent 401 refresh, Admin SRS UI, `EXCHANGE`, `DELIVERY_FAILED → đối soát → hủy`, `Stock Check`, `BUY_X_GET_Y`).
+- **Phát hành Production & Kiểm chứng Trực tuyến (`T47`)**:
+  - Xác minh lại toàn bộ cục bộ: `npm run lint` (`0` lỗi), `npm run build` (`777ms`), `npm audit --omit=dev` (`0` vuln), secret scan (`0` hits), `validate_openapi.mjs` (`121/121` routes, `289` `$ref`, `0` lỗi), `run_t38_audit.mjs` (fresh migration `001–011`, `15/15` invariants `0`, `pg_dump`/`pg_restore` `0` diff trên 39/39 bảng).
+  - Supabase Production (`pedlnlxjntiyilhfaium`): Áp dụng migration `011_product_image_primary` (`uq_product_images_one_primary`), xác nhận `get_advisors(security)` = **`0` lints**.
+  - Vercel Production (`prj_h9YdwktAY2gmA71LntJC1gIQgNba`): Deployment **`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`** (`2cf326e`) đạt **`READY`** tại **`https://lucid-fashion-boutique.vercel.app`** (`sharp` Linux x64 chạy ổn định, `get_runtime_errors` = **`0` lỗi**).
+  - Kiểm chứng live chỉ đọc (`0` ghi dữ liệu vào production): `21 / 21` HTTPS API/security/SPA checks `PASS` + Headless Chromium `10 / 10` routes (`1440px` & `375px`) đạt `0` console error, `0` failed request, `0` ảnh vỡ, `0` tràn ngang.
+- **Đồng bộ Tài liệu (`T48`)**: Cập nhật hoàn chỉnh `docs/openapi.yaml`, `docs/TASKS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `docs/DEPLOYMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/traceability.md` (`NFR-09 = VERIFIED`), `docs/TEST_REPORT.md` (§10), `docs/FINAL_REPORT.md`, `docs/PROGRESS.md` và `README.md`. Giữ nguyên 100% `AGENTS.md`, `prompts/`, `.agents/`.

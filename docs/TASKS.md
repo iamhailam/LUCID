@@ -1,8 +1,9 @@
-# TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T41`)
+# TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T48`)
 
 > **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03.
-> - **Giai đoạn chính `T00–T31` (`32 / 32`) & 6 Gates**: Hoàn tất `DONE`. Bản production hiện chạy tại `https://lucid-fashion-boutique.vercel.app` (Vercel Full-Stack `sin1` + Vercel Blob + Supabase PostgreSQL `LUCID`).
-> - **Giai đoạn hậu kiểm & hoàn thiện sản phẩm `T32–T41`**: Toàn bộ `T32–T41` (`10 / 10`) đã hoàn tất **`DONE`** trên nhánh `main` cục bộ (từ checkpoint `checkpoint/pre-remediation-f962ae0`, **chưa push/deploy production** theo đúng phạm vi ủy quyền; Independent Final Audit đạt **`PASS`**). Không thực hiện `T42`.
+> - **Giai đoạn chính `T00–T31` (`32 / 32`) & 6 Gates**: Hoàn tất `DONE`.
+> - **Giai đoạn hậu kiểm & hoàn thiện sản phẩm `T32–T41` (`10 / 10`)**: Hoàn tất `DONE` từ checkpoint `checkpoint/pre-remediation-f962ae0`.
+> - **Giai đoạn khắc phục hậu kiểm toán độc lập & phát hành production `T43–T48` (`6 / 6`)**: Hoàn tất **`DONE`** — đã xử lý toàn bộ 2 lỗi Medium & 4 lỗi Low từ kiểm toán độc lập commit `349bc64`, gia cố bảo mật, hoàn thiện chức năng Admin SRS còn thiếu, mở rộng hồi quy (`85` Backend + `20` Frontend + `22` Playwright E2E = `127/127 PASS`), áp dụng `011_product_image_primary` trên Supabase `pedlnlxjntiyilhfaium`, đẩy `main` lên GitHub và triển khai live thành công trên Vercel **`https://lucid-fashion-boutique.vercel.app`** (`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`, `READY`, `0` runtime errors). Giữ nguyên `AGENTS.md`, `prompts/`, `.agents/` (không thực hiện `T42`).
 > **Quy ước trạng thái**:
 > - `TODO`: Chưa bắt đầu (chờ hoàn tất phụ thuộc và được Project Owner giao task).
 > - `IN_PROGRESS`: Đang triển khai.
@@ -71,6 +72,12 @@
 | `T39` | Tải cục bộ 8 kịch bản + `EXPLAIN ANALYZE`, test cấu hình deploy & live read-only smoke | P6 · Post-Audit | `T38` | — | `DONE` |
 | `T40` | Đồng bộ toàn diện DB Docs (39 bảng), OpenAPI (121 ops) & tài liệu quản trị | P6 · Post-Audit | `T39` | — | `DONE` |
 | `T41` | Independent Final Audit: hồi quy toàn hệ thống, review độc lập & báo cáo cuối | P6 · Post-Audit | `T40` | Final Audit | `DONE` |
+| `T43` | Khắc phục toàn bộ 2 Medium (`NEW-M01..M02`) & 4 Low (`NEW-L01..L04`) từ kiểm toán độc lập `349bc64` | P7 · Closure & Release | Audit `349bc64` | — | `DONE` |
+| `T44` | Gia cố bảo mật: CSRF constant-time, rate limit IP+email đăng nhập thất bại (`DEC-20`), khớp định dạng `sharp` | P7 · Closure & Release | `T43` | — | `DONE` |
+| `T45` | Hoàn thiện Admin SRS UI/API: Màu sắc & Kích cỡ, Danh mục cha (`parentId`), lọc trạng thái KM & phân trang/lọc Voucher | P7 · Closure & Release | `T44` | — | `DONE` |
+| `T46` | Bổ sung regression test Backend (`85` tests) & mở rộng Playwright E2E (`22` kịch bản gồm `EXCHANGE`, `DELIVERY_FAILED`, `Stock Check`, `BUY_X_GET_Y`, concurrent 401, Modal wrap-around) | P7 · Closure & Release | `T45` | — | `DONE` |
+| `T47` | Xác minh toàn hệ thống cục bộ + phát hành Production (Supabase `011` + GitHub `main` + Vercel) + kiểm chứng live chỉ đọc | P7 · Closure & Release | `T46` | Release | `DONE` |
+| `T48` | Đồng bộ toàn bộ OpenAPI (`121` ops), tài liệu kỹ thuật, tiến độ, truy vết & báo cáo nghiệm thu cuối | P7 · Closure & Release | `T47` | Final Sign-off | `DONE` |
 
 ---
 
@@ -324,3 +331,40 @@
 - [x] Chạy lại toàn bộ hồi quy sau sửa lỗi cuối: `npm run lint` (PASS), `backend` Vitest **78/78 PASS** (13 suites trên `lucid_test`), `frontend` Vitest **20/20 PASS** (5 suites), `npm run build` (`841ms`), `npm run test:e2e` **16/16 PASS** (`1.9m` trên `lucid_e2e`), `npm audit --omit=dev` (`0` vuln), secret scan (`0` hits), `SwaggerParser.validate('docs/openapi.yaml')` (**121/121** routes PASS).
 - [x] Subagent `Independent QA & Code Auditor` rà soát độc lập `git diff checkpoint/pre-remediation-f962ae0..HEAD`, phát hiện `H-01`, `M-01..M-03`, `L-01..L-05` → sửa triệt để 9/9 mục kèm test hồi quy → tái kiểm chốt **`Gate Verdict: PASS`** (`0` Critical/High/Medium).
 - [x] Cập nhật hoàn chỉnh `docs/traceability.md`, `docs/TEST_REPORT.md`, `docs/FINAL_REPORT.md`, `docs/TASKS.md`, `docs/REMEDIATION.md`, `docs/PROGRESS.md` và tạo commit cục bộ sạch (không push/deploy, không T42).
+
+---
+
+### Giai đoạn 7 — Khắc phục Sau Kiểm toán Độc lập `349bc64` & Phát hành Production (`T43–T48`)
+
+> **Phạm vi**: Khắc phục toàn bộ lỗi còn lại từ báo cáo kiểm toán độc lập tại commit `349bc64`, hoàn thiện các mục Admin UI theo SRS, bổ sung E2E/regression cho các luồng chưa có giao diện kiểm thử tự động, và phát hành chính thức lên Supabase + GitHub + Vercel sau khi có ủy quyền triển khai production. Giữ nguyên `AGENTS.md`, `prompts/`, `.agents/` (không thực hiện `T42`). Không dùng DB production để ghi dữ liệu kiểm thử.
+
+#### `T43` — Khắc phục 2 Lỗi Medium & 4 Lỗi Low (`DONE`)
+- [x] `NEW-M01` (Medium): Chặn `PATCH /admin/promotions/:id` chuyển ngược khuyến mãi ngoài `DRAFT` về `DRAFT` (`409 INVALID_PROMOTION_STATUS_TRANSITION`) và ẩn tùy chọn `DRAFT` trên `PromotionEditor.jsx` khi chỉnh sửa bản ghi ngoài `DRAFT`.
+- [x] `NEW-M02` (Medium): Cho phép xóa trắng về `null` trên các trường tùy chọn (`promotions.description`, `users.phone`, `products.description`, `stock_receipts.note`, xác nhận lại `categories.parent_id`) bằng `hasOwnProperty` + `CASE WHEN`.
+- [x] `NEW-L01` (Low): Validate nghiêm ngặt query `limit` là số nguyên `1..100` trên `GET /admin/reports/best-sellers` (`400 VALIDATION_ERROR`).
+- [x] `NEW-L02` (Low): Bổ sung vòng lặp focus `Tab` / `Shift+Tab` tuần hoàn trong `Modal` (`UIKit.jsx`) và kiểm chứng liên tiếp trong Playwright.
+- [x] `NEW-L03` (Low): Chuẩn hóa `repoRoot` trong `scripts/e2e-server.mjs` qua `fileURLToPath(import.meta.url)` để chạy độc lập khỏi CWD.
+- [x] `NEW-L04` (Low): Chuyển so sánh CSRF token sang `crypto.timingSafeEqual` (`timingSafeStringEqual` trong `csrf.middleware.js`, dùng chung cho `auth.middleware.js`).
+
+#### `T44` — Gia cố Bảo mật còn tồn tại (`DONE`)
+- [x] Bổ sung `createLoginAccountRateLimiter` (`IP + email` chuẩn hóa lowercase/trim, `skipSuccessfulRequests: true`, `10` lần thất bại / 15 phút) trên `POST /auth/login` theo `DEC-20`.
+- [x] Siết khớp chặt định dạng ảnh decode của `sharp` (`meta.format === expectedSharpFormat`) với magic bytes phát hiện trước đó trong `storage.service.js`, kèm test ảnh động WebP 2 khung hình trả `400`.
+
+#### `T45` — Hoàn thiện Chức năng Admin Còn thiếu theo SRS (`DONE`)
+- [x] Giao diện thêm **Màu sắc** (`POST /admin/colors`) và **Kích cỡ** (`POST /admin/sizes`) trực tiếp bằng Modal trên `/admin/variants` (`AdminCatalogPages.jsx`).
+- [x] Chọn **Danh mục cha (`parentId`)** và đưa về danh mục gốc (`null`) trong `/admin/categories` (`ReferenceManager.jsx` + `AdminCatalogPages.jsx`).
+- [x] Bộ lọc **Trạng thái chương trình** trên `/admin/promotions` (`AdminPromotionsAndUsersPages.jsx`).
+- [x] Phân trang, tìm kiếm và lọc trạng thái (`ACTIVE`/`PAUSED`/`EXPIRED`) đầy đủ backend + UI trên `GET /admin/vouchers` & `/admin/vouchers`.
+
+#### `T46` — Mở rộng Regression Tests & Playwright E2E (`DONE`)
+- [x] Backend Vitest tăng từ `78` lên **`85 / 85 PASS`** (`13` suites trên `lucid_test`): phủ `timingSafeStringEqual`, login IP+email rate limit, `best-sellers` limit validation, animated WebP 2-frame rejection, promotion `DRAFT` guard, nullable clear 5 thực thể, Colors/Sizes CRUD + RBAC, Admin Vouchers multi-page pagination/search/status.
+- [x] Playwright Chromium E2E tăng từ `16` lên **`22 / 22 PASS`** (`lucid_e2e`): bổ sung Modal circular `Tab`/`Shift+Tab` wrap-around, real Chromium concurrent 401 single-flight refresh (3 request song song trên `/account/returns` → đúng 1 `POST /auth/refresh`), Admin SRS UI (`parentId`, Colors/Sizes, Promo status filter, Vouchers filter), và 4 luồng nghiệp vụ giao diện mới đối chiếu PostgreSQL (`EXCHANGE` tạo đơn thay thế, `DELIVERY_FAILED → đối soát kho → hủy`, `Stock Check` tạo & duyệt phiếu, `BUY_X_GET_Y` tặng quà checkout).
+
+#### `T47` — Xác minh Toàn hệ thống, Phát hành Production & Kiểm chứng Trực tuyến (`DONE`)
+- [x] Cục bộ: `npm run lint` (`0` lỗi), `backend` Vitest `85/85 PASS`, `frontend` Vitest `20/20 PASS`, `npm run build` (`777ms`), `npm run test:e2e` `22/22 PASS`, `npm audit --omit=dev` (`0` vuln), secret scan (`0` hits), `T38` fresh migration `001–011` + 15 invariants (`0`) + `pg_dump`/`pg_restore` (`0` diff/39 bảng), OpenAPI `121/121` parity.
+- [x] Supabase Production (`pedlnlxjntiyilhfaium`): Áp dụng migration `011_product_image_primary` (`uq_product_images_one_primary`), xác nhận `get_advisors(security)` = **`0` lints**.
+- [x] GitHub + Vercel Production: Đẩy commit `2cf326e` lên `origin/main` → Vercel Deploy **`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`** đạt **`READY`** (`https://lucid-fashion-boutique.vercel.app`, `sharp` Linux x64 chạy ổn định, `get_runtime_errors` = **0 lỗi**).
+- [x] Kiểm chứng trực tuyến chỉ đọc (0 ghi dữ liệu lên production): `21/21` HTTPS API/security/SPA checks `PASS` + Headless Chromium QA trên `10` route (`1440px` & `375px`) đạt `0` console error, `0` failed request, `0` ảnh vỡ, `0` tràn ngang.
+
+#### `T48` — Đồng bộ Toàn bộ Tài liệu, OpenAPI, Tiến độ & Báo cáo Nghiệm thu (`DONE`)
+- [x] Đồng bộ `docs/openapi.yaml` (`97` paths, `121` ops, `289` `$ref`), `docs/TASKS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `docs/DEPLOYMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/traceability.md` (`NFR-09 = VERIFIED`), `docs/TEST_REPORT.md` (§10), `docs/FINAL_REPORT.md`, `docs/PROGRESS.md` và `README.md`.
