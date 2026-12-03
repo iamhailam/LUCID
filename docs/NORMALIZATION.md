@@ -1,6 +1,6 @@
 # NORMALIZATION.md — LUCID | Chứng Minh Chuẩn Hóa 3NF & Giải Trình Snapshot Có Chủ Đích
 
-> **Ngày lập**: 2026-12-02 | **Task nguồn**: `T02` (Phục vụ thẩm định Gate 2 và báo cáo bảo vệ đồ án môn Cơ sở dữ liệu)
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Đồng bộ `T40` theo schema thực tế **39 bảng**: 36 bảng nền SRS + `#37 schema_migrations`, `#38 return_status_history`, `#39 user_saved_vouchers`)
 > **Nguồn sự thật**: [SRS.md](SRS.md) §1.1 & §8.2, [ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
 
 ---
@@ -24,7 +24,7 @@ Mục tiêu học thuật cốt lõi của LUCID là **toàn bộ các quan hệ
 | Lưu danh sách sản phẩm trong đơn / phiếu nhập / phiếu kiểm kê dạng JSON | Tách thành các bảng chi tiết dòng riêng biệt: `order_items`, `stock_receipt_items`, `stock_issue_items`, `stock_check_items`, `return_items`, `cart_items` |
 | Lưu nhiều mã voucher / nhiều SKU trong 1 chuỗi của `promotions` | Tách thành `promotion_products`, `vouchers`, `promotion_gifts`, `promotion_usages` |
 
-**Kết luận 1NF**: 100% các bảng (`#01`–`#38`) chỉ chứa thuộc tính nguyên tử và có khóa chính xác định rõ.
+**Kết luận 1NF**: 100% các bảng (`#01`–`#39`) chỉ chứa thuộc tính nguyên tử và có khóa chính xác định rõ.
 
 ---
 
@@ -32,13 +32,14 @@ Mục tiêu học thuật cốt lõi của LUCID là **toàn bộ các quan hệ
 
 **Tiêu chuẩn 2NF**: Đạt 1NF và mọi thuộc tính không khóa phải phụ thuộc hàm **đầy đủ** vào **toàn bộ khóa chính** (không có phụ thuộc bộ phận).
 
-- **Nhóm bảng có khóa chính đơn (`BIGINT` identity hoặc `variant_id`)** — gồm 33/36 bảng nghiệp vụ: Vì khóa chính chỉ có 1 thuộc tính, tự động không thể tồn tại phụ thuộc bộ phận → **đạt 2NF**.
-- **Nhóm 3 bảng có khóa chính ghép (Composite PK)** — kiểm tra trực tiếp từng thuộc tính không khóa:
+- **Nhóm bảng có khóa chính đơn (`BIGINT` identity, `VARCHAR` version hoặc `variant_id`)** — gồm 35/39 bảng (33/36 bảng nghiệp vụ nền + `schema_migrations`, `return_status_history`): Vì khóa chính chỉ có 1 thuộc tính, tự động không thể tồn tại phụ thuộc bộ phận → **đạt 2NF**.
+- **Nhóm 4 bảng có khóa chính ghép (Composite PK)** — kiểm tra trực tiếp từng thuộc tính không khóa:
   1. `user_roles(user_id, role_id)` → thuộc tính không khóa: `assigned_by`, `assigned_at`. Cả hai mô tả *việc gán đúng vai trò `role_id` cho đúng người dùng `user_id`*, không phụ thuộc riêng `user_id` hay riêng `role_id` → **đạt 2NF**.
   2. `wishlists(user_id, product_id)` → thuộc tính không khóa: `created_at` (thời điểm đúng user đó lưu đúng sản phẩm đó) → phụ thuộc đầy đủ cả cặp khóa → **đạt 2NF**.
   3. `promotion_products(promotion_id, variant_id)` → thuộc tính không khóa: `quantity_limit`, `quantity_used` (hạn mức & số lượng đã dùng của đúng SKU đó trong đúng chương trình Flash Sale đó) → phụ thuộc đầy đủ cả cặp `(promotion_id, variant_id)` → **đạt 2NF**.
+  4. `user_saved_vouchers(user_id, voucher_id)` *(migration `010`)* → thuộc tính không khóa: `saved_at` (thời điểm đúng khách hàng `user_id` lưu đúng mã `voucher_id` vào ví cá nhân) → phụ thuộc đầy đủ cả cặp `(user_id, voucher_id)` → **đạt 2NF**.
 
-**Kết luận 2NF**: Toàn bộ 36 bảng nền (và 2 bảng đề xuất) đạt 2NF.
+**Kết luận 2NF**: Toàn bộ **39 bảng** (36 bảng nền + `#37 schema_migrations`, `#38 return_status_history`, `#39 user_saved_vouchers`) đạt 2NF.
 
 ---
 
@@ -60,8 +61,8 @@ Mục tiêu học thuật cốt lõi của LUCID là **toàn bộ các quan hệ
    - Tách `suppliers` ra khỏi `stock_receipts` để loại bỏ phụ thuộc `receipt_id → supplier_id → supplier_name/phone/address`.
    - Tách `inventory` (1–1 với `product_variants`) giúp tách rõ dữ liệu danh mục tĩnh (`product_variants`) khỏi dữ liệu biến động cao bị khóa dòng thường xuyên (`inventory`) — vừa sạch chuẩn 3NF vừa tối ưu hiệu năng khóa hàng trên PostgreSQL.
    - `stock_movements` tham chiếu chứng từ gốc qua 5 FK nguồn tường minh (`receipt_id`, `issue_id`, `check_id`, `order_id`, `return_id`), không lặp lại thông tin nhà cung cấp hay mã đơn trong bảng audit.
-4. **Nhóm Khuyến mãi (`promotions`, `promotion_products`, `vouchers`, `promotion_gifts`, `promotion_usages`)**:
-   - Tách quy tắc chung của chương trình (`promotions`) khỏi mã phát hành (`vouchers`) và quy tắc quà (`promotion_gifts`) → tránh lặp lại `start_at`, `end_at`, `min_order_value`, `max_discount` khi 1 chương trình phát hành nhiều mã voucher hoặc nhiều cặp mua X tặng Y.
+4. **Nhóm Khuyến mãi (`promotions`, `promotion_products`, `vouchers`, `promotion_gifts`, `promotion_usages`, `user_saved_vouchers`)**:
+   - Tách quy tắc chung của chương trình (`promotions`) khỏi mã phát hành (`vouchers`), quy tắc quà (`promotion_gifts`) và ví voucher đã lưu của khách (`user_saved_vouchers`) → tránh lặp lại `start_at`, `end_at`, `min_order_value`, `max_discount` hay `code` khi khách lưu nhiều voucher hoặc khi 1 chương trình phát hành nhiều mã/cặp quà.
    - `promotion_usages` chỉ lưu liên kết (`promotion_id`, `order_id`, `user_id`, `voucher_id`) và snapshot số tiền giảm thực tế tại thời điểm áp dụng.
 5. **Nhóm Đơn hàng, Đổi trả & Đánh giá (`carts/_items`, `orders/_items`, `order_status_history`, `payments`, `returns/_items`, `refunds`, `reviews`)**:
    - Tách riêng `payments` (1–1 với `orders`), `order_status_history` (1–N), `returns` + `return_items`, `refunds` và `reviews` giúp không có cột NULL tràn lan trên bảng `orders` và loại bỏ phụ thuộc bắc cầu giữa thanh toán, đổi trả và đánh giá.
@@ -88,5 +89,5 @@ Trong hệ thống thương mại điện tử và kế toán kho thực tế, m
 
 ## 6. Kết luận Thẩm định 3NF cho Bảo vệ Đồ án
 
-- Toàn bộ **36 bảng nghiệp vụ nền** (và 2 bảng đề xuất `#37 schema_migrations`, `#38 return_status_history`) đều **đạt chuẩn 3NF** trên các quan hệ danh mục & cấu trúc thực thể cốt lõi.
+- Toàn bộ **39 bảng thực tế** (36 bảng nghiệp vụ nền + `#37 schema_migrations`, `#38 return_status_history`, `#39 user_saved_vouchers`) đều **đạt chuẩn 3NF** trên các quan hệ danh mục & cấu trúc thực thể cốt lõi.
 - Toàn bộ 8 điểm phi chuẩn hóa/snapshot đều là **quyết định kiến trúc có chủ đích**, được chứng minh cần thiết bởi các yêu cầu bắt buộc trong SRS (`BR-15`, `BR-33`, `TC-05`, `TC-17`, `TC-22`) và được khóa chặt bằng `GENERATED ALWAYS AS`, `CHECK`, `FOR UPDATE` hoặc `TRIGGER` nên không sinh dị thường cập nhật.

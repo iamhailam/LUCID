@@ -3,9 +3,10 @@
 Website thương mại điện tử thời trang nam/nữ đa thương hiệu theo mô hình **một cửa hàng, một kho, thanh toán COD (phí ship 30.000 VND)**, tích hợp quản lý kho, 5 loại khuyến mãi, xử lý đơn hàng, đổi trả 7 ngày, đánh giá và báo cáo kinh doanh — xây dựng theo kiến trúc **Modular Monolith**.
 
 - **Frontend**: React 19 + Vite 8 + Tailwind CSS v4 + React Router 7 (JavaScript)
-- **Backend**: Node.js + Express 5 + `node-postgres (pg)` (SQL trực tiếp tham số hóa, không dùng ORM)
-- **Database**: PostgreSQL 16/17 (36 bảng nghiệp vụ nền + `schema_migrations` + `return_status_history`)
-- **Tài liệu nguồn**: [AGENTS.md](AGENTS.md) · [docs/SRS.md](docs/SRS.md) · [docs/PLAN.md](docs/PLAN.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ERD.md](docs/ERD.md) · [docs/openapi.yaml](docs/openapi.yaml)
+- **Backend**: Node.js + Express 5 + `node-postgres (pg)` (SQL trực tiếp tham số hóa, không dùng ORM) + `sharp` (decode & tái mã hóa ảnh upload)
+- **Database**: PostgreSQL 16/17 (**39 bảng**: 36 bảng nghiệp vụ nền + `schema_migrations` + `return_status_history` + `user_saved_vouchers`; **11 migrations `001–011`**, **10 views**, **15 functions** [8 domain + 7 trigger], **8 procedures**, **25 triggers**, **98 indexes**, **258 constraints**)
+- **Hosting Production**: Vercel Full-Stack (`sin1`, `vercel.json` + `api/index.mjs`, **`https://lucid-fashion-boutique.vercel.app`**) + Vercel Blob + Supabase PostgreSQL 17 (`LUCID`)
+- **Tài liệu nguồn**: [AGENTS.md](AGENTS.md) · [docs/SRS.md](docs/SRS.md) · [docs/PLAN.md](docs/PLAN.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ERD.md](docs/ERD.md) · [docs/openapi.yaml](docs/openapi.yaml) · [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 
 ---
 
@@ -13,18 +14,21 @@ Website thương mại điện tử thời trang nam/nữ đa thương hiệu th
 
 ```text
 LUCID/
-├── frontend/          # React + Vite + Tailwind CSS v4 + React Router
-│   └── src/{components,layouts,pages,services,contexts,routes}
-├── backend/           # Express 5 Modular Monolith + pg Pool
-│   └── src/{config,routes,middlewares,controllers,services,repositories}
-├── database/          # SQL thuần: migrations, seed, views, functions, procedures, triggers, indexes, permissions, tests, init
-├── docs/              # SRS, PLAN, TASKS, PROGRESS, DECISIONS, RISKS, traceability, use-cases, ACCESS_MATRIX, dfd, state-machines, UI_SPEC, ERD, DATA_DICTIONARY, NORMALIZATION, openapi.yaml
-├── scripts/           # Script PowerShell tiện ích kiểm tra môi trường
+├── api/               # Vercel Serverless entry (api/index.mjs -> createApp)
+├── frontend/          # React + Vite + Tailwind CSS v4 + React Router + Playwright E2E (frontend/e2e/)
+│   └── src/{components,layouts,pages,services,contexts,routes,utils}
+├── backend/           # Express 5 Modular Monolith + pg Pool + Sharp upload pipeline
+│   └── src/{config,routes,middlewares,controllers,modules,services,utils,db}
+├── shared/            # Tiện ích chia sẻ giữa Frontend & Backend (vd dateRange.js)
+├── database/          # SQL thuần: 11 migrations (001-011), views, functions, procedures, triggers, indexes, permissions, README.md
+├── docs/              # SRS, PLAN, TASKS, PROGRESS, DECISIONS, RISKS, traceability, ERD, DATA_DICTIONARY, NORMALIZATION, openapi.yaml (121 ops), PERFORMANCE_REPORT, TEST_REPORT, FINAL_REPORT
+├── scripts/           # Script PowerShell kiểm tra môi trường & e2e-server.mjs cho Playwright
 ├── prompts/           # Bộ prompt chuẩn theo từng task T00–T31
 ├── .agents/skills/    # 4 Workspace Skills review (db, api, ui, release-qa)
+├── vercel.json        # Cấu hình triển khai Vercel Full-Stack (Frontend + /api/index.mjs)
 ├── docker-compose.yml # Tùy chọn chạy PostgreSQL 16 dự phòng bằng Docker Desktop
 ├── .env.example       # Mẫu biến môi trường gốc (không chứa secret)
-└── package.json       # Lệnh quản lý tiện lợi cho toàn dự án
+└── package.json       # Lệnh quản lý tiện lợi cho toàn dự án (lint, build, test, test:e2e, db:*)
 ```
 
 ---
@@ -90,23 +94,27 @@ Invoke-RestMethod http://localhost:4000/api/v1/ready
 - `/api/v1/health` trả `200 OK` (`status: "ok"`).
 - `/api/v1/ready` trả `200 OK` (`database.status: "connected"`) khi PostgreSQL đang chạy và mật khẩu đúng; trả `503` an toàn (không lộ stack/secret) nếu DB chưa sẵn sàng.
 
-### Các lệnh kiểm tra chất lượng (Lint / Build / Test)
+### Các lệnh kiểm tra chất lượng (Lint / Build / Unit-Integration / E2E Playwright)
 ```powershell
-npm run lint
-npm run build
-npm test
+npm run lint          # ESLint Backend + Frontend
+npm run build         # Production build Vite (frontend/dist)
+npm test              # Backend Vitest + Supertest (lucid_test) & Frontend Vitest
+npm run test:e2e      # Playwright Chromium E2E tái lập trên DB sạch lucid_e2e (tự khởi tạo/tắt server)
 ```
+
+> Lưu ý DB kiểm thử: `npm test` chỉ thao tác trên `lucid_test`; `npm run test:e2e` tự tái tạo `lucid_e2e` sạch mỗi lần chạy; không bao giờ chạy test tự động vào `lucid_dev` hay database production.
 
 ---
 
-## 4. Các cổng phê duyệt & Danh mục nhiệm vụ (`T00–T31`)
+## 4. Các cổng phê duyệt & Danh mục nhiệm vụ (`T00–T41`)
 
-- **Cổng phê duyệt**:
+- **Cổng phê duyệt (`T00–T31` — đã `DONE`)**:
   - **Gate 1 (`T00`)**: Duyệt chính sách mở `DEC-09..24` (`DONE`).
-  - **Gate 2 (`T02`)**: Duyệt ERD 36+2 bảng & hợp đồng `openapi.yaml` (`DONE`).
-  - **Gate 3 (`T17`)**: Nghiệm thu toàn bộ Backend (0 Critical/High).
-  - **Gate 4 (`T29`)**: Nghiệm thu E2E/Security/Backup-Restore & duyệt dịch vụ/chi phí Hosting.
-  - **Gate 5 (`T30`)**: Xác minh URL HTTPS thật online.
-  - **Gate 6 (`T31`)**: Nghiệm thu cuối & bảo vệ đồ án.
-- **Theo dõi tiến độ chi tiết**: Xem [docs/TASKS.md](docs/TASKS.md) và [docs/PROGRESS.md](docs/PROGRESS.md).
+  - **Gate 2 (`T02`)**: Duyệt ERD & hợp đồng `openapi.yaml` (`DONE`).
+  - **Gate 3 (`T17`)**: Nghiệm thu toàn bộ Backend (`DONE`).
+  - **Gate 4 (`T29`)**: Nghiệm thu E2E/Security/Backup-Restore & duyệt dịch vụ/chi phí Hosting (`DONE`).
+  - **Gate 5 (`T30`)**: Xác minh URL HTTPS thật online (`DONE` — `https://lucid-fashion-boutique.vercel.app`).
+  - **Gate 6 (`T31`)**: Nghiệm thu cuối đợt 1 & bàn giao bảo vệ đồ án (`DONE`).
+- **Giai đoạn Hậu kiểm & Hoàn thiện Sản phẩm (`T32–T41`)**: Khắc phục bảo mật/phiên (`T32`), validation ngày & upload `sharp` (`T33`), hoàn thiện Admin CRUD/gallery/pagination (`T34–T35`), Modal `<dialog>`/WCAG 2.1 AA (`T36`), Playwright E2E tái lập (`T37`), DB integrity & `pg_dump/pg_restore` (`T38`), load test & deploy config (`T39`), đồng bộ tài liệu (`T40`) và Independent Final Audit (`T41`).
+- **Theo dõi tiến độ chi tiết**: Xem [docs/TASKS.md](docs/TASKS.md), [docs/PROGRESS.md](docs/PROGRESS.md), [docs/REMEDIATION.md](docs/REMEDIATION.md), [docs/TEST_REPORT.md](docs/TEST_REPORT.md) và [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md).
 - **Quy tắc vận hành**: Không tự ý thay đổi phạm vi/stack, không lưu secret vào Git, mỗi task hoàn thành đều cần bằng chứng kiểm thử thực tế.

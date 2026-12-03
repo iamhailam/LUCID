@@ -189,12 +189,14 @@ flowchart LR
   API -- "Upload/Serve Image" --> IMG
 ```
 
-### 5.2. Tóm tắt 36 Bảng nền & 32 Đối tượng SQL Nâng cao (SRS §6–§8)
+### 5.2. Tóm tắt 39 Bảng (36 Bảng nền SRS + 3 Bảng mở rộng) & 32 Đối tượng SQL Nâng cao (SRS §6–§8)
 - **Nhóm 1 — Tài khoản & Sản phẩm (12 bảng)**: `roles`, `users`, `user_roles`, `addresses`, `categories`, `brands`, `products`, `colors`, `sizes`, `product_variants`, `product_images`, `wishlists`.
 - **Nhóm 2 — Kho hàng (9 bảng)**: `suppliers`, `inventory`, `stock_receipts`, `stock_receipt_items`, `stock_issues`, `stock_issue_items`, `stock_movements`, `stock_checks`, `stock_check_items`.
 - **Nhóm 3 — Giỏ hàng & Đơn hàng (6 bảng)**: `carts`, `cart_items`, `orders`, `order_items`, `order_status_history`, `payments`.
-- **Nhóm 4 — Khuyến mãi (5 bảng)**: `promotions`, `promotion_products`, `vouchers`, `promotion_gifts`, `promotion_usages`.
-- **Nhóm 5 — Đổi trả & Đánh giá (4 bảng)**: `returns`, `return_items`, `refunds`, `reviews`.
+- **Nhóm 4 — Khuyến mãi (5 bảng nền + 1 mở rộng)**: `promotions`, `promotion_products`, `vouchers`, `promotion_gifts`, `promotion_usages`, `user_saved_vouchers` (`010`).
+- **Nhóm 5 — Đổi trả & Đánh giá (4 bảng nền + 1 lịch sử)**: `returns`, `return_items`, `refunds`, `reviews`, `return_status_history` (`004`, duyệt tại Gate 2).
+- **Kỹ thuật (1 bảng)**: `schema_migrations` (`migrate.js`).
+- **Tổng số đối tượng PostgreSQL thực tế (kiểm chứng `T38` qua 11 migrations `001–011`)**: **39 bảng**, **10 Views**, **15 Functions** (`8` domain + `7` trigger functions), **8 Procedures**, **25 Triggers** (`6` nhóm nghiệp vụ + `19` timestamp), **98 Indexes** (gồm `uq_product_images_one_primary`), **258 Constraints**.
 - **Đối tượng SQL nâng cao**:
   - **10 Views**: `vw_product_catalog`, `vw_inventory_summary`, `vw_low_stock`, `vw_order_details`, `vw_daily_revenue`, `vw_monthly_revenue`, `vw_monthly_profit`, `vw_best_selling_products`, `vw_customer_statistics`, `vw_promotion_performance`.
   - **8 Functions**: `fn_calculate_average_cost`, `fn_get_available_stock`, `fn_validate_voucher`, `fn_calculate_discount`, `fn_calculate_order_total`, `fn_check_return_eligibility`, `fn_check_review_eligibility`, `fn_calculate_refund`.
@@ -506,6 +508,19 @@ node -v
 Không cần tự tạo repo bây giờ; tại `T03`, sau khi `.gitignore` hoàn chỉnh (chặn `.env` và `node_modules`), ta sẽ chạy `git init` và tạo commit đầu tiên sạch sẽ.
 
 
-## 2026-12-03 — Post-audit T32–T41
+## 10. Giai đoạn 6 — Hậu kiểm Khắc phục & Hoàn thiện Sản phẩm (`T32–T41`, `2026-12-03`)
 
-Theo yêu cầu mới của Project Owner, mở lại giai đoạn hoàn thiện sản phẩm. Kết quả cũ là lịch sử; chưa nghiệm thu thay đổi mới. Xem [REMEDIATION.md](REMEDIATION.md). Checkpoint: `checkpoint/pre-remediation-f962ae0`. Không push/deploy, không T42.
+Theo yêu cầu của Project Owner ngày `2026-12-03`, dự án bổ sung lộ trình 10 nhiệm vụ hậu kiểm (`T32–T41`) tính từ checkpoint `checkpoint/pre-remediation-f962ae0` (chỉ thao tác cục bộ & CSDL test riêng biệt, không `git push`/deploy/ghi production và không thực hiện `T42`):
+
+- **`T32`**: Khôi phục phiên single-flight (`AuthContext`/`apiClient`), xử lý giới hạn 72 byte bcrypt bằng `lucid-sha256-bcrypt-v1:` (`DEC-26`), bổ sung Double-Submit CSRF + rate limit (`60 req/15p/IP`) cho `/auth/refresh`.
+- **`T33`**: Validation ngày lịch dương thực (`YYYY-MM-DD`, `from <= to`) trên toàn bộ 7 báo cáo (`shared/dateRange.js` → `400`) và decode/re-encode ảnh tĩnh qua `sharp`.
+- **`T34`**: Hoàn thiện form chỉnh sửa Admin cho Danh mục, Thương hiệu, Nhà cung cấp, Khuyến mãi 5 loại (khóa thông số tài chính nếu có usage) và giá bán SKU (giữ nguyên snapshot đơn cũ).
+- **`T35`**: Migration `011_product_image_primary.sql` (`uq_product_images_one_primary`), quản lý thứ tự & ảnh chính gallery (`PATCH /admin/products/:productId/images`) và phân trang backend + UI đầy đủ trên 6 danh sách Admin.
+- **`T36`**: Nâng cấp `Modal` sang native `<dialog>.showModal()` có focus trap/restore, kiểm chứng responsive `375`/`768`/`1024`/`1440px` và `0` lỗi `axe-core` WCAG 2.1 AA.
+- **`T37`**: Bộ kiểm thử E2E Playwright tái lập trong repo (`npm run test:e2e`, 16 kịch bản trên DB sạch `lucid_e2e`).
+- **`T38`**: Kiểm chứng migration từ sạch (`001–011`), 15 bất biến dữ liệu, hủy đơn đồng thời và diễn tập `pg_dump`/`pg_restore`.
+- **`T39`**: Load test cục bộ 8 kịch bản + `EXPLAIN ANALYZE` ([PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md)), unit test cấu hình deploy Vercel/Netlify và read-only live HTTPS smoke test.
+- **`T40`**: Đồng bộ 100% tài liệu CSDL (`39` bảng, `11` migrations), `docs/openapi.yaml` (`121` operations), `DECISIONS.md`, `TASKS.md`, `DEPLOYMENT.md`, `KNOWN_LIMITATIONS.md`, `README.md`.
+- **`T41`**: Independent Final Audit (review độc lập, chạy lại toàn bộ hồi quy + audit bảo mật, cập nhật `traceability.md`, `TEST_REPORT.md`, `FINAL_REPORT.md`).
+
+Xem chi tiết theo dõi trạng thái từng hạng mục tại [TASKS.md](TASKS.md) và [REMEDIATION.md](REMEDIATION.md).

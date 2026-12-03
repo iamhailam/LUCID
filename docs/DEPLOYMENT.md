@@ -23,6 +23,13 @@ Từ ngày `2026-12-03`, LUCID chạy triển khai trọn gói **Frontend + Back
     - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` *(Secret — hai chuỗi ngẫu nhiên độc lập >= 32 ký tự)*
     - `STORAGE_DRIVER=vercel-blob` + `BLOB_READ_WRITE_TOKEN` *(tự gắn từ Vercel Blob store `lucid-product-uploads`)*
 
+- **Lưu ý nâng cấp khi Project Owner duyệt phát hành bản vá hậu kiểm (`T32–T41`) lên Production**:
+  1. **Migration DB mới**: Áp dụng `database/migrations/011_product_image_primary.sql` (chuẩn hóa ảnh đại diện và tạo partial unique index `uq_product_images_one_primary`) trên Supabase `pedlnlxjntiyilhfaium` trước hoặc cùng lúc deploy code mới; không thay đổi quyền role `lucid_vercel`/`lucid_app` và không làm gián đoạn bảng hiện có.
+  2. **Dependency native/Linux cho Vercel (`sharp`)**: `backend/package.json` bổ sung `sharp` để decode/tái mã hóa ảnh tĩnh JPEG/PNG/WebP (`T33`); `npm --prefix backend install --omit=dev` trên Vercel Linux x64 tự tải prebuilt binary Linux (`@img/sharp-linux-x64`).
+  3. **Tương thích mật khẩu & Cookie/CSRF (`DEC-26`)**: Hash mật khẩu mới dùng `lucid-sha256-bcrypt-v1:`, tương thích ngược với hash bcrypt cũ `<= 72` byte UTF-8 hiện có trên Supabase; `POST /api/v1/auth/refresh` khi dùng cookie bắt buộc gửi `X-CSRF-Token` (đã đồng bộ sẵn ở `frontend/src/services/apiClient.js`).
+  4. **Kiểm thử cấu hình tự động (`T39`)**: Đã xác minh bằng `frontend/tests/vercel.test.js` (9 tests — kiểm root `vercel.json`, `api/index.mjs`, legacy `frontend/vercel.js`) và `backend/tests/deployment_config.test.js` (4 tests — kiểm `api/index.mjs`, `env.js` production guards, `netlify.toml`).
+  5. **Read-Only Live Smoke (`2026-12-03`, chỉ `GET`, không ghi dữ liệu)**: Cả `https://lucid-fashion-boutique.vercel.app` (6/6 routes `200 OK`, `total: 121` sản phẩm) và `https://lucid-fashion-boutique.netlify.app` (6/6 routes `200 OK`, bản legacy) đều phản hồi bình thường.
+
 ---
 
 ## 0.1. Môi trường Netlify trước đây (`2026-12-02`)

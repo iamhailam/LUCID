@@ -8,11 +8,11 @@
 
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
-| **Giai đoạn hiện tại** | **HOÀN TẤT TOÀN BỘ (`T00–T31` & Gate 1–6)** |
-| **Task gần nhất** | `2026-12-03` — Đã chuyển đổi & triển khai live HTTPS Full-Stack lên **`https://lucid-fashion-boutique.vercel.app`** (Vercel Singapore `sin1` + Vercel Blob + Supabase `LUCID`) & hoàn tất 10 cải tiến UX |
-| **Số task `DONE`** | **`32 / 32`** (`100%` — `T00` → `T31` đều `DONE`) |
-| **Blocker hiện tại** | **Không có** (`BLK-01` đã `RESOLVED` ngày `2026-12-02` — xem [BLOCKERS.md](BLOCKERS.md)) |
-| **URL Production HTTPS** | **`https://lucid-fashion-boutique.vercel.app`** (Vercel `sin1` · Vercel Blob `lucid-product-uploads` · Supabase `LUCID` `ap-southeast-1`) |
+| **Giai đoạn hiện tại** | **Giai đoạn 6 — Post-Audit Remediation `T32–T41`** (`T00–T31` & Gate 1–6 đã `DONE`; `T32–T40 DONE` cục bộ; đang chạy `T41`) |
+| **Task gần nhất** | `2026-12-03` — Hoàn tất **`T40` (Đồng bộ toàn diện DB Docs 39 bảng, OpenAPI 121 ops & tài liệu dự án)** |
+| **Số task `DONE`** | **`41 / 42`** (`T00–T31` = `32/32 DONE`, `T32–T40` = `9/10 DONE` cục bộ; còn `T41 IN_PROGRESS`; không chạy `T42`) |
+| **Blocker hiện tại** | **Không có** (chỉ giữ thay đổi `T32–T41` ở local theo đúng ủy quyền — không push/deploy production) |
+| **URL Production HTTPS** | **`https://lucid-fashion-boutique.vercel.app`** (Vercel `sin1` · Vercel Blob `lucid-product-uploads` · Supabase `LUCID` `ap-southeast-1` — hiện chạy bản `87c5d19` trước đợt vá cục bộ `T32–T41`) |
 
 ---
 
@@ -230,5 +230,14 @@
 Theo yêu cầu mới của Project Owner, mở lại giai đoạn hoàn thiện sản phẩm. Kết quả cũ là lịch sử; chưa nghiệm thu thay đổi mới. Xem [REMEDIATION.md](REMEDIATION.md). Checkpoint: `checkpoint/pre-remediation-f962ae0`. Không push/deploy, không T42.
 
 
-### 2026-12-03 ? T32/T33 implementation checkpoint
-Fresh execution after changes: backend 56/56 PASS (10 suites), frontend 16/16 PASS (5 suites), both lint PASS and production build PASS. Added real PostgreSQL/Supertest regression for password suffix collision, Unicode, legacy bcrypt, 5-role expired/invalid/revoked refresh, cookie CSRF, forbidden origin, limiter, all seven report date inputs, leap days and decoded uploads. Client concurrency unit test uses a fetch stub only; business integration uses PostgreSQL. UI/E2E verification remains pending T36/T37, so this checkpoint is not final product acceptance. See DEC-25 and REMEDIATION.md.
+### `[2026-12-03]` — Post-audit Remediation `T32–T40` (`DONE` cục bộ; chờ `T41` Independent Final Audit)
+- **Commit `2677900` (`T32` & `T33`)**: Khôi phục phiên single-flight (`AuthContext.jsx`, `apiClient.js`), password hashing `lucid-sha256-bcrypt-v1:` bảo toàn đủ 8–128 ký tự UTF-8 (`password.js`, `DEC-26`), CSRF + rate limit `60 req/15p/IP` cho `/auth/refresh`, validation ngày lịch dương thực cho 7 báo cáo (`shared/dateRange.js` → `400`), decode & tái mã hóa ảnh tĩnh bằng `sharp` (`storage.service.js`).
+- **Commit `cd6aaaf` (`T34`, `T35`, `T36`, `T37`)**:
+  - `T34`: Hoàn thiện modal chỉnh sửa Admin cho Danh mục, Thương hiệu, Nhà cung cấp (`ReferenceManager.jsx`), Khuyến mãi 5 loại khóa điều kiện tài chính nếu đã có usage (`PromotionEditor.jsx`) và giá bán SKU (bảo toàn snapshot `order_items`); sửa tìm kiếm tiếng Việt/thương hiệu trong `listAdminProducts()`.
+  - `T35`: Migration `011_product_image_primary.sql` (`uq_product_images_one_primary`), `PATCH /admin/products/:productId/images` reorder + primary trong transaction, multi-upload; phân trang đầy đủ backend + UI trên 6 danh sách Admin (phiếu nhập/xuất/kiểm kê, khuyến mãi, đơn hàng, đổi trả).
+  - `T36`: `Modal` chuyển sang native `<dialog>.showModal()` (focus trap/restore, Esc, inert background), `0` tràn ngang ở `375`/`768`/`1024`/`1440px`, `0` lỗi `axe-core` WCAG 2.0/2.1 A/AA.
+  - `T37`: Bộ Playwright E2E tái lập (`npm run test:e2e`, `scripts/e2e-server.mjs` tạo DB sạch `lucid_e2e`, 16 kịch bản trong `frontend/e2e/`).
+- **Commit `8705ddd` (`T38`)**: Fresh migration `11/11` + idempotent rerun, kiểm chứng exact catalog (`39` bảng, `10` views, `15` functions, `8` procedures, `25` triggers, `98` indexes, `258` constraints), `0` vi phạm trên 15 bất biến toàn vẹn, thêm test hủy đơn đồng thời (`[200, 409]`), diễn tập `pg_dump -Fc` / `pg_restore --no-owner` (`0` sai khác trên 39/39 bảng) và cập nhật `database/README.md`.
+- **Commit `14b4710` (`T39`)**: Load test cục bộ 8 kịch bản (`818` reqs, `0.00%` 5xx, P95 `20.60–108.95ms`, tranh chấp 8 khách/3 tồn = `3 × 201` + `5 × 409`, `0` oversell) + `EXPLAIN ANALYZE` (`0.049–0.429ms`) trong [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md); bổ sung test cấu hình Vercel/Netlify (`frontend/tests/vercel.test.js` 9/9, `backend/tests/deployment_config.test.js` 4/4); read-only HTTPS smoke test (`GET` 6/6 paths `200 OK`) trên Vercel & Netlify.
+- **T40 (`2026-12-03`)**: Đồng bộ 39 bảng + 11 migrations (`ERD.md`, `DATA_DICTIONARY.md`, `NORMALIZATION.md`, `README.md`), đồng bộ 100% 121 Express routes vào `docs/openapi.yaml` (`97` paths, `121` ops, `282` `$ref`, `0` missing/extra/broken, strict `js-yaml` parse `OK`), chốt `DEC-26` (gỡ trùng `DEC-25`), đồng bộ trạng thái `TASKS.md`, `PLAN.md`, `DEPLOYMENT.md`, `KNOWN_LIMITATIONS.md`, `REMEDIATION.md`.
+- **Bước tiếp theo**: Chạy **`T41` — Independent Final Audit** (hồi quy toàn hệ thống sau mọi chỉnh sửa cuối, review độc lập bằng subagent, cập nhật `traceability.md`, `TEST_REPORT.md`, `FINAL_REPORT.md`).

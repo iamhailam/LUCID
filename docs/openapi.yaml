@@ -10,8 +10,8 @@ info:
 servers:
   - url: http://localhost:4000/api/v1
     description: Môi trường phát triển cục bộ (Windows local)
-  - url: https://api.lucid-demo.example/api/v1
-    description: Môi trường triển khai online HTTPS (cập nhật URL thật ở T30)
+  - url: https://lucid-fashion-boutique.vercel.app/api/v1
+    description: Môi trường triển khai online HTTPS (Vercel Full-Stack + Supabase PostgreSQL)
 
 tags:
   - name: Health
@@ -74,14 +74,14 @@ components:
     DateFromParam:
       name: from
       in: query
-      description: Ngày bắt đầu lọc theo múi giờ Asia/Ho_Chi_Minh (YYYY-MM-DD)
+      description: Ngày bắt đầu lọc theo lịch dương thực YYYY-MM-DD (Asia/Ho_Chi_Minh); sai định dạng/ngày không tồn tại hoặc from > to trả 400.
       schema:
         type: string
         format: date
     DateToParam:
       name: to
       in: query
-      description: Ngày kết thúc lọc theo múi giờ Asia/Ho_Chi_Minh (YYYY-MM-DD)
+      description: Ngày kết thúc lọc theo lịch dương thực YYYY-MM-DD (Asia/Ho_Chi_Minh); sai định dạng/ngày không tồn tại hoặc from > to trả 400.
       schema:
         type: string
         format: date
@@ -530,7 +530,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /uploads/{key}:
+    get:
+      tags: [Catalog]
+      summary: Phục vụ ảnh sản phẩm tĩnh từ StorageAdapter (local / Vercel Blob / Netlify Blobs)
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tệp ảnh tĩnh JPEG/PNG/WebP kèm Cache-Control immutable
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   # ==================== AUTH & USERS (FR-01) ====================
+  /auth/session:
+    get:
+      tags: [Auth]
+      summary: Kiểm tra phiên đăng nhập hiện tại không trả 401 (dùng để bootstrap AuthContext và khôi phục phiên qua /auth/refresh)
+      responses:
+        '200':
+          description: Trạng thái xác thực hiện tại ({ authenticated, user })
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authenticated, user]
+                properties:
+                  authenticated:
+                    type: boolean
+                  user:
+                    nullable: true
+                    $ref: '#/components/schemas/UserProfile'
+
   /auth/register:
     post:
       tags: [Auth]
@@ -603,12 +638,23 @@ paths:
   /auth/refresh:
     post:
       tags: [Auth]
-      summary: Cấp lại Access Token từ Refresh Token HttpOnly Cookie
+      summary: Cấp lại Access Token từ Refresh Token HttpOnly Cookie (bắt buộc Double-Submit CSRF khi dùng cookie, giới hạn 60 req/15p/IP)
+      security:
+        - csrfHeader: []
+        - {}
       responses:
         '200':
-          description: Làm mới phiên thành công
+          description: Làm mới phiên thành công, xoay vòng Cookie phiên + CSRF
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Vượt giới hạn tần suất khôi phục phiên (60 req/15p/IP)
 
   /auth/logout:
     post:
@@ -1036,10 +1082,26 @@ paths:
   /flash-sales:
     get:
       tags: [Catalog]
-      summary: Danh sách sản phẩm Flash Sale đang diễn ra (public)
+      summary: Danh sách sản phẩm Flash Sale đang diễn ra (public, đã khử trùng theo sản phẩm)
       responses:
         '200':
-          description: Danh sách chương trình Flash Sale và SKU kèm quota còn lại
+          description: Danh sách chương trình Flash Sale và sản phẩm kèm quota còn lại
+
+  /colors:
+    get:
+      tags: [Catalog]
+      summary: Danh sách màu sắc công khai dùng cho bộ lọc Storefront
+      responses:
+        '200':
+          description: Danh sách màu sắc
+
+  /sizes:
+    get:
+      tags: [Catalog]
+      summary: Danh sách kích cỡ công khai dùng cho bộ lọc Storefront
+      responses:
+        '200':
+          description: Danh sách kích cỡ
 
   /admin/categories:
     get:
@@ -1425,7 +1487,7 @@ paths:
   /admin/products/{productId}/images:
     post:
       tags: [Catalog]
-      summary: Upload ảnh sản phẩm/biến thể (MIME jpeg/png/webp, <= 5MB)
+      summary: Upload ảnh sản phẩm/biến thể (decode & tái mã hóa tĩnh qua Sharp, JPEG/PNG/WebP, <= 5 MiB, <= 16M pixel, <= 8192px/cạnh)
       x-roles: [ADMIN]
       security:
         - cookieAuth: []
@@ -1461,6 +1523,44 @@ paths:
           description: Upload thành công
         '400':
           $ref: '#/components/responses/BadRequest'
+    patch:
+      tags: [Catalog]
+      summary: Cập nhật thứ tự gallery và chọn đúng 1 ảnh đại diện chính trong transaction (bảo vệ bởi uq_product_images_one_primary)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imageIds, primaryImageId]
+              additionalProperties: false
+              properties:
+                imageIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    $ref: '#/components/schemas/BigIntId'
+                primaryImageId:
+                  $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Đã cập nhật thứ tự và ảnh chính thành công
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /admin/images/{imageId}:
     delete:
@@ -1613,6 +1713,33 @@ paths:
         '200':
           description: Danh sách SKU cần nhập thêm
 
+  /admin/variants/search:
+    get:
+      tags: [Inventory]
+      summary: Tìm kiếm nhanh biến thể SKU phục vụ lập phiếu kho, khuyến mãi và đơn đổi (ẩn giá vốn với vai trò ngoài ADMIN/WAREHOUSE_STAFF)
+      x-roles: [ADMIN, WAREHOUSE_STAFF, ORDER_STAFF, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Danh sách biến thể SKU phù hợp
+
   /admin/inventory/movements:
     get:
       tags: [Inventory]
@@ -1639,14 +1766,28 @@ paths:
   /admin/stock-receipts:
     get:
       tags: [Inventory]
-      summary: Danh sách phiếu nhập kho
+      summary: Danh sách phiếu nhập kho (phân trang, tìm kiếm, lọc trạng thái)
       x-roles: [WAREHOUSE_STAFF, ADMIN]
       security:
         - cookieAuth: []
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, POSTED, CANCELLED]
       responses:
         '200':
-          description: Danh sách phiếu nhập
+          description: Danh sách phiếu nhập phân trang
+        '400':
+          $ref: '#/components/responses/BadRequest'
     post:
       tags: [Inventory]
       summary: Tạo phiếu nhập kho nháp (DRAFT)
@@ -1752,14 +1893,28 @@ paths:
   /admin/stock-issues:
     get:
       tags: [Inventory]
-      summary: Danh sách phiếu xuất kho
+      summary: Danh sách phiếu xuất kho (phân trang, tìm kiếm, lọc trạng thái)
       x-roles: [WAREHOUSE_STAFF, ADMIN]
       security:
         - cookieAuth: []
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, POSTED, CANCELLED]
       responses:
         '200':
-          description: Danh sách phiếu xuất
+          description: Danh sách phiếu xuất phân trang
+        '400':
+          $ref: '#/components/responses/BadRequest'
     post:
       tags: [Inventory]
       summary: Tạo phiếu xuất kho ngoài đơn (MANUAL_OUT, DRAFT)
@@ -1794,6 +1949,26 @@ paths:
         '201':
           description: Tạo phiếu xuất DRAFT thành công
 
+  /admin/stock-issues/{issueId}:
+    get:
+      tags: [Inventory]
+      summary: Chi tiết phiếu xuất kho kèm danh sách dòng SKU và giá vốn snapshot
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: issueId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Chi tiết phiếu xuất kho
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /admin/stock-issues/{issueId}/post:
     post:
       tags: [Inventory]
@@ -1818,14 +1993,28 @@ paths:
   /admin/stock-checks:
     get:
       tags: [Inventory]
-      summary: Danh sách phiếu kiểm kê tồn kho
+      summary: Danh sách phiếu kiểm kê tồn kho (phân trang, tìm kiếm, lọc trạng thái)
       x-roles: [WAREHOUSE_STAFF, ADMIN]
       security:
         - cookieAuth: []
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, APPROVED, CANCELLED]
       responses:
         '200':
-          description: Danh sách phiếu kiểm kê
+          description: Danh sách phiếu kiểm kê phân trang
+        '400':
+          $ref: '#/components/responses/BadRequest'
     post:
       tags: [Inventory]
       summary: Tạo phiếu kiểm kê (chụp expected_qty từ tồn hiện tại)
@@ -1861,6 +2050,26 @@ paths:
       responses:
         '201':
           description: Tạo phiếu kiểm kê DRAFT thành công
+
+  /admin/stock-checks/{checkId}:
+    get:
+      tags: [Inventory]
+      summary: Chi tiết phiếu kiểm kê tồn kho kèm danh sách dòng đếm thực tế
+      x-roles: [WAREHOUSE_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: checkId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Chi tiết phiếu kiểm kê
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /admin/stock-checks/{checkId}/approve:
     post:
@@ -2061,10 +2270,85 @@ paths:
           $ref: '#/components/responses/Conflict'
 
   # ==================== PROMOTIONS (FR-05) ====================
+  /vouchers/saved:
+    get:
+      tags: [Promotions]
+      summary: Danh sách voucher khách hàng đã lưu trong ví (user_saved_vouchers)
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách voucher đã lưu kèm điều kiện áp dụng
+    post:
+      tags: [Promotions]
+      summary: Lưu voucher vào ví cá nhân theo voucherId hoặc code
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                voucherId:
+                  $ref: '#/components/schemas/BigIntId'
+                code:
+                  type: string
+                  minLength: 2
+                  maxLength: 50
+      responses:
+        '201':
+          description: Đã lưu voucher thành công
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /vouchers/available:
+    get:
+      tags: [Promotions]
+      summary: Danh sách voucher đang hoạt động để khách hàng lưu vào ví
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách voucher khả dụng kèm trạng thái đã lưu
+
+  /vouchers/saved/{voucherId}:
+    delete:
+      tags: [Promotions]
+      summary: Bỏ lưu voucher khỏi ví cá nhân
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '204':
+          description: Đã xóa voucher khỏi ví
+
   /admin/promotions:
     get:
       tags: [Promotions]
-      summary: Danh sách chương trình khuyến mãi (5 loại) kèm thống kê lượt dùng
+      summary: Danh sách chương trình khuyến mãi (5 loại) phân trang kèm tìm kiếm & lọc
       x-roles: [PROMOTION_STAFF, ORDER_STAFF, ADMIN]
       security:
         - cookieAuth: []
@@ -2072,6 +2356,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema:
+            type: string
         - name: type
           in: query
           schema:
@@ -2084,6 +2372,8 @@ paths:
       responses:
         '200':
           description: Danh sách khuyến mãi phân trang
+        '400':
+          $ref: '#/components/responses/BadRequest'
     post:
       tags: [Promotions]
       summary: Tạo chương trình khuyến mãi (PERCENTAGE/FLASH_SALE/BUY_X_GET_Y/VOUCHER/FREE_SHIPPING)
@@ -2894,6 +3184,19 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
+  /reviews/mine:
+    get:
+      tags: [Reviews]
+      summary: Danh sách đánh giá của chính khách hàng hiện tại
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách đánh giá của khách hàng
+
   /reviews:
     post:
       tags: [Reviews]
@@ -2964,6 +3267,38 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /admin/reviews:
+    get:
+      tags: [Reviews]
+      summary: Danh sách đánh giá khách hàng phục vụ kiểm duyệt Admin (phân trang, lọc trạng thái/số sao/sản phẩm)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [VISIBLE, HIDDEN]
+        - name: rating
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: productId
+          in: query
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Danh sách đánh giá phân trang
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /admin/reviews/{reviewId}/status:
     patch:
       tags: [Reviews]
@@ -2997,6 +3332,20 @@ paths:
           description: Đã cập nhật trạng thái kiểm duyệt
 
   # ==================== REPORTS (FR-08) ====================
+  /admin/dashboard:
+    get:
+      tags: [Reports]
+      summary: Tổng quan KPI Dashboard Admin (lọc chỉ số theo 4 vai trò nhân sự)
+      x-roles: [ADMIN, WAREHOUSE_STAFF, ORDER_STAFF, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Chỉ số KPI tổng quan phù hợp vai trò
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /admin/reports/revenue:
     get:
       tags: [Reports]
@@ -3017,6 +3366,8 @@ paths:
       responses:
         '200':
           description: Dữ liệu doanh thu
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/Forbidden'
 
@@ -3040,12 +3391,14 @@ paths:
       responses:
         '200':
           description: Dữ liệu lợi nhuận gộp
+        '400':
+          $ref: '#/components/responses/BadRequest'
 
   /admin/reports/best-sellers:
     get:
       tags: [Reports]
       summary: Báo cáo sản phẩm bán chạy (SL bán ròng tách riêng SL quà tặng)
-      x-roles: [ADMIN]
+      x-roles: [ADMIN, ORDER_STAFF]
       security:
         - cookieAuth: []
         - bearerAuth: []
@@ -3060,6 +3413,8 @@ paths:
       responses:
         '200':
           description: Danh sách sản phẩm bán chạy
+        '400':
+          $ref: '#/components/responses/BadRequest'
 
   /admin/reports/inventory:
     get:
@@ -3069,9 +3424,14 @@ paths:
       security:
         - cookieAuth: []
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DateFromParam'
+        - $ref: '#/components/parameters/DateToParam'
       responses:
         '200':
           description: Tổng hợp tồn kho & giá trị tồn
+        '400':
+          $ref: '#/components/responses/BadRequest'
 
   /admin/reports/customers:
     get:
@@ -3082,11 +3442,15 @@ paths:
         - cookieAuth: []
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
         - $ref: '#/components/parameters/DateFromParam'
         - $ref: '#/components/parameters/DateToParam'
       responses:
         '200':
           description: Thống kê khách hàng
+        '400':
+          $ref: '#/components/responses/BadRequest'
 
   /admin/reports/promotions:
     get:
@@ -3102,12 +3466,14 @@ paths:
       responses:
         '200':
           description: Thống kê chương trình khuyến mãi
+        '400':
+          $ref: '#/components/responses/BadRequest'
 
   /admin/reports/order-status:
     get:
       tags: [Reports]
       summary: Báo cáo số lượng đơn hàng theo trạng thái
-      x-roles: [ORDER_STAFF, ADMIN]
+      x-roles: [ORDER_STAFF, WAREHOUSE_STAFF, ADMIN]
       security:
         - cookieAuth: []
         - bearerAuth: []
@@ -3117,3 +3483,5 @@ paths:
       responses:
         '200':
           description: Thống kê đơn hàng theo trạng thái
+        '400':
+          $ref: '#/components/responses/BadRequest'

@@ -1,19 +1,21 @@
-# ERD.md — LUCID | Thiết Kế ERD Vật Lý (36 Bảng Nền), Index, Locking & Ma Trận SQL
+# ERD.md — LUCID | Thiết Kế ERD Vật Lý (39 Bảng), Index, Locking & Ma Trận SQL
 
-> **Ngày lập**: 2026-12-02 | **Task nguồn**: `T02` (Cổng phê duyệt **Gate 2** — chưa chạy migration SQL trước khi được Project Owner duyệt)
-> **Nguồn sự thật**: [SRS.md](SRS.md) §6–§8, [DECISIONS.md](DECISIONS.md) (Gate 1 đã duyệt), [state-machines.md](state-machines.md), [ACCESS_MATRIX.md](ACCESS_MATRIX.md).
-> **Tài liệu đi kèm**: [DATA_DICTIONARY.md](DATA_DICTIONARY.md) · [NORMALIZATION.md](NORMALIZATION.md) · [openapi.yaml](openapi.yaml).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Đồng bộ `T40` theo schema PostgreSQL thực tế: **39 bảng**, **11 migrations `001–011`**, **10 views**, **15 functions** [8 hàm nghiệp vụ + 7 trigger functions], **8 procedures**, **25 triggers**, **98 indexes**, **258 constraints**).
+> **Nguồn sự thật**: [SRS.md](SRS.md) §6–§8, [DECISIONS.md](DECISIONS.md) (`DEC-01..DEC-26`), [state-machines.md](state-machines.md), [ACCESS_MATRIX.md](ACCESS_MATRIX.md).
+> **Tài liệu đi kèm**: [DATA_DICTIONARY.md](DATA_DICTIONARY.md) · [NORMALIZATION.md](NORMALIZATION.md) · [openapi.yaml](openapi.yaml) · [database/README.md](../database/README.md).
 
 ---
 
-## 1. Tóm tắt Kiến trúc CSDL & Đề xuất Điều chỉnh trình duyệt tại Gate 2
+## 1. Tóm tắt Kiến trúc CSDL & Hiện trạng Schema Thực tế (`001–011`)
 
-- **Hệ quản trị**: PostgreSQL 16/17, driver `node-postgres (pg)` (SQL tham số hóa trực tiếp, không ORM).
-- **Tổng số bảng**:
+- **Hệ quản trị**: PostgreSQL 16 (local) / PostgreSQL 17 (Supabase production), driver `node-postgres (pg)` (SQL tham số hóa trực tiếp, không ORM).
+- **Tổng số bảng thực tế (`39 bảng`)**:
   - **36 bảng nghiệp vụ nền** giữ nguyên tên 100% theo `docs/SRS.md` §6–§7.
-  - **2 bảng bổ sung đề xuất** (theo `DEC-23` và lưu ý SRS §7.3 — **trình Project Owner duyệt ở Gate 2 trước `T04`**):
-    1. `#37 schema_migrations` *(Bảng kỹ thuật)*: Theo dõi phiên bản & checksum migration để chạy `T04` idempotent, không phá dữ liệu khi chạy lại.
-    2. `#38 return_status_history` *(Bảng lịch sử đổi trả)*: Lưu lịch sử mọi bước chuyển trạng thái đổi trả (`REQUESTED → APPROVED/REJECTED → RECEIVED → INSPECTED → RESOLVED`), tương xứng với `order_status_history` như SRS §7.3 gợi ý (*"cần làm rõ... lịch sử đổi trả"*). *(Nếu Project Owner muốn giữ đúng 36 bảng nghiệp vụ, có thể bỏ `#38` vì `returns` đã lưu các mốc thời gian và người thực hiện từng bước).*
+  - **3 bảng mở rộng đã áp dụng có giải trình** (theo `DEC-23` & yêu cầu ví voucher khách hàng):
+    1. `#37 schema_migrations` *(Bảng kỹ thuật — `001`)*: Theo dõi phiên bản & checksum SHA-256 để chạy migration idempotent.
+    2. `#38 return_status_history` *(Bảng lịch sử đổi trả — `004`, duyệt tại Gate 2)*: Lưu lịch sử mọi bước chuyển trạng thái đổi trả (`REQUESTED → APPROVED/REJECTED → RECEIVED → INSPECTED → RESOLVED`), tương xứng `order_status_history` theo gợi ý SRS §7.3.
+    3. `#39 user_saved_vouchers` *(Ví voucher đã lưu của khách hàng — `010_user_saved_vouchers.sql`)*: Lưu danh sách voucher khách hàng đã lưu (`PRIMARY KEY (user_id, voucher_id)`, `saved_at`) để chọn trực tiếp từ combobox khi thanh toán.
+- **Số liệu kiểm chứng thực tế trên PostgreSQL (`T38`)**: **39 bảng**, **10 views**, **15 functions** (`8` domain + `7` trigger functions), **8 procedures**, **25 triggers** (`6` nhóm nghiệp vụ/audit + `19` timestamp `trg_update_timestamp`), **98 indexes** (bao gồm `uq_product_images_one_primary` từ `011_product_image_primary.sql`), **258 constraints** (`39 PK / 80 FK / 27 UNIQUE / 112 CHECK`), **11 migration files (`001–011`)**.
 - **Bổ sung cột thiết yếu trong 36 bảng nền** (chi tiết từng cột tại [DATA_DICTIONARY.md](DATA_DICTIONARY.md)):
   - `users.token_version` (`DEC-20`: thu hồi JWT tức thì khi khóa/đổi mật khẩu/đổi vai trò).
   - `stock_movements` bổ sung 5 FK nguồn cụ thể nullable (`receipt_id`, `issue_id`, `check_id`, `order_id`, `return_id`) + `CHECK` khớp `source_type` (SRS §7.3).
@@ -433,7 +435,7 @@ erDiagram
   users |o--o{ payments : "confirms"
 ```
 
-### 2.4. Nhóm 4 — Khuyến mãi & Voucher (5 bảng: `#28`–`#32`)
+### 2.4. Nhóm 4 — Khuyến mãi & Voucher (5 bảng nền `#28`–`#32` + `#39 user_saved_vouchers`)
 
 ```mermaid
 erDiagram
@@ -510,6 +512,12 @@ erDiagram
     TIMESTAMPTZ released_at
   }
 
+  user_saved_vouchers {
+    BIGINT user_id PK,FK
+    BIGINT voucher_id PK,FK
+    TIMESTAMPTZ saved_at
+  }
+
   users ||--o{ promotions : "creates"
   promotions ||--o{ promotion_products : "targets_sku"
   product_variants ||--o{ promotion_products : "in_promo"
@@ -520,9 +528,11 @@ erDiagram
   orders ||--o{ promotion_usages : "applies"
   users ||--o{ promotion_usages : "redeems"
   vouchers |o--o{ promotion_usages : "redeemed_with"
+  users ||--o{ user_saved_vouchers : "saves_voucher"
+  vouchers ||--o{ user_saved_vouchers : "saved_by"
 ```
 
-### 2.5. Nhóm 5 — Đổi trả, Hoàn tiền & Đánh giá (4 bảng nền `#33`–`#36` + `#38` đề xuất)
+### 2.5. Nhóm 5 — Đổi trả, Hoàn tiền & Đánh giá (4 bảng nền `#33`–`#36` + `#38 return_status_history`)
 
 ```mermaid
 erDiagram
@@ -661,6 +671,7 @@ erDiagram
 | **1–N** | `returns` → `return_items`, `return_status_history`; `payments` → `refunds` | Chi tiết hàng đổi/trả (toàn phần/một phần) và hoàn tiền từng phần nhiều lần. |
 | **N–N** | `users` ↔ `roles` (qua `user_roles`) | Một tài khoản có thể có nhiều vai trò RBAC trong 5 vai trò chuẩn. |
 | **N–N** | `users` ↔ `products` (qua `wishlists`) | Khách hàng lưu nhiều sản phẩm yêu thích. |
+| **N–N** | `users` ↔ `vouchers` (qua `user_saved_vouchers`) | Khách hàng lưu mã voucher vào ví cá nhân để chọn nhanh khi thanh toán (`010_user_saved_vouchers.sql`). |
 | **N–N** | `promotions` ↔ `product_variants` (qua `promotion_products`, `promotion_gifts`) | Áp dụng khuyến mãi/quota Flash Sale theo SKU và cấu hình quà mua X tặng Y. |
 
 ---
@@ -681,6 +692,8 @@ erDiagram
 | `product_variants` | `idx_variants_product_status` | `(product_id, status)` | Composite | Tải nhanh biến thể active ở trang chi tiết SP. |
 | `product_variants` | `idx_variants_price` | `(selling_price) WHERE status = 'ACTIVE'` | Partial B-Tree | Lọc & sắp xếp theo khoảng giá. |
 | `product_images` | `idx_product_images_product_sort` | `(product_id, sort_order)` | Composite | Tải gallery ảnh theo thứ tự hiển thị. |
+| `product_images` | `uq_product_images_one_primary` | `(product_id) WHERE is_primary` | Partial Unique (`011`) | Đảm bảo mỗi sản phẩm chỉ có tối đa 1 ảnh đại diện chính (`T35`). |
+| `user_saved_vouchers` | `idx_user_saved_vouchers_voucher_id` | `(voucher_id)` | B-Tree (`010`) | Tăng tốc JOIN/cascade khi kiểm tra lượt lưu theo voucher. |
 | `inventory` | `idx_inventory_low_stock` | `(quantity_available) WHERE quantity_available <= low_stock_threshold` *(hoặc B-Tree trên `quantity_available`)* | B-Tree | Cảnh báo tồn thấp (`vw_low_stock`) & sắp xếp tồn kho Admin. *(Lưu ý: Postgres không cho cột khác trong predicate partial index, nên dùng B-Tree `(quantity_available, low_stock_threshold)` cho `vw_low_stock`!)* |
 | `stock_issues` | `uq_stock_issues_order_posted` | `(order_id) WHERE order_id IS NOT NULL AND status = 'POSTED'` | Partial Unique | Chống xuất kho 2 lần cho cùng 1 đơn hàng (`TC-07`, `TC-19`). |
 | `stock_movements` | `idx_stock_movements_variant_time` | `(variant_id, created_at DESC)` | Composite | Xem lịch sử biến động tồn kho theo SKU. |

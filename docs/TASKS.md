@@ -1,6 +1,8 @@
-# TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T31`)
+# TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T41`)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02. **Toàn bộ `T00–T31` (`32 / 32`) và tất cả 6 Gate đã hoàn tất `DONE`!** Bản production live tại `https://lucid-fashion-boutique.netlify.app` (Netlify Full-Stack + Supabase Postgres organization `LUCID`).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03.
+> - **Giai đoạn chính `T00–T31` (`32 / 32`) & 6 Gates**: Hoàn tất `DONE`. Bản production hiện chạy tại `https://lucid-fashion-boutique.vercel.app` (Vercel Full-Stack `sin1` + Vercel Blob + Supabase PostgreSQL `LUCID`).
+> - **Giai đoạn hậu kiểm & hoàn thiện sản phẩm `T32–T41`**: `T32–T40` đã `DONE` trên nhánh `main` cục bộ (từ checkpoint `checkpoint/pre-remediation-f962ae0`, **chưa push/deploy production** theo đúng phạm vi ủy quyền); `T41` (Independent Final Audit) đang triển khai (`IN_PROGRESS`). Không thực hiện `T42`.
 > **Quy ước trạng thái**:
 > - `TODO`: Chưa bắt đầu (chờ hoàn tất phụ thuộc và được Project Owner giao task).
 > - `IN_PROGRESS`: Đang triển khai.
@@ -18,7 +20,7 @@
 | **Gate 2** | Sau `T02` (trước `T03`) | Phê duyệt ERD 38 bảng, chuẩn hóa 3NF, Data Dictionary, ma trận SQL & hợp đồng `openapi.yaml`. | `DONE` (`2026-12-02`) |
 | **Gate 3** | Sau `T17` (trước `T18`) | Nghiệm thu toàn bộ Backend (0 lỗi Critical/High, `24/24` tests, `TC-01..22` + concurrency PASS — [BACKEND_QA.md](BACKEND_QA.md)). | `DONE` (`2026-12-02`) |
 | **Gate 4** | Sau `T29` (trước `T30`) | Duyệt Release Candidate (E2E/Security/Performance/Backup-Restore PASS — [E2E_REPORT.md](E2E_REPORT.md), [SECURITY.md](SECURITY.md), [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)). | `DONE` (`2026-12-02`) |
-| **Gate 5** | Sau `T30` (trước `T31`) | Xác minh URL HTTPS thật online và kết quả Smoke Test 5 vai trò. | `DONE` (`2026-12-02` — `https://lucid-fashion-boutique.netlify.app`) |
+| **Gate 5** | Sau `T30` (trước `T31`) | Xác minh URL HTTPS thật online và kết quả Smoke Test 5 vai trò. | `DONE` (`2026-12-02` Netlify; `2026-12-03` Vercel `https://lucid-fashion-boutique.vercel.app`) |
 | **Gate 6** | Sau `T31` | Nghiệm thu cuối cùng toàn bộ đồ án, báo cáo và kịch bản bảo vệ ([FINAL_REPORT.md](FINAL_REPORT.md), [TEST_REPORT.md](TEST_REPORT.md), [DEMO_SCRIPT.md](DEMO_SCRIPT.md)). | `DONE` (`2026-12-02`) |
 
 ---
@@ -59,6 +61,16 @@
 | `T29` | Security, performance, backup và release candidate | P5 · QA & Deploy | `T28` | Gate 4 | `DONE` |
 | `T30` | Triển khai online và smoke test | P5 · QA & Deploy | `T29` + Gate 4 | Gate 5 | `DONE` |
 | `T31` | Nghiệm thu cuối, tài liệu và bảo vệ đồ án | P5 · QA & Deploy | `T29` | Gate 6 | `DONE` |
+| `T32` | Khắc phục xác thực, khôi phục phiên, bcrypt >72B, CSRF & rate limit refresh | P6 · Post-Audit | Baseline `f962ae0` | — | `DONE` |
+| `T33` | Validate ngày lịch dương cho 7 báo cáo & decode ảnh thực qua Sharp | P6 · Post-Audit | `T32` | — | `DONE` |
+| `T34` | Hoàn thiện Admin CRUD (Danh mục, Thương hiệu, NCC, Khuyến mãi, Giá SKU) | P6 · Post-Audit | `T33` | — | `DONE` |
+| `T35` | Quản lý thứ tự/ảnh chính gallery (`011`) & phân trang đầy đủ 6 danh sách Admin | P6 · Post-Audit | `T34` | — | `DONE` |
+| `T36` | Rà soát UI/UX, Responsive `375/768/1024/1440`, Modal Focus Trap & WCAG 2.1 AA | P6 · Post-Audit | `T35` | — | `DONE` |
+| `T37` | Bộ kiểm thử E2E Playwright tự động tái lập được (`npm run test:e2e`, 16 kịch bản) | P6 · Post-Audit | `T36` | — | `DONE` |
+| `T38` | Migration từ sạch (`001–011`), toàn vẹn 15 bất biến, concurrency & `pg_dump/pg_restore` | P6 · Post-Audit | `T37` | — | `DONE` |
+| `T39` | Tải cục bộ 8 kịch bản + `EXPLAIN ANALYZE`, test cấu hình deploy & live read-only smoke | P6 · Post-Audit | `T38` | — | `DONE` |
+| `T40` | Đồng bộ toàn diện DB Docs (39 bảng), OpenAPI (121 ops) & tài liệu quản trị | P6 · Post-Audit | `T39` | — | `DONE` |
+| `T41` | Independent Final Audit: hồi quy toàn hệ thống, review độc lập & báo cáo cuối | P6 · Post-Audit | `T40` | Final Audit | `IN_PROGRESS` |
 
 ---
 
@@ -127,151 +139,188 @@
 
 ### Giai đoạn 3 — Backend Modular Monolith (`T06–T17`)
 
-#### `T06` — Nền tảng API, middleware, chuẩn lỗi và kiểm thử (`TODO`)
+#### `T06` — Nền tảng API, middleware, chuẩn lỗi và kiểm thử (`DONE`)
 - **Phụ thuộc**: `T05`.
 - **Subtasks**: `T06.1` Tách `app` factory khỏi `server`, cấu trúc 5 tầng & `withTransaction(client)`; `T06.2` Helmet, CORS allowlist, rate limit, Pino redact logger, Zod validation, chuẩn error/pagination/BIGINT string/decimal; `T06.3` Vitest + Supertest chạy với `lucid_test`.
-- **Tiêu chí nghiệm thu**: Test tự động PASS cho `/health`, malformed JSON, invalid input, error mapping và transaction rollback (dữ liệu DB không thay đổi sau rollback); không lộ secret/stack trace.
+- **Tiêu chí nghiệm thu**: [x] Test tự động PASS cho `/health`, malformed JSON, invalid input, error mapping và transaction rollback (dữ liệu DB không thay đổi sau rollback); không lộ secret/stack trace.
 
-#### `T07` — Đăng ký, đăng nhập, JWT và RBAC (`TODO`)
+#### `T07` — Đăng ký, đăng nhập, JWT và RBAC (`DONE`)
 - **Phụ thuộc**: `T06`.
 - **Subtasks**: `T07.1` Register/Login/Refresh/Logout/Me/Change-password (`bcrypt`, JWT + HttpOnly Cookie + CSRF + `token_version`, rate limit, email chuẩn hóa); `T07.2` Middleware `authenticate`/`requireRoles`/`requireOwnership` + CRUD nhân viên/vai trò/khóa tài khoản; `T07.3` Test 5 roles, 401/403, IDOR, chống leo thang quyền.
-- **Tiêu chí nghiệm thu**: Đủ 5 vai trò; đăng ký public không thể tự gán quyền staff/admin; tài khoản bị khóa lập tức bị từ chối; `password_hash` không bao giờ trả về API; toàn bộ test DB thật PASS.
+- **Tiêu chí nghiệm thu**: [x] Đủ 5 vai trò; đăng ký public không thể tự gán quyền staff/admin; tài khoản bị khóa lập tức bị từ chối; `password_hash` không bao giờ trả về API; toàn bộ test DB thật PASS. *(Đã gia cố thêm ở `T32`).*
 
-#### `T08` — Catalog sản phẩm và hình ảnh (`TODO`)
+#### `T08` — Catalog sản phẩm và hình ảnh (`DONE`)
 - **Phụ thuộc**: `T07`.
 - **Subtasks**: `T08.1` Admin CRUD danh mục, thương hiệu, màu, size (S–XL, 36–45, One Size), sản phẩm, biến thể (tạo kèm `inventory` trong transaction, chặn xóa vật lý có giao dịch); `T08.2` `StorageAdapter` upload ảnh (kiểm MIME thực, max 5MB, tên UUID); `T08.3` Public `/products` (search/filter/sort/pagination) & `/products/:slug`.
-- **Tiêu chí nghiệm thu**: Public chỉ trả sản phẩm/biến thể `ACTIVE`, không lộ giá vốn; test role, duplicate SKU/(product,color,size), upload file sai định dạng bị từ chối, filter/pagination PASS.
+- **Tiêu chí nghiệm thu**: [x] Public chỉ trả sản phẩm/biến thể `ACTIVE`, không lộ giá vốn; test role, duplicate SKU/(product,color,size), upload file sai định dạng bị từ chối, filter/pagination PASS. *(Đã gia cố decode ảnh thực bằng `sharp` ở `T33` & quản lý thứ tự/ảnh chính ở `T35`).*
 
-#### `T09` — Nhà cung cấp, nhập kho và giá vốn (`TODO`)
+#### `T09` — Nhà cung cấp, nhập kho và giá vốn (`DONE`)
 - **Phụ thuộc**: `T08`.
 - **Subtasks**: `T09.1` CRUD nhà cung cấp & phiếu nhập `DRAFT`; `T09.2` `fn_calculate_average_cost`, `sp_receive_stock`, chốt `POSTED` (khóa SKU tăng dần, chống post lặp, bất biến sau post, ghi `stock_movements`); `T09.3` Tồn đầu kỳ dữ liệu demo qua phiếu nhập thật + test concurrent receipt.
-- **Tiêu chí nghiệm thu**: Test đúng công thức `100×150.000 + 50×180.000 = 160.000`, lỗi 1 dòng rollback toàn phiếu, post lặp không cộng 2 lần, phiếu `POSTED` không sửa/xóa được, quyền `WAREHOUSE_STAFF`/`ADMIN` đúng.
+- **Tiêu chí nghiệm thu**: [x] Test đúng công thức `100×150.000 + 50×180.000 = 160.000`, lỗi 1 dòng rollback toàn phiếu, post lặp không cộng 2 lần, phiếu `POSTED` không sửa/xóa được, quyền `WAREHOUSE_STAFF`/`ADMIN` đúng.
 
-#### `T10` — Xuất kho, kiểm kê, tồn và cảnh báo (`TODO`)
+#### `T10` — Xuất kho, kiểm kê, tồn và cảnh báo (`DONE`)
 - **Phụ thuộc**: `T09`.
 - **Subtasks**: `T10.1` Phiếu xuất ngoài đơn + `sp_issue_stock` (chỉ trừ `available`, giữ nguyên `reserved`, snapshot giá vốn); `T10.2` Kiểm kê `stock_checks` + `sp_adjust_inventory` (chống stale count, cấm `on_hand < reserved`); `T10.3` API tồn kho, lịch sử `stock_movements`, ngưỡng cảnh báo, views `vw_inventory_summary` & `vw_low_stock`.
-- **Tiêu chí nghiệm thu**: Xuất ngoài đơn không xâm phạm `reserved`; kiểm kê từ chối nếu tồn thay đổi hoặc dưới `reserved`; post lặp không trừ hai lần; audit đầy đủ.
+- **Tiêu chí nghiệm thu**: [x] Xuất ngoài đơn không xâm phạm `reserved`; kiểm kê từ chối nếu tồn thay đổi hoặc dưới `reserved`; post lặp không trừ hai lần; audit đầy đủ.
 
-#### `T11` — Quản lý khuyến mãi và voucher (`TODO`)
+#### `T11` — Quản lý khuyến mãi và voucher (`DONE`)
 - **Phụ thuộc**: `T10`.
 - **Subtasks**: `T11.1` Admin CRUD 5 loại KM (`PERCENTAGE`, `FLASH_SALE`, `BUY_X_GET_Y`, `VOUCHER`, `FREE_SHIPPING`), scope SKU, quota Flash Sale, quà tặng, mã voucher; `T11.2` Validation theo type (`start_at < end_at`, trùng code, chặn xóa khi đã có usage); `T11.3` Test RBAC (`PROMOTION_STAFF`/`ADMIN`) và cấu hình DB thật.
-- **Tiêu chí nghiệm thu**: Cấu hình đủ 5 loại từ DB; từ chối điều kiện/thời gian sai hoặc trùng mã voucher; chương trình đã có usage lịch sử không bị xóa vật lý.
+- **Tiêu chí nghiệm thu**: [x] Cấu hình đủ 5 loại từ DB; từ chối điều kiện/thời gian sai hoặc trùng mã voucher; chương trình đã có usage lịch sử không bị xóa vật lý. *(Đã bổ sung form chỉnh sửa đầy đủ bảo vệ lịch sử ở `T34`).*
 
-#### `T12` — Pricing engine, giỏ hàng và checkout preview (`TODO`)
+#### `T12` — Pricing engine, giỏ hàng và checkout preview (`DONE`)
 - **Phụ thuộc**: `T11`.
 - **Subtasks**: `T12.1` API địa chỉ, wishlist, giỏ hàng (1 active cart/user); `T12.2` SQL functions (`fn_get_available_stock`, `fn_validate_voucher`, `fn_calculate_discount`, `fn_calculate_order_total`) + Pricing Engine (`decimal.js`, `DEC-09..13`); `T12.3` `POST /checkout/preview` (không giữ tồn/quota) + test case chuẩn `1.000.000 − 200.000 − 80.000 + 30.000 − 30.000 = 720.000 đ`.
-- **Tiêu chí nghiệm thu**: Giỏ cách ly theo user; preview tính đúng 5 loại KM, phân bổ voucher chính xác 0 đ sai lệch, xử lý đúng hết hạn/hết quà/không đủ ngưỡng; bỏ qua mọi giá/tổng tiền do client gửi.
+- **Tiêu chí nghiệm thu**: [x] Giỏ cách ly theo user; preview tính đúng 5 loại KM, phân bổ voucher chính xác 0 đ sai lệch, xử lý đúng hết hạn/hết quà/không đủ ngưỡng; bỏ qua mọi giá/tổng tiền do client gửi.
 
-#### `T13` — Tạo đơn COD và giữ tồn trong transaction (`TODO`)
+#### `T13` — Tạo đơn COD và giữ tồn trong transaction (`DONE`)
 - **Phụ thuộc**: `T12`.
 - **Subtasks**: `T13.1` `sp_create_order` & `POST /orders` (tính lại trong transaction, khóa SKU + quà + quota tăng dần, giữ `reserved`, tạo snapshot, payment COD chưa thu, usages, history, xóa giỏ); `T13.2` `idempotency_key` & xử lý lệch giá preview (`409`); `T13.3` Test concurrency thực tế + injected failure rollback.
-- **Tiêu chí nghiệm thu**: 2 khách mua 4 khi tồn 5 chỉ 1 người thắng (`TC-05`); tranh chấp lượt voucher/Flash Sale cuối hoặc quà cuối chỉ 1 giao dịch hợp lệ thành công; retry cùng `idempotency_key` không nhân đôi đơn; lỗi giữa chừng rollback 100% (`TC-16`).
+- **Tiêu chí nghiệm thu**: [x] 2 khách mua 4 khi tồn 5 chỉ 1 người thắng (`TC-05`); tranh chấp lượt voucher/Flash Sale cuối hoặc quà cuối chỉ 1 giao dịch hợp lệ thành công; retry cùng `idempotency_key` không nhân đôi đơn; lỗi giữa chừng rollback 100% (`TC-16`).
 
-#### `T14` — Vòng đời đơn, xuất hàng, thu COD và hủy (`TODO`)
+#### `T14` — Vòng đời đơn, xuất hàng, thu COD và hủy (`DONE`)
 - **Phụ thuộc**: `T13`.
 - **Subtasks**: `T14.1` API danh sách/chi tiết đơn theo ownership + trigger validate transition & ghi `order_status_history`; `T14.2` Xuất kho liên kết đơn (giảm đồng thời `on_hand` & `reserved`, snapshot `unit_cost`) + `sp_confirm_delivery` (giao hàng, `DELIVERY_FAILED`, giao lại ≤ 3 lần, thu COD idempotent, `COMPLETED`); `T14.3` `sp_cancel_order` (trước `PACKING`, tại `PACKING` trước xuất, sau đối soát kho `DELIVERY_FAILED`).
-- **Tiêu chí nghiệm thu**: Mọi transition hợp lệ/sai được kiểm thử; hủy lặp, xuất lặp (`TC-07`), thu COD lặp không gây biến động lần 2; `DELIVERY_FAILED` không tự cộng kho trước khi đối soát; `unit_cost` snapshot chính xác.
+- **Tiêu chí nghiệm thu**: [x] Mọi transition hợp lệ/sai được kiểm thử; hủy lặp/đồng thời (`T38`), xuất lặp (`TC-07`), thu COD lặp không gây biến động lần 2; `DELIVERY_FAILED` không tự cộng kho trước khi đối soát; `unit_cost` snapshot chính xác.
 
-#### `T15` — Đổi trả, hoàn tiền, đơn thay thế và đánh giá (`TODO`)
+#### `T15` — Đổi trả, hoàn tiền, đơn thay thế và đánh giá (`DONE`)
 - **Phụ thuộc**: `T14`.
 - **Subtasks**: `T15.1` `fn_check_return_eligibility`, `fn_calculate_refund`, `sp_process_return`, `sp_process_refund`, `trg_validate_return`; API trả hàng trong 7 ngày, khóa chống vượt SL/tiền; `T15.2` Kho nhận/kiểm tra (`GOOD`/`DEFECTIVE_STORE`/`DAMAGED_BY_CUSTOMER`), restock theo giá vốn gốc, thu hồi/khấu trừ quà, hoàn ship có điều kiện, tạo đơn thay thế không double count; `T15.3` `fn_check_review_eligibility`, `trg_validate_review`, API review 1–5 sao (tạo/sửa/Admin ẩn).
-- **Tiêu chí nghiệm thu**: Pass `TC-12` (quá 7 ngày bị chặn), `TC-13` (hàng lỗi không tăng tồn), `TC-14` (chưa nhận không review), partial nhiều yêu cầu, refund không vượt COD/không đúp, đổi thiếu tồn bị chặn, review unique & ownership đúng.
+- **Tiêu chí nghiệm thu**: [x] Pass `TC-12` (quá 7 ngày bị chặn), `TC-13` (hàng lỗi không tăng tồn), `TC-14` (chưa nhận không review), partial nhiều yêu cầu, refund không vượt COD/không đúp, đổi thiếu tồn bị chặn, review unique & ownership đúng.
 
-#### `T16` — Views, Functions, Procedures, Triggers và báo cáo (`TODO`)
+#### `T16` — Views, Functions, Procedures, Triggers và báo cáo (`DONE`)
 - **Phụ thuộc**: `T15`.
 - **Subtasks**: `T16.1` Đối chiếu hoàn đủ 10 Views, 8 Functions, 8 Procedures, 6 nhóm Triggers không trùng lặp; `T16.2` Index có kiểm chứng `EXPLAIN ANALYZE` + `GRANT` least privilege; `T16.3` 7 API báo cáo `/api/v1/admin/reports/*` theo `DEC-19` + đối chiếu fixture tính tay.
-- **Tiêu chí nghiệm thu**: 100% đối tượng SQL chạy được và có test; số liệu 7 báo cáo khớp chính xác fixture tính tay; không double count; pass `TC-17` (nhập giá vốn mới không đổi lợi nhuận đơn cũ) & `TC-18` (hoàn một phần cập nhật đúng).
+- **Tiêu chí nghiệm thu**: [x] 100% đối tượng SQL chạy được và có test; số liệu 7 báo cáo khớp chính xác fixture tính tay; không double count; pass `TC-17` & `TC-18`. *(Đã gia cố validation ngày lịch dương trả `400` ở `T33`).*
 
-#### `T17` — Kiểm thử và rà soát toàn bộ Backend (`TODO`)
+#### `T17` — Kiểm thử và rà soát toàn bộ Backend (`DONE`)
 - **Phụ thuộc**: `T16`.
 - **Đầu ra**: `docs/BACKEND_QA.md`.
 - **Subtasks**: `T17.1` Fresh migration + seed + chạy toàn bộ SQL/API tests trên `lucid_test`, đối chiếu `openapi.yaml`; `T17.2` Audit `TC-01..18`, RBAC/IDOR, SQLi, rate limit, concurrency, idempotency, DB roles; `T17.3` Lập báo cáo QA và sửa hết lỗi Critical/High.
-- **Tiêu chí nghiệm thu**: **Gate 3** — 0 lỗi Critical/High, toàn bộ test core PASS có bằng chứng; nếu còn lỗi chặn, đánh dấu `BLOCKED`, không chuyển sang Frontend.
+- **Tiêu chí nghiệm thu**: [x] **Gate 3** — 0 lỗi Critical/High, toàn bộ test core PASS có bằng chứng.
 
 ---
 
 ### Giai đoạn 4 — Frontend Storefront & Admin (`T18–T27`)
 
-#### `T18` — Frontend foundation và Design System LUCID (`TODO`)
+#### `T18` — Frontend foundation và Design System LUCID (`DONE`)
 - **Phụ thuộc**: `T17` + **Gate 3**.
 - **Subtasks**: `T18.1` Router, Layouts Storefront/Admin, API client (Cookie/CSRF/refresh), AuthContext, ProtectedRoute; `T18.2` Design Tokens LUCID (`#111111`, `#F6F4EF`, `#FFFFFF`, `#B49B72`, serif + Inter) & UI components tái sử dụng; `T18.3` Kiểm responsive 375/768/1440, keyboard focus và gọi `/health` thật.
-- **Tiêu chí nghiệm thu**: `npm run build` PASS; component có đủ loading/empty/error/success, label & keyboard focus; gọi API thật thành công; không dùng tài sản Gucci.
+- **Tiêu chí nghiệm thu**: [x] `npm run build` PASS; component có đủ loading/empty/error/success, label & keyboard focus; gọi API thật thành công; không dùng tài sản Gucci. *(Đã gia cố khôi phục phiên ở `T32` và native `<dialog>` focus trap ở `T36`).*
 
-#### `T19` — Storefront: trang chủ, catalog và chi tiết (`TODO`)
+#### `T19` — Storefront: trang chủ, catalog và chi tiết (`DONE`)
 - **Phụ thuộc**: `T18`.
-- **Subtasks**: `T19.1` Trang chủ, Nam/Nữ, Danh mục, Thương hiệu, Flash Sale; `T19.2` Tìm kiếm, lọc, sắp xếp, phân trang qua API thật; `T19.3` Chi tiết sản phẩm (ảnh lazy-load, chọn màu/size đổi SKU/giá/tồn, xem đánh giá).
-- **Tiêu chí nghiệm thu**: 100% dữ liệu từ API thật; chọn biến thể cập nhật giá/tồn đúng; không tràn ngang 375/768/1440; 0 console error.
+- **Subtasks**: `T19.1` Trang chủ (kèm `BrandBannerSlider`), Nam/Nữ, Danh mục, Thương hiệu, Flash Sale (đã khử trùng); `T19.2` Tìm kiếm tiếng Việt chuẩn hóa, lọc, sắp xếp, phân trang qua API thật + tự cuộn lên đầu trang; `T19.3` Chi tiết sản phẩm (ảnh lazy-load, chọn màu/size đổi SKU/giá/tồn, xem đánh giá).
+- **Tiêu chí nghiệm thu**: [x] 100% dữ liệu từ API thật; chọn biến thể cập nhật giá/tồn đúng; không tràn ngang 375/768/1024/1440; 0 console error.
 
-#### `T20` — Storefront: tài khoản, địa chỉ và yêu thích (`TODO`)
+#### `T20` — Storefront: tài khoản, địa chỉ, ví voucher và yêu thích (`DONE`)
 - **Phụ thuộc**: `T19`.
-- **Subtasks**: `T20.1` Đăng nhập, đăng ký, đăng xuất, auth redirect giữ `intended path`; `T20.2` Hồ sơ, đổi mật khẩu, CRUD địa chỉ; `T20.3` Wishlist đồng bộ DB + xử lý 401/403 rõ ràng.
-- **Tiêu chí nghiệm thu**: Toàn bộ thay đổi lưu vào PostgreSQL; refresh trình duyệt giữ phiên hợp lệ đúng chiến lược `DEC-20`; người dùng không xem được dữ liệu người khác.
+- **Subtasks**: `T20.1` Đăng nhập, đăng ký, đăng xuất, auth redirect giữ `intended path`; `T20.2` Hồ sơ, đổi mật khẩu, CRUD địa chỉ, ví Voucher đã lưu (`/account/vouchers`); `T20.3` Wishlist đồng bộ DB + xử lý 401/403 rõ ràng.
+- **Tiêu chí nghiệm thu**: [x] Toàn bộ thay đổi lưu vào PostgreSQL; reload trình duyệt giữ & khôi phục phiên hợp lệ đúng `DEC-20`/`DEC-26`; người dùng không xem được dữ liệu người khác.
 
-#### `T21` — Storefront: giỏ, checkout và đặt hàng (`TODO`)
+#### `T21` — Storefront: giỏ, checkout và đặt hàng (`DONE`)
 - **Phụ thuộc**: `T20`.
-- **Subtasks**: `T21.1` Giỏ hàng (cập nhật/xóa, kiểm tra tồn); `T21.2` Checkout (địa chỉ, voucher, breakdown preview server, báo khi giá/tồn/quà đổi); `T21.3` Đặt đơn COD có submit lock + `idempotency_key` & trang thành công lấy dữ liệu đơn thật.
-- **Tiêu chí nghiệm thu**: E2E trình duyệt `SP → giỏ → voucher → COD → order DB` PASS; thiếu tồn hiển thị lỗi tiếng Việt rõ; double click không tạo 2 đơn.
+- **Subtasks**: `T21.1` Giỏ hàng (cập nhật/xóa, kiểm tra tồn); `T21.2` Checkout (địa chỉ, combobox voucher đã lưu / nhập mã, breakdown preview server, báo khi giá/tồn/quà đổi); `T21.3` Đặt đơn COD có submit lock + `idempotency_key` & trang thành công lấy dữ liệu đơn thật.
+- **Tiêu chí nghiệm thu**: [x] E2E trình duyệt `SP → giỏ → voucher → COD → order DB` PASS; thiếu tồn hiển thị lỗi tiếng Việt rõ; double click không tạo 2 đơn.
 
-#### `T22` — Storefront: theo dõi đơn, đổi trả và review (`TODO`)
+#### `T22` — Storefront: theo dõi đơn, đổi trả và review (`DONE`)
 - **Phụ thuộc**: `T21`.
 - **Subtasks**: `T22.1` Lịch sử/chi tiết đơn (snapshot), timeline trạng thái, hủy đơn hợp lệ; `T22.2` Form đổi/trả (chọn dòng/SL/lý do) & theo dõi hoàn tiền; `T22.3` Viết/sửa đánh giá 1–5 sao khi đủ điều kiện.
-- **Tiêu chí nghiệm thu**: Thao tác lưu API thật; khách không truy cập được đơn người khác; kiểm thử trình duyệt hủy hợp lệ/không hợp lệ, đổi trả quá 7 ngày, đánh giá chưa nhận hàng bị từ chối rõ ràng.
+- **Tiêu chí nghiệm thu**: [x] Thao tác lưu API thật; khách không truy cập được đơn người khác; kiểm thử trình duyệt hủy hợp lệ/không hợp lệ, đổi trả quá 7 ngày, đánh giá chưa nhận hàng bị từ chối rõ ràng.
 
-#### `T23` — Admin shell, tài khoản và catalog (`TODO`)
+#### `T23` — Admin shell, tài khoản và catalog (`DONE`)
 - **Phụ thuộc**: `T22`.
-- **Subtasks**: `T23.1` Admin Shell/Sidebar theo 5 vai trò + route guard; `T23.2` CRUD danh mục, thương hiệu, sản phẩm, SKU, ảnh; `T23.3` Quản lý khách hàng, nhân viên, vai trò, khóa/mở khóa, ẩn đánh giá.
-- **Tiêu chí nghiệm thu**: 5 vai trò đăng nhập thấy đúng menu được phép; API vẫn chặn vượt quyền; CRUD sản phẩm/SKU/ảnh phản ánh ngay trên storefront.
+- **Subtasks**: `T23.1` Admin Shell/Sidebar theo 5 vai trò + route guard; `T23.2` CRUD danh mục, thương hiệu, sản phẩm, SKU, ảnh (đã bổ sung đầy đủ modal sửa & quản lý thứ tự/ảnh chính ở `T34–T35`); `T23.3` Quản lý khách hàng, nhân viên, vai trò, khóa/mở khóa, ẩn đánh giá.
+- **Tiêu chí nghiệm thu**: [x] 5 vai trò đăng nhập thấy đúng menu được phép; API vẫn chặn vượt quyền; CRUD sản phẩm/SKU/ảnh phản ánh ngay trên storefront.
 
-#### `T24` — Admin: nhà cung cấp và quản lý kho (`TODO`)
+#### `T24` — Admin: nhà cung cấp và quản lý kho (`DONE`)
 - **Phụ thuộc**: `T23`.
-- **Subtasks**: `T24.1` Nhà cung cấp, bảng tồn kho (`on_hand`/`reserved`/`available`/`average_cost`), ngưỡng cảnh báo & lọc tồn thấp; `T24.2` Phiếu nhập & phiếu xuất (`DRAFT → POSTED` có modal xác nhận); `T24.3` Kiểm kê/điều chỉnh tồn & lịch sử `stock_movements`.
-- **Tiêu chí nghiệm thu**: E2E nhập kho → cập nhật giá vốn → xuất → kiểm kê → low stock chạy DB thật; phiếu `POSTED` không cho chỉnh sửa; lỗi stale count hiển thị rõ; định dạng VND chuẩn.
+- **Subtasks**: `T24.1` Nhà cung cấp (đã bổ sung sửa đầy đủ ở `T34`), bảng tồn kho (`on_hand`/`reserved`/`available`/`average_cost`), ngưỡng cảnh báo & lọc tồn thấp; `T24.2` Phiếu nhập & phiếu xuất (`DRAFT → POSTED` có modal xác nhận, phân trang ở `T35`); `T24.3` Kiểm kê/điều chỉnh tồn (phân trang ở `T35`) & lịch sử `stock_movements`.
+- **Tiêu chí nghiệm thu**: [x] E2E nhập kho → cập nhật giá vốn → xuất → kiểm kê → low stock chạy DB thật; phiếu `POSTED` không cho chỉnh sửa; lỗi stale count hiển thị rõ; định dạng VND chuẩn.
 
-#### `T25` — Admin: khuyến mãi và voucher (`TODO`)
+#### `T25` — Admin: khuyến mãi và voucher (`DONE`)
 - **Phụ thuộc**: `T24`.
-- **Subtasks**: `T25.1` Form động cho 5 loại KM, chọn SKU/quà, thời hạn múi giờ VN, min/max/limit/priority, hiển thị quy tắc kết hợp đã duyệt; `T25.2` Quản lý Voucher, bật/tắt & xem thống kê usage thật.
-- **Tiêu chí nghiệm thu**: Tạo/sửa được cả 5 loại; chương trình mới áp dụng ngay tại checkout thật; không sửa/xóa lịch sử usages; quyền `PROMOTION_STAFF`/`ADMIN` đúng.
+- **Subtasks**: `T25.1` Form động tạo & sửa (`T34`) cho 5 loại KM, chọn SKU/quà, thời hạn múi giờ VN, min/max/limit/priority, khóa thông số tài chính khi đã có lịch sử sử dụng; `T25.2` Quản lý Voucher, bật/tắt, phân trang (`T35`) & xem thống kê usage thật.
+- **Tiêu chí nghiệm thu**: [x] Tạo/sửa được cả 5 loại; chương trình mới áp dụng ngay tại checkout thật; không sửa/xóa lịch sử usages; quyền `PROMOTION_STAFF`/`ADMIN` đúng.
 
-#### `T26` — Admin: xử lý đơn và đổi trả (`TODO`)
+#### `T26` — Admin: xử lý đơn và đổi trả (`DONE`)
 - **Phụ thuộc**: `T25`.
-- **Subtasks**: `T26.1` Bảng đơn, lọc trạng thái, chi tiết snapshot & history, nút thao tác tách đúng quyền `ORDER_STAFF` vs `WAREHOUSE_STAFF` (xác nhận, đóng gói, xuất kho, giao, giao thất bại, thu COD, hủy); `T26.2` Duyệt/từ chối đổi trả, kho nhận/kiểm tra `condition`, hoàn tiền mô phỏng, tạo đơn thay thế.
-- **Tiêu chí nghiệm thu**: Browser E2E `ORDER_STAFF` + `WAREHOUSE_STAFF` phối hợp trọn vòng đời đơn & đổi trả; hàng và tiền DB khớp tuyệt đối; không hiển thị nút sai transition hoặc sai quyền.
+- **Subtasks**: `T26.1` Bảng đơn phân trang (`T35`), lọc trạng thái, chi tiết snapshot & history, nút thao tác tách đúng quyền `ORDER_STAFF` vs `WAREHOUSE_STAFF`; `T26.2` Duyệt/từ chối đổi trả, kho nhận/kiểm tra `condition`, hoàn tiền mô phỏng, tạo đơn thay thế.
+- **Tiêu chí nghiệm thu**: [x] Browser E2E `ORDER_STAFF` + `WAREHOUSE_STAFF` phối hợp trọn vòng đời đơn & đổi trả; hàng và tiền DB khớp tuyệt đối; không hiển thị nút sai transition hoặc sai quyền.
 
-#### `T27` — Dashboard và toàn bộ báo cáo (`TODO`)
+#### `T27` — Dashboard và toàn bộ báo cáo (`DONE`)
 - **Phụ thuộc**: `T26`.
-- **Subtasks**: `T27.1` Dashboard KPI thật + biểu đồ Recharts (doanh thu, lợi nhuận gộp, trạng thái đơn); `T27.2` 7 báo cáo chi tiết (lọc ngày/tháng/năm `Asia/Ho_Chi_Minh`, tách doanh thu hàng hóa/ship/refund/COGS, phân quyền theo vai trò).
-- **Tiêu chí nghiệm thu**: Số liệu trên UI khớp 100% với SQL fixture; không hardcode KPI; biểu đồ và bảng responsive sạch; phân quyền xem báo cáo đúng.
+- **Subtasks**: `T27.1` Dashboard KPI thật + biểu đồ Recharts (doanh thu, lợi nhuận gộp, trạng thái đơn); `T27.2` 7 báo cáo chi tiết (lọc ngày lịch dương hợp lệ `Asia/Ho_Chi_Minh`, tách doanh thu hàng hóa/ship/refund/COGS, phân quyền theo vai trò).
+- **Tiêu chí nghiệm thu**: [x] Số liệu trên UI khớp 100% với SQL fixture; không hardcode KPI; biểu đồ và bảng responsive sạch; phân quyền xem báo cáo đúng.
 
 ---
 
 ### Giai đoạn 5 — E2E QA, Bảo mật, Triển khai & Bảo vệ (`T28–T31`)
 
-#### `T28` — Kiểm thử E2E và hoàn thiện UI/UX (`TODO`)
+#### `T28` — Kiểm thử E2E và hoàn thiện UI/UX (`DONE`)
 - **Phụ thuộc**: `T27`.
-- **Đầu ra**: `docs/E2E_REPORT.md` + screenshots/walkthrough.
-- **Subtasks**: `T28.1` Playwright/Browser E2E full-flow 5 vai trò trên DB test seeded; `T28.2` Audit viewport (375/768/1440), keyboard, contrast, hình ảnh, console/network errors, đối chiếu đủ 18 case SRS + concurrency; `T28.3` Sửa lỗi trong phạm vi và lập báo cáo.
-- **Tiêu chí nghiệm thu**: 0 lỗi Critical/High; E2E core PASS có bằng chứng; `build`/`lint` sạch; ghi rõ mọi hạn chế/test chưa chạy nếu có.
+- **Đầu ra**: `docs/E2E_REPORT.md` + bộ Playwright E2E tự động nâng cấp ở `T37`.
+- **Tiêu chí nghiệm thu**: [x] 0 lỗi Critical/High; E2E core PASS có bằng chứng; `build`/`lint` sạch.
 
-#### `T29` — Security, performance, backup và release candidate (`TODO`)
+#### `T29` — Security, performance, backup và release candidate (`DONE`)
 - **Phụ thuộc**: `T28`.
-- **Đầu ra**: `docs/SECURITY.md`, `docs/RELEASE_CHECKLIST.md`.
-- **Subtasks**: `T29.1` Audit OWASP (JWT/CORS/CSRF/Headers/SQLi/XSS/Upload/IDOR/DB role), `npm audit`, secret scan; `T29.2` Benchmark API phổ biến (< 2s) + `EXPLAIN ANALYZE` trên DB test; `T29.3` Thử `pg_dump` backup & `pg_restore` sang DB test mới, kiểm migration reproducible.
-- **Tiêu chí nghiệm thu**: 0 secret rò rỉ, 0 lỗi bảo mật Critical/High; backup & restore đã kiểm chứng thực tế; có số đo hiệu năng thật (< 2s); dừng tại **Gate 4**.
+- **Đầu ra**: `docs/SECURITY.md`, `docs/RELEASE_CHECKLIST.md` (và `docs/PERFORMANCE_REPORT.md` bổ sung ở `T39`).
+- **Tiêu chí nghiệm thu**: [x] 0 secret rò rỉ, 0 lỗi bảo mật Critical/High; backup & restore kiểm chứng thực tế; số đo hiệu năng thật (< 2s); **Gate 4 = DONE**.
 
 #### `T30` — Triển khai online và smoke test (`DONE` — Gate 5 PASS)
 - **Phụ thuộc**: `T29` + **Gate 4**.
-- **URL Production HTTPS**: `https://lucid-fashion-boutique.netlify.app` (Netlify Deploy ID `6b103d86185bd5ef6e2ececc`, Site ID `23263fca-45c6-4dc1-821d-a4edf6ee6ece`).
-- **Database Production**: Supabase PostgreSQL 17.12 (`ap-southeast-1`, organization **`LUCID`**, project `lucid-fashion` / `pedlnlxjntiyilhfaium`), kết nối qua Supavisor TLS với role hạn quyền `lucid_app`, bật RLS 38/38 bảng và `security_invoker = true` cho 10 views (`get_advisors(security)` = 0 lỗi, 0 cảnh báo).
-- **Storage Production**: Netlify Blobs (`STORAGE_DRIVER=netlify-blobs`), phục vụ qua `GET /api/v1/uploads/:key`.
-- **Bằng chứng Smoke Test HTTPS thật**: Xem [TEST_REPORT.md](TEST_REPORT.md#5-triển-khai-production-https--smoke-test-trực-tiếp-t30--gate-5-pass).
+- **URL Production HTTPS hiện hành (`2026-12-03`)**: **`https://lucid-fashion-boutique.vercel.app`** (Vercel Full-Stack `sin1` · Project `prj_h9YdwktAY2gmA71LntJC1gIQgNba` · Deploy `dpl_DWgukCreBsFXWX4oTDYKqJ4ouwsH` · Vercel Blob `lucid-product-uploads` · Supabase PostgreSQL 17.12 `LUCID` / `pedlnlxjntiyilhfaium`).
+- **URL Netlify trước đó (`2026-12-02`)**: `https://lucid-fashion-boutique.netlify.app` (Site `23263fca-45c6-4dc1-821d-a4edf6ee6ece`).
+- **Bằng chứng Smoke Test HTTPS thật**: Xem [TEST_REPORT.md](TEST_REPORT.md) và [DEPLOYMENT.md](DEPLOYMENT.md).
 
 #### `T31` — Nghiệm thu cuối, tài liệu và bảo vệ đồ án (`DONE`)
 - **Phụ thuộc**: `T30` + **Gate 5**.
 - **Đầu ra**: `docs/FINAL_REPORT.md`, `docs/DEMO_SCRIPT.md`, `docs/KNOWN_LIMITATIONS.md`, cập nhật `README.md`.
-- **Subtasks**: `T31.1` Đối chiếu toàn diện SRS, `traceability.md`, 36 bảng & ERD/3NF/Data Dictionary khớp code thực, OpenAPI, SQL nâng cao; `T31.2` Soạn báo cáo tổng kết, kịch bản demo trực tiếp (nhập kho → checkout có KM → xuất → COD → đổi trả → báo cáo + concurrency) & danh mục hạn chế; `T31.3` Review độc lập và chốt **Gate 6**.
-- **Tiêu chí nghiệm thu**: 100% chức năng trong phạm vi có bằng chứng xác minh (hoặc ghi trung thực nếu thiếu); website online xác minh được; bàn giao hoàn chỉnh cho buổi bảo vệ đồ án.
+- **Tiêu chí nghiệm thu**: [x] Hoàn tất bàn giao đợt 1 (`Gate 6`); mở tiếp giai đoạn hậu kiểm `T32–T41` theo yêu cầu Project Owner ngày `2026-12-03`.
 
+---
 
-## 2026-12-03 — Post-audit T32–T41
+### Giai đoạn 6 — Hậu kiểm Khắc phục & Hoàn thiện Sản phẩm (`T32–T41`, từ `checkpoint/pre-remediation-f962ae0`)
 
-Theo yêu cầu mới của Project Owner, mở lại giai đoạn hoàn thiện sản phẩm. Kết quả cũ là lịch sử; chưa nghiệm thu thay đổi mới. Xem [REMEDIATION.md](REMEDIATION.md). Checkpoint: `checkpoint/pre-remediation-f962ae0`. Không push/deploy, không T42.
+> **Phạm vi triển khai**: Chỉ thực hiện thay đổi mã nguồn cục bộ và kiểm thử trên các CSDL test riêng biệt (`lucid_test`, `lucid_e2e`, DB tạm `T38`); **không `git push`**, **không ghi dữ liệu/deploy lên production**, **không dọn `AGENTS.md`/`prompts/`/`.agents/` (`T42`)**.
+
+#### `T32` — Khắc phục Xác thực & Bảo mật (`DONE`)
+- [x] `T32.1`: Khôi phục phiên single-flight khi access token hết hạn nhưng refresh token còn hiệu lực (`AuthContext.jsx`, `apiClient.js`, `GET /auth/session`), không chuyển về `/login` sớm, không lặp vô hạn.
+- [x] `T32.2`: Băm mật khẩu có phiên bản `lucid-sha256-bcrypt-v1:` bảo toàn đủ 8–128 ký tự UTF-8/Unicode không cắt 72 byte; tương thích legacy `<= 72B` và trả `LEGACY_PASSWORD_RECOVERY_REQUIRED` khi `> 72B` (`password.js`, `DEC-26`).
+- [x] `T32.3`: Double-Submit CSRF + rate limit `60 req/15p/IP` trên `POST /auth/refresh` (cookie flow); 15 test Backend + 4 test Frontend PASS.
+
+#### `T33` — Validation Đầu vào & Upload Ảnh Thực (`DONE`)
+- [x] `T33.1`: Validation ngày lịch dương `YYYY-MM-DD` (kể cả năm nhuận) và `from <= to` trên toàn bộ 7 endpoint `/admin/reports/*` → `HTTP 400` (`shared/dateRange.js`).
+- [x] `T33.2`: Decode và tái mã hóa ảnh tĩnh JPEG/PNG/WebP bằng `sharp` (`<= 5 MiB`, `<= 16M px`, `<= 8192 px/cạnh`), chặn ảnh giả/cắt cụt trước khi gọi storage; 14 test Backend PASS.
+
+#### `T34` — Hoàn thiện Chức năng Admin CRUD (`DONE`)
+- [x] `T34.1–T34.5`: Form sửa đầy đủ cho Danh mục, Thương hiệu, Nhà cung cấp (`ReferenceManager.jsx`), Khuyến mãi 5 loại có khóa thông số tài chính khi đã có lịch sử (`PromotionEditor.jsx`) và sửa giá bán SKU (bảo toàn snapshot `order_items`); sửa tìm kiếm sản phẩm tiếng Việt/thương hiệu trong `listAdminProducts()`.
+
+#### `T35` — Quản lý Gallery Ảnh Sản phẩm & Phân trang Admin (`DONE`)
+- [x] `T35.1`: Migration `011_product_image_primary.sql` (`uq_product_images_one_primary`), API `PATCH /admin/products/:productId/images` cập nhật thứ tự & ảnh chính trong transaction, upload nhiều ảnh & tự chọn ảnh chính thay thế khi xóa.
+- [x] `T35.2`: Phân trang đầy đủ backend + UI (`page`, `limit`, `total`, `totalPages`, tìm kiếm, lọc, trả `400` khi sai trang, trần `limit <= 100`) trên Phiếu nhập, Phiếu xuất, Kiểm kê, Khuyến mãi, Đơn hàng, Đổi trả.
+
+#### `T36` — UI/UX, Responsive, Modal Focus Trap & Accessibility (`DONE`)
+- [x] Nâng cấp `Modal` (`UIKit.jsx`) sang native `<dialog>.showModal()` có `aria-labelledby`, `aria-modal`, Esc đóng, nền inert, giữ focus `Tab`/`Shift+Tab` và trả focus về nút mở.
+- [x] Kiểm chứng `0` tràn ngang ở `375px`/`768px`/`1024px`/`1440px`, `0` lỗi console/network và `0` vi phạm `axe-core` WCAG 2.0/2.1 A/AA.
+
+#### `T37` — Bộ Kiểm thử E2E Playwright Tự động Tái lập (`DONE`)
+- [x] Xây dựng `npm run test:e2e` (`frontend/playwright.config.js`, `scripts/e2e-server.mjs`, `frontend/e2e/{helpers,product.spec,workflow.spec}.js`) tái tạo DB sạch `lucid_e2e` mỗi lần chạy; **16/16 kịch bản PASS** (Storefront, Admin CRUD/Gallery/Promo/Pagination, 5 vai trò UI+API, luồng liên module đối chiếu PostgreSQL).
+
+#### `T38` — PostgreSQL Migration Sạch, Toàn vẹn, Concurrency & Backup/Restore (`DONE`)
+- [x] Fresh migration `11/11` + idempotent rerun (`0` applied/`11` skipped), đối chiếu exact catalog (`39` bảng, `10` views, `15` functions, `8` procedures, `25` triggers, `98` indexes, `258` constraints), kiểm 15 bất biến toàn vẹn (`0` vi phạm), bổ sung test hủy đơn đồng thời (`[200, 409]`), diễn tập `pg_dump -Fc` / `pg_restore --no-owner` (`0` sai khác trên 39/39 bảng) & cập nhật `database/README.md`.
+
+#### `T39` — Hiệu năng Cục bộ, Test Cấu hình Deploy & Live Read-Only Smoke (`DONE`)
+- [x] Load test 8 kịch bản (`818` requests, `0.00%` 5xx, P95 `20.60–108.95ms`, tranh chấp 8 khách / 3 tồn = `3 × 201` + `5 × 409`, `0` oversell) + `EXPLAIN ANALYZE` (`0.049–0.429ms`) trong [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md).
+- [x] Test cấu hình Vercel/Netlify/serverless (`frontend/tests/vercel.test.js` 9/9, `backend/tests/deployment_config.test.js` 4/4) & Read-Only HTTPS Smoke (`GET` 6/6 paths `200 OK` trên Vercel và Netlify).
+
+#### `T40` — Đồng bộ Toàn diện Tài liệu (`DONE`)
+- [x] Đồng bộ 39 bảng & 11 migrations trên `ERD.md`, `DATA_DICTIONARY.md`, `NORMALIZATION.md`, `README.md`.
+- [x] Đồng bộ 100% 121 Express routes vào `docs/openapi.yaml` (`97` paths, `121` ops, `282` `$ref`, `0` missing/extra/broken, strict `js-yaml` parse `OK`).
+- [x] Giải quyết mâu thuẫn `DEC-25/DEC-26`, bảng tổng quan vs chi tiết `TASKS.md`, cập nhật `PLAN.md`, `DEPLOYMENT.md`, `KNOWN_LIMITATIONS.md`, `REMEDIATION.md`, `PROGRESS.md`.
+
+#### `T41` — Independent Final Audit & Báo cáo Nghiệm thu Cuối (`IN_PROGRESS`)
+- [ ] Chạy toàn bộ hồi quy (lint, backend tests, frontend tests, build, Playwright E2E, `npm audit`, secret scan, OpenAPI validator) sau mọi chỉnh sửa cuối.
+- [ ] Thực hiện review độc lập bằng subagent QA/Auditor đối chiếu 15 lỗi audit ban đầu & `git diff checkpoint/pre-remediation-f962ae0..HEAD`.
+- [ ] Cập nhật `docs/traceability.md`, `docs/FINAL_REPORT.md`, `docs/TEST_REPORT.md`, `docs/TASKS.md`, `docs/REMEDIATION.md`, `docs/PROGRESS.md` và commit cục bộ sạch (không push).

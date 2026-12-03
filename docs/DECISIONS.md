@@ -1,7 +1,7 @@
 # DECISIONS.md — LUCID | Sổ Quyết Định Nghiệp Vụ & Kiến Trúc
 
 > **Mục đích**: Ghi nhận toàn bộ quyết định đã được chốt (`CONFIRMED`), đang đề xuất mặc định (`PROPOSED`), và các chính sách còn mở cần Project Owner phê duyệt (`OPEN`) trước khi bước sang `T01` và `T02`.
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-02 (Project Owner đã phê duyệt **Gate 1** & **Gate 2**: chốt `DEC-09..24`, giữ đủ 36 bảng nền + `#37 schema_migrations` + `#38 return_status_history`) | **Task nguồn**: `T00`
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Chốt `DEC-01..DEC-26`; bao gồm chuyển đổi triển khai Vercel Full-Stack + Supabase `LUCID`, ví voucher `#39 user_saved_vouchers` và chính sách hậu kiểm bảo mật/upload `DEC-26`) | **Task nguồn**: `T00`, `T30`, `T32–T40`
 > **Nguồn sự thật**: [AGENTS.md](../AGENTS.md) và [docs/SRS.md](SRS.md).
 
 ---
@@ -226,7 +226,7 @@
   - Database: **Neon** (Free Postgres tier có SSL & branching) — phương án dự phòng: **Supabase Postgres** (Free tier).
   - Ảnh: **Cloudinary** (Free tier).
 - **Rà soát `T30` (2026-12-02)**. Đã kiểm tra điều khoản và hạn mức các gói demo. PostgreSQL yêu cầu TLS có xác thực chứng chỉ và API kết nối bằng role `lucid_app`. Bản phát hành `477bae4` đã lên `origin/main`. Còn xác thực tài khoản cloud để triển khai. [DEPLOYMENT.md](DEPLOYMENT.md)
-- **Import Git trên Vercel**. Đối tượng cấu hình xuất ra chứa fallback SPA có thể đọc tĩnh. Khi build thực thi cấu hình, thêm rewrite tới `LUCID_API_ORIGIN` ở đầu danh sách để API cùng origin được ưu tiên. [Kiểm thử cấu hình](TEST_REPORT.md#kiểm-tra-hồi-quy-vercel-import)
+- **Chuyển đổi Production (`2026-12-03` — Yêu cầu mục #10 của Project Owner)**: Đã chuyển nền tảng triển khai chính thức sang **Vercel Full-Stack** (`https://lucid-fashion-boutique.vercel.app`, root `vercel.json` + `api/index.mjs` tại region `sin1`, Node `24.x`) kết nối **Supabase PostgreSQL 17.12** (Organization `LUCID`, project `pedlnlxjntiyilhfaium`, role hạn quyền `lucid_vercel`) và **Vercel Blob** (`STORAGE_DRIVER=vercel-blob`, store `lucid-product-uploads`). Cấu hình Netlify (`netlify.toml`) và Render/Cloudinary (`render.yaml`, `frontend/vercel.js`) được giữ lại như phương án dự phòng tương thích. Xem [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ---
 
@@ -267,15 +267,23 @@
 | `DEC-19` | Định nghĩa Báo cáo | Múi giờ `Asia/Ho_Chi_Minh`, ghi nhận khi `DELIVERED/COMPLETED + COD COLLECTED`, tách ship, refund theo ngày hoàn, COGS tính cả quà & chỉ đảo hàng restock | `CONFIRMED` (`2026-12-02`) |
 | `DEC-20` | Auth JWT / Cookie / CSRF | Access (30p) + Refresh (7d) HttpOnly Cookie + CSRF Double-Submit + `token_version` thu hồi tức thì + bcrypt rounds 12 | `CONFIRMED` (`2026-12-02`) |
 | `DEC-21` | DB local & Lưu trữ ảnh | **Hỗ trợ cả 2**: cài trực tiếp PostgreSQL 16/17 + pgAdmin 4 cho đồ án CSDL, kèm sẵn `docker-compose.yml` dự phòng; ảnh local dev → Cloudinary prod qua adapter | `CONFIRMED` (`2026-12-02`) |
-| `DEC-22` | Hosting online | Vercel + Render + Neon + Cloudinary, gói miễn phí cho bản demo | `CONFIRMED` (`2026-12-02`) |
-| `DEC-23` | Điều chỉnh 36 bảng nền | Giữ 36 bảng cốt lõi + `#37 schema_migrations` + `#38 return_status_history` và các cột audit/idempotency/phân bổ đã chốt tại `T02` | `CONFIRMED` (`2026-12-02`) |
-| `DEC-24` | Phiên bản Node.js local | Test trên Node `v26.13.0` ở `T03`, dự phòng chuyển Node 22 LTS qua `nvm-windows` nếu native addon lỗi | `CONFIRMED` (`2026-12-02`) |
-| `DEC-25` | Chế độ Full Autonomous Development | Project Owner ủy quyền tự lập kế hoạch, tự khởi động dịch vụ local, tự triển khai, tự kiểm thử, tự review/sửa lỗi và tự chuyển task `T03 → T31` mà không dừng chờ phê duyệt từng bước; giữ nguyên 100% quy tắc nghiệp vụ SRS, bảo mật, toàn vẹn dữ liệu và kiểm thử thực | `CONFIRMED` (`2026-12-02`) |
+| `DEC-22` | Hosting online | **Vercel Full-Stack** (`sin1`, `vercel.json` + `api/index.mjs`) + **Supabase PostgreSQL** (`LUCID`) + **Vercel Blob** (thay thế Netlify từ `2026-12-03`; giữ Render/Netlify làm dự phòng) | `CONFIRMED` (`2026-12-03`) |
+| `DEC-23` | Mở rộng 36 bảng nền | Giữ trọn 36 bảng cốt lõi + `#37 schema_migrations` + `#38 return_status_history` (`Gate 2`) + `#39 user_saved_vouchers` (`010`, ví voucher khách hàng) + `uq_product_images_one_primary` (`011`, `T35`) | `CONFIRMED` (`2026-12-03`) |
+| `DEC-24` | Phiên bản Node.js local | Test trên Node `v26.13.0` (`bcryptjs` pure JS không phụ thuộc native addon), tương thích Node 22/24 LTS | `CONFIRMED` (`2026-12-02`) |
+| `DEC-25` | Chế độ Full Autonomous Development | Project Owner ủy quyền tự lập kế hoạch, tự khởi động dịch vụ local, tự triển khai, tự kiểm thử, tự review/sửa lỗi và tự chuyển task `T03 → T31` và hậu kiểm `T32 → T41` mà không dừng chờ phê duyệt từng bước; giữ nguyên 100% quy tắc nghiệp vụ SRS, bảo mật, toàn vẹn dữ liệu và kiểm thử thực | `CONFIRMED` (`2026-12-03`) |
+| `DEC-26` | Chính sách Hậu kiểm Bảo mật, Phiên, Báo cáo & Upload (`T32–T33`) | Password hash `lucid-sha256-bcrypt-v1:` bảo toàn đủ 8–128 ký tự UTF-8; Double-Submit CSRF + rate limit 60 req/15p/IP cho `/auth/refresh`; khôi phục phiên single-flight; kiểm ngày lịch dương thực trên 7 báo cáo (`400`); decode & re-encode ảnh tĩnh qua `sharp` | `CONFIRMED` (`2026-12-03`) |
 
+---
 
-### DEC-25 ? Post-audit password, session and upload policy (2026-12-03)
-- New customer/staff/seed/password-change hashes use `lucid-sha256-bcrypt-v1:` + bcrypt cost 12 of domain-separated SHA-256 UTF-8 digest encoded as base64 (44 bytes). Complete 8?128 JS string code units are preserved, including Unicode and bytes beyond 72. No algorithm or DB replacement.
-- Existing raw bcrypt hashes remain verifiable for inputs <=72 UTF-8 bytes. Ambiguous legacy inputs >72 bytes return explicit `LEGACY_PASSWORD_RECOVERY_REQUIRED`; their original suffix is mathematically unrecoverable. No silent truncation, automatic credential rewrite or production data changes. Such accounts require an operator-assisted credential recovery outside this automated run. There is no public reset-password feature in the SRS.
-- Cookie refresh requires Double-Submit CSRF and has a separate 60 requests/15 minutes/IP in-memory limiter. JSON token clients retain the existing non-cookie flow. CORS allowlist is unchanged. Initial session restoration keeps auth loading until the single shared refresh attempt completes.
-- Report date filters use real calendar dates `YYYY-MM-DD`, inclusive and from <= to, interpreted in existing reporting timezone Asia/Ho_Chi_Minh. Month-only filters now return 400 instead of leaking to SQL.
-- Upload: decode and re-encode static JPEG/PNG/WebP via Sharp before storage; <=5 MiB input/output, <=16 million pixels, <=8192 pixels/side. No storage call for invalid images. Provider adapters remain intact. Reference: https://sharp.pixelplumbing.com/api-constructor/ ; bcrypt limit: https://github.com/dcodeIO/bcrypt.js/ .
+### `DEC-26` — Chính sách Hậu kiểm Mật khẩu, Khôi phục Phiên, Ngày Báo cáo & Upload Ảnh (`2026-12-03`)
+- **Trạng thái**: `CONFIRMED (T32–T33 — 2026-12-03)`
+- **Mật khẩu & Giới hạn 72 byte của bcrypt**:
+  - Toàn bộ hash mới (đăng ký khách, tạo nhân viên, seed, đổi mật khẩu) sử dụng định dạng có phiên bản `lucid-sha256-bcrypt-v1:` + `bcrypt` cost 12 trên digest SHA-256 UTF-8 phân tách miền mã hóa Base64 (44 byte). Bảo toàn đầy đủ mật khẩu 8–128 ký tự (bao gồm tiếng Việt/Unicode và byte vượt quá 72 byte) mà không thay DB hay hạ cấp thuật toán.
+  - Hash bcrypt thuần cũ vẫn xác thực bình thường với mật khẩu `<= 72` byte UTF-8. Mật khẩu cũ mơ hồ `> 72` byte UTF-8 trả mã lỗi tường minh `LEGACY_PASSWORD_RECOVERY_REQUIRED` (không cắt thầm lặng, không tự ghi đè dữ liệu production; yêu cầu quy trình khôi phục có sự hỗ trợ của quản trị viên vì SRS không có luồng quên mật khẩu công khai).
+- **Khôi phục phiên & Bảo vệ `/auth/refresh`**:
+  - `POST /api/v1/auth/refresh` khi dùng Cookie bắt buộc kiểm Double-Submit CSRF (`X-CSRF-Token`) và áp dụng bộ giới hạn tần suất riêng (`60` request / 15 phút / IP trong bộ nhớ tiến trình). Client dùng JSON token vẫn giữ nguyên luồng không cookie; CORS allowlist không đổi.
+  - `AuthContext` giữ trạng thái đang tải cho tới khi 1 lần gọi `restoreSession()` dùng chung (`single-flight`) hoàn tất, tránh chuyển hướng sớm về `/login` hoặc lặp vô hạn.
+- **Bộ lọc ngày báo cáo (`shared/dateRange.js`)**:
+  - Mọi endpoint `/api/v1/admin/reports/*` chỉ chấp nhận ngày lịch dương thực `YYYY-MM-DD` (bao gồm kiểm tra năm nhuận) với `from <= to`, diễn giải theo múi giờ `Asia/Ho_Chi_Minh`. Ngày không tồn tại (vd `2026-02-30`), chuỗi sai định dạng (vd `2026-12`) hoặc `from > to` đều trả `HTTP 400` trước khi chạm SQL.
+- **Upload & Decode Ảnh thực (`sharp`)**:
+  - Mọi ảnh upload đều được decode và tái mã hóa tĩnh JPEG/PNG/WebP qua `sharp` trước khi ghi vào `StorageAdapter`; giới hạn `<= 5 MiB` đầu vào/đầu ra, `<= 16 triệu` pixel, `<= 8192 px/cạnh`. Ảnh giả/cắt cụt (vd 12 byte header giả) bị từ chối với `HTTP 400` và không gọi storage. Tham khảo: [Sharp API](https://sharp.pixelplumbing.com/api-constructor/), [bcrypt 72-byte limit](https://github.com/dcodeIO/bcrypt.js/).
