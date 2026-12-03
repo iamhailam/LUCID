@@ -8,9 +8,9 @@
 
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
-| **Giai đoạn hiện tại** | **Giai đoạn 6 — Post-Audit Remediation `T32–T41`** (`T00–T31` & Gate 1–6 đã `DONE`; `T32–T40 DONE` cục bộ; đang chạy `T41`) |
-| **Task gần nhất** | `2026-12-03` — Hoàn tất **`T40` (Đồng bộ toàn diện DB Docs 39 bảng, OpenAPI 121 ops & tài liệu dự án)** |
-| **Số task `DONE`** | **`41 / 42`** (`T00–T31` = `32/32 DONE`, `T32–T40` = `9/10 DONE` cục bộ; còn `T41 IN_PROGRESS`; không chạy `T42`) |
+| **Giai đoạn hiện tại** | **HOÀN TẤT TOÀN BỘ (`T00–T31` & Post-Audit `T32–T41`)** — Independent Final Audit **`PASS`** |
+| **Task gần nhất** | `2026-12-03` — Hoàn tất **`T41` (Independent Final Audit, khắc phục `H-01`/`M-01..M-03`/`L-01..L-05`, hồi quy 114/114 tests PASS & chốt báo cáo nghiệm thu)** |
+| **Số task `DONE`** | **`42 / 42`** (`T00–T31` = `32/32 DONE`, `T32–T41` = `10/10 DONE` cục bộ; không thực hiện `T42` theo đúng yêu cầu) |
 | **Blocker hiện tại** | **Không có** (chỉ giữ thay đổi `T32–T41` ở local theo đúng ủy quyền — không push/deploy production) |
 | **URL Production HTTPS** | **`https://lucid-fashion-boutique.vercel.app`** (Vercel `sin1` · Vercel Blob `lucid-product-uploads` · Supabase `LUCID` `ap-southeast-1` — hiện chạy bản `87c5d19` trước đợt vá cục bộ `T32–T41`) |
 
@@ -240,4 +240,9 @@ Theo yêu cầu mới của Project Owner, mở lại giai đoạn hoàn thiện
 - **Commit `8705ddd` (`T38`)**: Fresh migration `11/11` + idempotent rerun, kiểm chứng exact catalog (`39` bảng, `10` views, `15` functions, `8` procedures, `25` triggers, `98` indexes, `258` constraints), `0` vi phạm trên 15 bất biến toàn vẹn, thêm test hủy đơn đồng thời (`[200, 409]`), diễn tập `pg_dump -Fc` / `pg_restore --no-owner` (`0` sai khác trên 39/39 bảng) và cập nhật `database/README.md`.
 - **Commit `14b4710` (`T39`)**: Load test cục bộ 8 kịch bản (`818` reqs, `0.00%` 5xx, P95 `20.60–108.95ms`, tranh chấp 8 khách/3 tồn = `3 × 201` + `5 × 409`, `0` oversell) + `EXPLAIN ANALYZE` (`0.049–0.429ms`) trong [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md); bổ sung test cấu hình Vercel/Netlify (`frontend/tests/vercel.test.js` 9/9, `backend/tests/deployment_config.test.js` 4/4); read-only HTTPS smoke test (`GET` 6/6 paths `200 OK`) trên Vercel & Netlify.
 - **T40 (`2026-12-03`)**: Đồng bộ 39 bảng + 11 migrations (`ERD.md`, `DATA_DICTIONARY.md`, `NORMALIZATION.md`, `README.md`), đồng bộ 100% 121 Express routes vào `docs/openapi.yaml` (`97` paths, `121` ops, `282` `$ref`, `0` missing/extra/broken, strict `js-yaml` parse `OK`), chốt `DEC-26` (gỡ trùng `DEC-25`), đồng bộ trạng thái `TASKS.md`, `PLAN.md`, `DEPLOYMENT.md`, `KNOWN_LIMITATIONS.md`, `REMEDIATION.md`.
-- **Bước tiếp theo**: Chạy **`T41` — Independent Final Audit** (hồi quy toàn hệ thống sau mọi chỉnh sửa cuối, review độc lập bằng subagent, cập nhật `traceability.md`, `TEST_REPORT.md`, `FINAL_REPORT.md`).
+- **T41 (`2026-12-03` — `DONE`, Independent Gate `PASS`)**:
+  - Subagent `Independent QA & Code Auditor` rà soát độc lập toàn bộ `git diff checkpoint/pre-remediation-f962ae0..HEAD` & 15 mục hậu kiểm; đợt 1 phát hiện **0 Critical, 1 High (`H-01`), 3 Medium (`M-01..M-03`), 5 Low (`L-01..L-05`)**.
+  - Đã sửa triệt để 9/9 phát hiện (gắn `${where}`/`params` cho 3 danh sách kho `inventory.service.js`; bảo toàn SKU khi chuyển `PERCENTAGE ↔ FLASH_SALE` & chặn `voucherCode` sai loại ở `promotions.service.js`; đặt validate ngày báo cáo sau `authenticate`/`requireRoles`; áp dụng `shared/dateRange.js` cho `/admin/orders` + map PG `22008 → 400`; cho phép xóa trắng trường tùy chọn Brand/Supplier; sửa dropdown trạng thái & `checkedAt` ở `AdminInventoryPages.jsx`; dọn state `logout()` trong `finally`; thêm `"sharp"` vào `netlify.toml`; sửa 5 tên file migration & chi tiết `openapi.yaml`/docs).
+  - Chạy lại toàn bộ hồi quy sau sửa cuối: `npm run lint` (`0` lỗi), `backend` Vitest **78/78 PASS** (`13` suites, `41.51s`), `frontend` Vitest **20/20 PASS** (`5` suites, `311ms`), `npm run build` (`2,838` modules, `841ms`), `npm run test:e2e` **16/16 PASS** (`1.9m` trên `lucid_e2e`), `npm audit --omit=dev` (`0` vuln), secret scan (`0` hits), `SwaggerParser.validate('docs/openapi.yaml')` **PASS** (`121/121` routes).
+  - Independent Auditor tái kiểm và chốt **`Gate Verdict: PASS`** (`0` Critical/High/Medium). Cập nhật hoàn chỉnh `docs/traceability.md`, `docs/TEST_REPORT.md`, `docs/FINAL_REPORT.md`, `docs/TASKS.md`, `docs/REMEDIATION.md`, `docs/PROGRESS.md`.
+- **Trạng thái bàn giao**: Sẵn sàng để Project Owner kiểm duyệt cục bộ và quyết định thời điểm áp dụng `011_product_image_primary.sql` + `git push` phát hành lên Vercel/Supabase production.

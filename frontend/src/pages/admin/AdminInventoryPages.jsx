@@ -341,7 +341,7 @@ export function AdminStockReceiptsPage() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
-        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="APPROVED">Đã duyệt</option></Select>
+        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="CANCELLED">Đã hủy</option></Select>
       </div>
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
@@ -604,7 +604,7 @@ export function AdminStockIssuesPage() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
-        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="APPROVED">Đã duyệt</option></Select>
+        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="CANCELLED">Đã hủy</option></Select>
       </div>
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
@@ -797,7 +797,7 @@ export function AdminStockChecksPage() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
-        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="APPROVED">Đã duyệt</option></Select>
+        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="APPROVED">Đã duyệt</option><option value="CANCELLED">Đã hủy</option></Select>
       </div>
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
@@ -822,7 +822,7 @@ export function AdminStockChecksPage() {
                   <td className="px-4 py-3">
                     <StatusBadge status={c.status} />
                   </td>
-                  <td className="px-4 py-3 text-muted-strong">{formatDateTime(c.approvedAt || c.createdAt)}</td>
+                  <td className="px-4 py-3 text-muted-strong">{formatDateTime(c.approvedAt || c.checkedAt)}</td>
                   <td className="px-4 py-3 text-right">
                     {c.status === 'DRAFT' && (
                       <Button size="xs" onClick={() => setConfirmApproveId(c.checkId)}>

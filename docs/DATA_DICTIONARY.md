@@ -14,10 +14,10 @@
 
 1. `schema_migrations` *(kỹ thuật — quản lý bởi `backend/src/db/migrate.js`)*
 2. `001_init_users_catalog.sql`: `roles` → `users` → `user_roles` → `addresses` → `categories` → `brands` → `products` → `colors` → `sizes` → `product_variants` → `product_images` → `wishlists`
-3. `002_init_inventory_promotions.sql`: `suppliers` → `inventory` → `promotions` → `promotion_products` → `vouchers` → `promotion_gifts`
-4. `003_init_shopping_orders.sql`: `carts` → `cart_items` → `orders` → `order_items` → `order_status_history` → `payments` → `promotion_usages`
-5. `004_init_returns_reviews_stock_docs.sql`: `returns` → `return_items` → `refunds` → `reviews` → `return_status_history` + `ALTER TABLE orders ADD CONSTRAINT fk_orders_source_return` + `stock_receipts` → `stock_receipt_items` → `stock_issues` → `stock_issue_items` → `stock_checks` → `stock_check_items` → `stock_movements`
-6. `005_indexes_and_timestamps.sql` → `009_views.sql`: 24 index ban đầu, 19 timestamp triggers, 8 domain functions, 8 stored procedures, 6 nhóm triggers nghiệp vụ, 10 views báo cáo & vận hành
+3. `002_inventory_base_and_promotions.sql`: `suppliers` → `inventory` → `promotions` → `promotion_products` → `vouchers` → `promotion_gifts`
+4. `003_carts_orders_payments_usages.sql`: `carts` → `cart_items` → `orders` → `order_items` → `order_status_history` → `payments` → `promotion_usages`
+5. `004_returns_refunds_reviews_and_stock_docs.sql`: `returns` → `return_items` → `refunds` → `reviews` → `return_status_history` + `ALTER TABLE orders ADD CONSTRAINT fk_orders_source_return` + `stock_receipts` → `stock_receipt_items` → `stock_issues` → `stock_issue_items` → `stock_checks` → `stock_check_items` → `stock_movements`
+6. `005_indexes_and_timestamp_triggers.sql` → `009_sql_views.sql` (`006_sql_functions.sql`, `007_sql_procedures.sql`, `008_sql_triggers.sql`): 24 index ban đầu, 19 timestamp triggers, 8 domain functions, 8 stored procedures, 6 nhóm triggers nghiệp vụ, 10 views báo cáo & vận hành
 7. `010_user_saved_vouchers.sql`: `#39 user_saved_vouchers` + `idx_user_saved_vouchers_voucher_id`
 8. `011_product_image_primary.sql`: chuẩn hóa gallery hiện có + partial unique index `uq_product_images_one_primary` trên `product_images(product_id) WHERE is_primary`
 
@@ -142,7 +142,7 @@
 | `image_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
 | `product_id` | `BIGINT` | `NOT NULL` | — | `FK → products(product_id) ON DELETE CASCADE` |
 | `variant_id` | `BIGINT` | `NULL` | — | Composite `FK (product_id, variant_id) → product_variants(product_id, variant_id) ON DELETE SET NULL` *(đảm bảo ảnh gắn biến thể luôn thuộc đúng sản phẩm!)* |
-| `image_url` | `TEXT` | `NOT NULL` | — | URL/path từ `StorageAdapter` (local `/uploads/...`, Vercel Blob / Netlify Blobs qua `/api/v1/uploads/:key`, Cloudinary HTTPS hoặc ảnh catalog hợp lệ); mọi ảnh upload đều được decode & tái mã hóa tĩnh qua `sharp` (`T33`) |
+| `image_url` | `TEXT` | `NOT NULL` | — | URL/path từ `StorageAdapter` (local `/uploads/...`, Vercel Blob HTTPS URL trực tiếp, Netlify Blobs qua `/api/v1/uploads/:key`, Supabase Storage/Cloudinary HTTPS hoặc ảnh catalog hợp lệ); mọi ảnh upload đều được decode & tái mã hóa tĩnh qua `sharp` (`T33`) |
 | `alt_text` | `VARCHAR(255)` | `NULL` | — | Văn bản thay thế cho accessibility |
 | `sort_order` | `INTEGER` | `NOT NULL` | `0` | Thứ tự gallery |
 | `is_primary` | `BOOLEAN` | `NOT NULL` | `FALSE` | Ảnh đại diện chính của sản phẩm; bảo vệ ở tầng DB bằng Partial Unique Index `uq_product_images_one_primary ON product_images(product_id) WHERE is_primary` (`011_product_image_primary.sql`) |
@@ -531,7 +531,7 @@
 | `checksum` | `VARCHAR(64)` | `NOT NULL` | — | SHA-256 kiểm tra file migration không bị sửa ngầm sau khi đã áp dụng |
 | `applied_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm chạy migration thành công |
 
-### `#38` `return_status_history` *(Bảng lịch sử đổi trả — `004_init_returns_reviews_stock_docs.sql`, đã duyệt tại Gate 2)*
+### `#38` `return_status_history` *(Bảng lịch sử đổi trả — `004_returns_refunds_reviews_and_stock_docs.sql`, đã duyệt tại Gate 2)*
 | Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
 | --- | --- | :---: | --- | --- |
 | `history_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |

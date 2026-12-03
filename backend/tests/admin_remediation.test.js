@@ -38,6 +38,18 @@ describe('T34 Admin CRUD and historical safety',()=>{
     try {
       const edit=await call('admin','patch',`/admin/${endpoint}/${id}`,{...patch,status:'INACTIVE'});expect(edit.status).toBe(200);
       const list=await call('admin','get',`/admin/${endpoint}`);expect(list.body.data.find(v=>v[idKey]===id)).toMatchObject({...patch,status:'INACTIVE'});
+      if (endpoint === 'brands') {
+        const cleared = await call('admin', 'patch', `/admin/brands/${id}`, { description: null });
+        expect(cleared.status).toBe(200);
+        expect(cleared.body.description).toBeNull();
+      }
+      if (endpoint === 'suppliers') {
+        const cleared = await call('admin', 'patch', `/admin/suppliers/${id}`, { phone: null, email: null, address: null });
+        expect(cleared.status).toBe(200);
+        expect(cleared.body.phone).toBeNull();
+        expect(cleared.body.email).toBeNull();
+        expect(cleared.body.address).toBeNull();
+      }
       expect((await call('admin','patch',`/admin/${endpoint}/${id}`,{name:' '})).status).toBe(400);
       expect((await call('customer1','patch',`/admin/${endpoint}/${id}`,patch)).status).toBe(403);
       expect((await call('orders','patch',`/admin/${endpoint}/${id}`,patch)).status).toBe(403);
@@ -78,5 +90,26 @@ describe('T34 Admin CRUD and historical safety',()=>{
     expect((await call('promo','patch',`/admin/promotions/${used.promotion_id}`,{discountValue:'9'})).status).toBe(409);
     expect((await call('promo','patch',`/admin/promotions/${used.promotion_id}`,{products:[]})).status).toBe(409);
     expect((await pool.query('SELECT order_item_id,unit_price,line_total,discount_amount FROM order_items ORDER BY order_item_id')).rows).toEqual(snapshots);
+  });
+  it('preserves SKUs when switching PERCENTAGE <-> FLASH_SALE without products and rejects voucherCode on non-VOUCHER', async () => {
+    const variantId = (await pool.query('SELECT variant_id FROM product_variants ORDER BY variant_id LIMIT 1')).rows[0].variant_id;
+    const created = await call('promo', 'post', '/admin/promotions', {
+      name: `Switch Type ${stamp}`,
+      type: 'PERCENTAGE',
+      discountType: 'PERCENT',
+      discountValue: '15',
+      startAt: new Date(Date.now() - 86400000).toISOString(),
+      endAt: new Date(Date.now() + 86400000).toISOString(),
+      products: [{ variantId, quantityLimit: 10 }],
+    });
+    expect(created.status).toBe(201);
+    const id = created.body.promotionId;
+    const switched = await call('promo', 'patch', `/admin/promotions/${id}`, { type: 'FLASH_SALE' });
+    expect(switched.status).toBe(200);
+    expect(switched.body.type).toBe('FLASH_SALE');
+    expect(switched.body.products).toHaveLength(1);
+    expect(switched.body.products[0].variantId).toBe(variantId);
+    const badVoucher = await call('promo', 'patch', `/admin/promotions/${id}`, { voucherCode: `BAD${stamp}` });
+    expect(badVoucher.status).toBe(400);
   });
 });

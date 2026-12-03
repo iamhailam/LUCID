@@ -217,23 +217,60 @@ export async function updatePromotion(promotionId, input) {
       client.query('SELECT variant_id AS "variantId", quantity_limit AS "quantityLimit" FROM promotion_products WHERE promotion_id=$1', [promotionId]),
       client.query('SELECT buy_variant_id AS "buyVariantId", gift_variant_id AS "giftVariantId", buy_qty AS "buyQty", gift_qty AS "giftQty" FROM promotion_gifts WHERE promotion_id=$1', [promotionId]),
     ]);
-    validatePromotionBusinessRules({type:cur.type,discountType:cur.discount_type,discountValue:cur.discount_value,startAt:cur.start_at,endAt:cur.end_at,products:products.rows,gifts:gifts.rows,...input});
-    if (input.products !== undefined || (input.type && input.type !== cur.type)) {
-      await client.query('DELETE FROM promotion_products WHERE promotion_id=$1', [promotionId]);
-      for (const item of input.products || []) await client.query('INSERT INTO promotion_products(promotion_id,variant_id,quantity_limit) VALUES($1,$2,$3)',[promotionId,item.variantId,item.quantityLimit ?? null]);
+    const nextType = input.type || cur.type;
+    if (input.voucherCode && nextType !== 'VOUCHER') {
+      throw AppError.badRequest('VOUCHER_CODE_NOT_ALLOWED', 'Chỉ chương trình loại VOUCHER mới được cấu hình mã voucher.');
     }
-    if (input.gifts !== undefined || (input.type && input.type !== cur.type)) {
+    validatePromotionBusinessRules({
+      type: cur.type,
+      discountType: cur.discount_type,
+      discountValue: cur.discount_value,
+      startAt: cur.start_at,
+      endAt: cur.end_at,
+      products: products.rows,
+      gifts: gifts.rows,
+      ...input,
+    });
+    if (input.products !== undefined || !['PERCENTAGE', 'FLASH_SALE'].includes(nextType)) {
+      await client.query('DELETE FROM promotion_products WHERE promotion_id=$1', [promotionId]);
+      if (['PERCENTAGE', 'FLASH_SALE'].includes(nextType)) {
+        for (const item of input.products || []) {
+          await client.query(
+            'INSERT INTO promotion_products(promotion_id,variant_id,quantity_limit) VALUES($1,$2,$3)',
+            [promotionId, item.variantId, item.quantityLimit ?? null]
+          );
+        }
+      }
+    }
+    if (input.gifts !== undefined || nextType !== 'BUY_X_GET_Y') {
       await client.query('DELETE FROM promotion_gifts WHERE promotion_id=$1', [promotionId]);
-      for (const item of input.gifts || []) await client.query('INSERT INTO promotion_gifts(promotion_id,buy_variant_id,gift_variant_id,buy_qty,gift_qty,max_gift_per_order) VALUES($1,$2,$3,$4,$5,$6)',[promotionId,item.buyVariantId,item.giftVariantId,item.buyQty,item.giftQty,item.maxGiftPerOrder ?? null]);
+      if (nextType === 'BUY_X_GET_Y') {
+        for (const item of input.gifts || []) {
+          await client.query(
+            'INSERT INTO promotion_gifts(promotion_id,buy_variant_id,gift_variant_id,buy_qty,gift_qty,max_gift_per_order) VALUES($1,$2,$3,$4,$5,$6)',
+            [promotionId, item.buyVariantId, item.giftVariantId, item.buyQty, item.giftQty, item.maxGiftPerOrder ?? null]
+          );
+        }
+      }
     }
     if (input.type && input.type !== cur.type && cur.type === 'VOUCHER') {
-      const voucher = await client.query('SELECT 1 FROM vouchers WHERE promotion_id=$1 LIMIT 1',[promotionId]);
-      if(voucher.rowCount) throw AppError.conflict('PROMOTION_VOUCHER_TYPE_LOCKED','Chương trình đã phát hành mã voucher, không thể đổi loại.');
+      const voucher = await client.query('SELECT 1 FROM vouchers WHERE promotion_id=$1 LIMIT 1', [promotionId]);
+      if (voucher.rowCount) {
+        throw AppError.conflict('PROMOTION_VOUCHER_TYPE_LOCKED', 'Chương trình đã phát hành mã voucher, không thể đổi loại.');
+      }
     }
     if (input.voucherCode) {
-      const voucher = await client.query('SELECT voucher_id FROM vouchers WHERE promotion_id=$1 ORDER BY voucher_id LIMIT 1',[promotionId]);
-      if(voucher.rowCount) await client.query('UPDATE vouchers SET code=$1 WHERE voucher_id=$2',[input.voucherCode.toUpperCase(),voucher.rows[0].voucher_id]);
-      else await client.query("INSERT INTO vouchers(promotion_id,code,status) VALUES($1,$2,'ACTIVE')",[promotionId,input.voucherCode.toUpperCase()]);
+      const voucher = await client.query('SELECT voucher_id FROM vouchers WHERE promotion_id=$1 ORDER BY voucher_id LIMIT 1', [promotionId]);
+      const nextUsageLimit = input.usageLimit !== undefined ? input.usageLimit : cur.usage_limit;
+      if (voucher.rowCount) {
+        await client.query('UPDATE vouchers SET code=$1 WHERE voucher_id=$2', [input.voucherCode.trim().toUpperCase(), voucher.rows[0].voucher_id]);
+      } else {
+        await client.query("INSERT INTO vouchers(promotion_id,code,status,usage_limit) VALUES($1,$2,'ACTIVE',$3)", [
+          promotionId,
+          input.voucherCode.trim().toUpperCase(),
+          nextUsageLimit ?? null,
+        ]);
+      }
     }
     await client.query('UPDATE promotions SET type=COALESCE($1,type), discount_type=COALESCE($2,discount_type) WHERE promotion_id=$3',[input.type ?? null,input.discountType ?? null,promotionId]);
 

@@ -35,15 +35,28 @@ export async function createSupplier({ name, phone = null, email = null, address
 }
 
 export async function updateSupplier(supplierId, input) {
+  const hasPhone = Object.prototype.hasOwnProperty.call(input, 'phone');
+  const hasEmail = Object.prototype.hasOwnProperty.call(input, 'email');
+  const hasAddress = Object.prototype.hasOwnProperty.call(input, 'address');
   const res = await pool.query(
     `UPDATE suppliers
      SET name = COALESCE($1, name),
-         phone = COALESCE($2, phone),
-         email = COALESCE($3, email),
-         address = COALESCE($4, address),
-         status = COALESCE($5, status)
-     WHERE supplier_id = $6 RETURNING *`,
-    [input.name?.trim() ?? null, input.phone ?? null, input.email ?? null, input.address ?? null, input.status ?? null, supplierId]
+         phone = CASE WHEN $2::boolean THEN $3 ELSE phone END,
+         email = CASE WHEN $4::boolean THEN $5 ELSE email END,
+         address = CASE WHEN $6::boolean THEN $7 ELSE address END,
+         status = COALESCE($8, status)
+     WHERE supplier_id = $9 RETURNING *`,
+    [
+      input.name?.trim() ?? null,
+      hasPhone,
+      input.phone ?? null,
+      hasEmail,
+      input.email ?? null,
+      hasAddress,
+      input.address ?? null,
+      input.status ?? null,
+      supplierId,
+    ]
   );
   if (res.rowCount === 0) throw AppError.notFound('SUPPLIER_NOT_FOUND', 'Nhà cung cấp không tồn tại.');
   const r = res.rows[0];
@@ -208,8 +221,9 @@ export async function listStockReceipts({ page, limit, offset, search, status })
      FROM stock_receipts sr
      JOIN suppliers s ON s.supplier_id = sr.supplier_id
      JOIN users u ON u.user_id = sr.created_by
-     ORDER BY sr.receipt_id DESC LIMIT $1 OFFSET $2`,
-    [limit, offset]
+     ${where}
+     ORDER BY sr.receipt_id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
   );
   return formatPaginated(
     res.rows.map((r) => ({
@@ -344,8 +358,9 @@ export async function listStockIssues({ page, limit, offset, search, status }) {
      FROM stock_issues si
      JOIN users u ON u.user_id = si.created_by
      LEFT JOIN orders o ON o.order_id = si.order_id
-     ORDER BY si.issue_id DESC LIMIT $1 OFFSET $2`,
-    [limit, offset]
+     ${where}
+     ORDER BY si.issue_id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
   );
   return formatPaginated(
     res.rows.map((r) => ({
@@ -445,8 +460,9 @@ export async function listStockChecks({ page, limit, offset, search, status }) {
      FROM stock_checks sc
      JOIN users u ON u.user_id = sc.created_by
      LEFT JOIN users u2 ON u2.user_id = sc.approved_by
-     ORDER BY sc.check_id DESC LIMIT $1 OFFSET $2`,
-    [limit, offset]
+     ${where}
+     ORDER BY sc.check_id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
   );
   return formatPaginated(
     res.rows.map((r) => ({

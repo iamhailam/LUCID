@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { dateRangeError } from '../../../../shared/dateRange.js';
 import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
 import { bigIntIdSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
 import { parsePagination } from '../../utils/pagination.js';
@@ -83,20 +84,25 @@ export function createOrdersRouter() {
     authenticate,
     requireRoles(...ORDER_READ_ROLES),
     validate({
-      query: z.object({
-        status: z.string().max(40).optional(),
-        search: z.string().max(120).optional(),
-        from: z
-          .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal('')])
-          .optional()
-          .transform((v) => (v ? v : undefined)),
-        to: z
-          .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal('')])
-          .optional()
-          .transform((v) => (v ? v : undefined)),
-        page: z.string().optional(),
-        limit: z.string().optional(),
-      }),
+      query: z
+        .object({
+          status: z.string().max(40).optional(),
+          search: z.string().max(120).optional(),
+          from: z
+            .union([z.string().refine((v) => !dateRangeError(v, null), 'Ngày bắt đầu không hợp lệ (YYYY-MM-DD).'), z.literal('')])
+            .optional()
+            .transform((v) => (v ? v : undefined)),
+          to: z
+            .union([z.string().refine((v) => !dateRangeError(v, null), 'Ngày kết thúc không hợp lệ (YYYY-MM-DD).'), z.literal('')])
+            .optional()
+            .transform((v) => (v ? v : undefined)),
+          page: z.string().optional(),
+          limit: z.string().optional(),
+        })
+        .refine((q) => !dateRangeError(q.from || null, q.to || null), {
+          message: 'Khoảng ngày không hợp lệ: ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',
+          path: ['from'],
+        }),
     }),
     async (req, res) => {
       const pg = parsePagination(req.query);

@@ -2,7 +2,7 @@
 
 > **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03.
 > - **Giai đoạn chính `T00–T31` (`32 / 32`) & 6 Gates**: Hoàn tất `DONE`. Bản production hiện chạy tại `https://lucid-fashion-boutique.vercel.app` (Vercel Full-Stack `sin1` + Vercel Blob + Supabase PostgreSQL `LUCID`).
-> - **Giai đoạn hậu kiểm & hoàn thiện sản phẩm `T32–T41`**: `T32–T40` đã `DONE` trên nhánh `main` cục bộ (từ checkpoint `checkpoint/pre-remediation-f962ae0`, **chưa push/deploy production** theo đúng phạm vi ủy quyền); `T41` (Independent Final Audit) đang triển khai (`IN_PROGRESS`). Không thực hiện `T42`.
+> - **Giai đoạn hậu kiểm & hoàn thiện sản phẩm `T32–T41`**: Toàn bộ `T32–T41` (`10 / 10`) đã hoàn tất **`DONE`** trên nhánh `main` cục bộ (từ checkpoint `checkpoint/pre-remediation-f962ae0`, **chưa push/deploy production** theo đúng phạm vi ủy quyền; Independent Final Audit đạt **`PASS`**). Không thực hiện `T42`.
 > **Quy ước trạng thái**:
 > - `TODO`: Chưa bắt đầu (chờ hoàn tất phụ thuộc và được Project Owner giao task).
 > - `IN_PROGRESS`: Đang triển khai.
@@ -70,7 +70,7 @@
 | `T38` | Migration từ sạch (`001–011`), toàn vẹn 15 bất biến, concurrency & `pg_dump/pg_restore` | P6 · Post-Audit | `T37` | — | `DONE` |
 | `T39` | Tải cục bộ 8 kịch bản + `EXPLAIN ANALYZE`, test cấu hình deploy & live read-only smoke | P6 · Post-Audit | `T38` | — | `DONE` |
 | `T40` | Đồng bộ toàn diện DB Docs (39 bảng), OpenAPI (121 ops) & tài liệu quản trị | P6 · Post-Audit | `T39` | — | `DONE` |
-| `T41` | Independent Final Audit: hồi quy toàn hệ thống, review độc lập & báo cáo cuối | P6 · Post-Audit | `T40` | Final Audit | `IN_PROGRESS` |
+| `T41` | Independent Final Audit: hồi quy toàn hệ thống, review độc lập & báo cáo cuối | P6 · Post-Audit | `T40` | Final Audit | `DONE` |
 
 ---
 
@@ -320,7 +320,7 @@
 - [x] Đồng bộ 100% 121 Express routes vào `docs/openapi.yaml` (`97` paths, `121` ops, `282` `$ref`, `0` missing/extra/broken, strict `js-yaml` parse `OK`).
 - [x] Giải quyết mâu thuẫn `DEC-25/DEC-26`, bảng tổng quan vs chi tiết `TASKS.md`, cập nhật `PLAN.md`, `DEPLOYMENT.md`, `KNOWN_LIMITATIONS.md`, `REMEDIATION.md`, `PROGRESS.md`.
 
-#### `T41` — Independent Final Audit & Báo cáo Nghiệm thu Cuối (`IN_PROGRESS`)
-- [ ] Chạy toàn bộ hồi quy (lint, backend tests, frontend tests, build, Playwright E2E, `npm audit`, secret scan, OpenAPI validator) sau mọi chỉnh sửa cuối.
-- [ ] Thực hiện review độc lập bằng subagent QA/Auditor đối chiếu 15 lỗi audit ban đầu & `git diff checkpoint/pre-remediation-f962ae0..HEAD`.
-- [ ] Cập nhật `docs/traceability.md`, `docs/FINAL_REPORT.md`, `docs/TEST_REPORT.md`, `docs/TASKS.md`, `docs/REMEDIATION.md`, `docs/PROGRESS.md` và commit cục bộ sạch (không push).
+#### `T41` — Independent Final Audit & Báo cáo Nghiệm thu Cuối (`DONE`)
+- [x] Chạy lại toàn bộ hồi quy sau sửa lỗi cuối: `npm run lint` (PASS), `backend` Vitest **78/78 PASS** (13 suites trên `lucid_test`), `frontend` Vitest **20/20 PASS** (5 suites), `npm run build` (`841ms`), `npm run test:e2e` **16/16 PASS** (`1.9m` trên `lucid_e2e`), `npm audit --omit=dev` (`0` vuln), secret scan (`0` hits), `SwaggerParser.validate('docs/openapi.yaml')` (**121/121** routes PASS).
+- [x] Subagent `Independent QA & Code Auditor` rà soát độc lập `git diff checkpoint/pre-remediation-f962ae0..HEAD`, phát hiện `H-01`, `M-01..M-03`, `L-01..L-05` → sửa triệt để 9/9 mục kèm test hồi quy → tái kiểm chốt **`Gate Verdict: PASS`** (`0` Critical/High/Medium).
+- [x] Cập nhật hoàn chỉnh `docs/traceability.md`, `docs/TEST_REPORT.md`, `docs/FINAL_REPORT.md`, `docs/TASKS.md`, `docs/REMEDIATION.md`, `docs/PROGRESS.md` và tạo commit cục bộ sạch (không push/deploy, không T42).

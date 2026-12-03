@@ -12,8 +12,8 @@
 - **Tổng số bảng thực tế (`39 bảng`)**:
   - **36 bảng nghiệp vụ nền** giữ nguyên tên 100% theo `docs/SRS.md` §6–§7.
   - **3 bảng mở rộng đã áp dụng có giải trình** (theo `DEC-23` & yêu cầu ví voucher khách hàng):
-    1. `#37 schema_migrations` *(Bảng kỹ thuật — `001`)*: Theo dõi phiên bản & checksum SHA-256 để chạy migration idempotent.
-    2. `#38 return_status_history` *(Bảng lịch sử đổi trả — `004`, duyệt tại Gate 2)*: Lưu lịch sử mọi bước chuyển trạng thái đổi trả (`REQUESTED → APPROVED/REJECTED → RECEIVED → INSPECTED → RESOLVED`), tương xứng `order_status_history` theo gợi ý SRS §7.3.
+    1. `#37 schema_migrations` *(Bảng kỹ thuật — quản lý bởi `backend/src/db/migrate.js`)*: Theo dõi phiên bản & checksum SHA-256 để chạy migration idempotent.
+    2. `#38 return_status_history` *(Bảng lịch sử đổi trả — `004_returns_refunds_reviews_and_stock_docs.sql`, duyệt tại Gate 2)*: Lưu lịch sử mọi bước chuyển trạng thái đổi trả (`REQUESTED → APPROVED/REJECTED → RECEIVED → INSPECTED → RESOLVED`), tương xứng `order_status_history` theo gợi ý SRS §7.3.
     3. `#39 user_saved_vouchers` *(Ví voucher đã lưu của khách hàng — `010_user_saved_vouchers.sql`)*: Lưu danh sách voucher khách hàng đã lưu (`PRIMARY KEY (user_id, voucher_id)`, `saved_at`) để chọn trực tiếp từ combobox khi thanh toán.
 - **Số liệu kiểm chứng thực tế trên PostgreSQL (`T38`)**: **39 bảng**, **10 views**, **15 functions** (`8` domain + `7` trigger functions), **8 procedures**, **25 triggers** (`6` nhóm nghiệp vụ/audit + `19` timestamp `trg_update_timestamp`), **98 indexes** (bao gồm `uq_product_images_one_primary` từ `011_product_image_primary.sql`), **258 constraints** (`39 PK / 80 FK / 27 UNIQUE / 112 CHECK`), **11 migration files (`001–011`)**.
 - **Bổ sung cột thiết yếu trong 36 bảng nền** (chi tiết từng cột tại [DATA_DICTIONARY.md](DATA_DICTIONARY.md)):

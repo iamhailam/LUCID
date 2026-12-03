@@ -27,6 +27,18 @@ describe('T33 calendar dates and range validation',()=> {
       expect((await request(app).get(`/api/v1/admin/reports/${report}?${range}`).set('Authorization',`Bearer ${token}`)).status).toBe(200);
     }
   });
+  it('enforces auth/RBAC (401/403) before report date validation and validates /admin/orders calendar dates', async () => {
+    const unauth = await request(app).get('/api/v1/admin/reports/revenue?from=2026-99-99');
+    expect(unauth.status).toBe(401);
+    const custLogin = await request(app).post('/api/v1/auth/login').send({ email: 'customer1@lucid.local', password: process.env.SEED_DEMO_PASSWORD });
+    const forbidden = await request(app).get('/api/v1/admin/reports/revenue?from=2026-99-99').set('Authorization', `Bearer ${custLogin.body.accessToken}`);
+    expect(forbidden.status).toBe(403);
+    for (const q of ['from=2026-99-99', 'from=2026-02-29', 'from=2026-12-31&to=2026-12-01']) {
+      const ordBad = await request(app).get(`/api/v1/admin/orders?${q}`).set('Authorization', `Bearer ${token}`);
+      expect(ordBad.status, q).toBe(400);
+      expect(ordBad.body.code).toBe('VALIDATION_ERROR');
+    }
+  });
 });
 describe('T33 decoded uploads',()=>{
   const upload=buffer=>request(app).post(`/api/v1/admin/products/${productId}/images`).set('Authorization',`Bearer ${token}`).attach('file',buffer,'test.png');

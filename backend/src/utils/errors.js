@@ -112,7 +112,7 @@ export function mapPgError(err) {
     return AppError.unprocessable('CONSTRAINT_VIOLATION', 'Dữ liệu vi phạm ràng buộc nghiệp vụ.');
   }
 
-  if (err.code === '22P02' || err.code === '22007' || err.code === '22003') {
+  if (err.code === '22P02' || err.code === '22007' || err.code === '22008' || err.code === '22003') {
     return AppError.badRequest('INVALID_INPUT', 'Tham số đầu vào không đúng định dạng hợp lệ.');
   }
 

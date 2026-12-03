@@ -40,9 +40,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await api.post('/auth/logout', {});
-    setCsrfToken(null);
-    setUser(null);
+    try {
+      await api.post('/auth/logout', {});
+    } catch {
+      // Clear local session state even if server tokens already expired
+    } finally {
+      setCsrfToken(null);
+      setUser(null);
+    }
   }, []);
 
   const roles = useMemo(() => user?.roles || [], [user]);

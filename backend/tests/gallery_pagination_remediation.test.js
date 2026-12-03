@@ -53,8 +53,24 @@ describe('T35 pagination with more than two pages',()=>{
     const empty=await call('get',`/admin/${endpoint}?page=1000000&limit=20`);expect(empty.status).toBe(200);expect(empty.body.data).toEqual([]);
     for(const page of ['abc','0','-1','9007199254740992'])expect((await call('get',`/admin/${endpoint}?page=${page}`)).status).toBe(400);
     const filtered=await call('get',`/admin/${endpoint}?status=DRAFT&limit=10`);expect(filtered.body.data.every(v=>v.status==='DRAFT')).toBe(true);
-    const search=endpoint==='promotions'?'Pagination':first.body.data[0][{ 'stock-receipts':'receiptCode','stock-issues':'issueCode','stock-checks':'checkCode'}[endpoint]];
-    const found=await call('get',`/admin/${endpoint}?search=${encodeURIComponent(search)}&limit=10`);expect(found.body.pagination.total).toBeGreaterThan(0);
+    const closedStatus = endpoint === 'stock-checks' ? 'APPROVED' : endpoint === 'promotions' ? 'ENDED' : 'POSTED';
+    const filteredClosed = await call('get', `/admin/${endpoint}?status=${closedStatus}&limit=10`);
+    expect(filteredClosed.status).toBe(200);
+    expect(filteredClosed.body.data.every((v) => v.status === closedStatus)).toBe(true);
+    const noMatch = await call('get', `/admin/${endpoint}?search=__NO_SUCH_RECORD_99999__&limit=10`);
+    expect(noMatch.status).toBe(200);
+    expect(noMatch.body.pagination.total).toBe(0);
+    expect(noMatch.body.data).toEqual([]);
+    const searchField = { 'stock-receipts': 'receiptCode', 'stock-issues': 'issueCode', 'stock-checks': 'checkCode' }[endpoint];
+    const search=endpoint==='promotions'?'Pagination':first.body.data[0][searchField];
+    const found=await call('get',`/admin/${endpoint}?search=${encodeURIComponent(search)}&limit=10`);
+    expect(found.body.pagination.total).toBeGreaterThan(0);
+    expect(found.body.data.length).toBeGreaterThan(0);
+    if (searchField) {
+      expect(found.body.pagination.total).toBe(1);
+      expect(found.body.data).toHaveLength(1);
+      expect(found.body.data[0][searchField]).toBe(search);
+    }
     expect((await call('get',`/admin/${endpoint}?limit=10000`)).body.pagination.limit).toBe(100);
   });
 });

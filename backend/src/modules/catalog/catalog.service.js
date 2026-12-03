@@ -427,14 +427,15 @@ export async function createBrand({ name, slug, description = null }) {
 }
 
 export async function updateBrand(brandId, input) {
+  const hasDesc = Object.prototype.hasOwnProperty.call(input, 'description');
   const res = await pool.query(
     `UPDATE brands
      SET name = COALESCE($1, name),
          slug = COALESCE($2, slug),
-         description = COALESCE($3, description),
-         status = COALESCE($4, status)
-     WHERE brand_id = $5 RETURNING *`,
-    [input.name?.trim() ?? null, input.slug?.trim().toLowerCase() ?? null, input.description ?? null, input.status ?? null, brandId]
+         description = CASE WHEN $3::boolean THEN $4 ELSE description END,
+         status = COALESCE($5, status)
+     WHERE brand_id = $6 RETURNING *`,
+    [input.name?.trim() ?? null, input.slug?.trim().toLowerCase() ?? null, hasDesc, input.description ?? null, input.status ?? null, brandId]
   );
   if (res.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
   const r = res.rows[0];

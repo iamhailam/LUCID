@@ -11,9 +11,18 @@ const optionalDateQuery = z
   .optional()
   .transform((v) => (v ? v : null));
 
+const dateRangeQuerySchema = z
+  .object({ from: optionalDateQuery, to: optionalDateQuery })
+  .passthrough()
+  .refine((q) => !dateRangeError(q.from, q.to), {
+    message: 'Khoảng ngày không hợp lệ: ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',
+    path: ['from'],
+  });
+
+const validateDateRange = validate({ query: dateRangeQuerySchema });
+
 export function createReportsRouter() {
   const router = Router();
-  router.use('/admin/reports', validate({ query: z.object({ from: optionalDateQuery, to: optionalDateQuery }).passthrough().refine(q => !dateRangeError(q.from, q.to), { message: 'Khoảng ngày không hợp lệ: ngày bắt đầu phải trước hoặc bằng ngày kết thúc.', path: ['from'] }) }));
 
   router.get(
     '/admin/dashboard',
@@ -29,11 +38,16 @@ export function createReportsRouter() {
     authenticate,
     requireRoles('ADMIN'),
     validate({
-      query: z.object({
-        granularity: z.enum(['day', 'month', 'year', '']).optional(),
-        from: optionalDateQuery,
-        to: optionalDateQuery,
-      }),
+      query: z
+        .object({
+          granularity: z.enum(['day', 'month', 'year', '']).optional(),
+          from: optionalDateQuery,
+          to: optionalDateQuery,
+        })
+        .refine((q) => !dateRangeError(q.from, q.to), {
+          message: 'Khoảng ngày không hợp lệ: ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',
+          path: ['from'],
+        }),
     }),
     async (req, res) => {
       const q = req.validatedQuery;
@@ -51,12 +65,7 @@ export function createReportsRouter() {
     '/admin/reports/profit',
     authenticate,
     requireRoles('ADMIN'),
-    validate({
-      query: z.object({
-        from: optionalDateQuery,
-        to: optionalDateQuery,
-      }),
-    }),
+    validateDateRange,
     async (req, res) => {
       res.status(200).json(
         await reportsService.getProfitReport({
@@ -71,6 +80,7 @@ export function createReportsRouter() {
     '/admin/reports/best-sellers',
     authenticate,
     requireRoles('ADMIN', 'ORDER_STAFF'),
+    validateDateRange,
     async (req, res) => {
       res.status(200).json(await reportsService.getBestSellersReport({ limit: req.query.limit }));
     }
@@ -80,12 +90,13 @@ export function createReportsRouter() {
     '/admin/reports/inventory',
     authenticate,
     requireRoles('ADMIN', 'WAREHOUSE_STAFF'),
+    validateDateRange,
     async (_req, res) => {
       res.status(200).json(await reportsService.getInventoryReport());
     }
   );
 
-  router.get('/admin/reports/customers', authenticate, requireRoles('ADMIN'), async (req, res) => {
+  router.get('/admin/reports/customers', authenticate, requireRoles('ADMIN'), validateDateRange, async (req, res) => {
     res.status(200).json(await reportsService.getCustomersReport(parsePagination(req.query)));
   });
 
@@ -93,6 +104,7 @@ export function createReportsRouter() {
     '/admin/reports/promotions',
     authenticate,
     requireRoles('ADMIN', 'PROMOTION_STAFF'),
+    validateDateRange,
     async (_req, res) => {
       res.status(200).json(await reportsService.getPromotionsReport());
     }
@@ -102,11 +114,12 @@ export function createReportsRouter() {
     '/admin/reports/order-status',
     authenticate,
     requireRoles('ADMIN', 'ORDER_STAFF', 'WAREHOUSE_STAFF'),
+    validateDateRange,
     async (req, res) => {
       res.status(200).json(
         await reportsService.getOrderStatusReport({
-          from: req.query.from || null,
-          to: req.query.to || null,
+          from: req.validatedQuery.from,
+          to: req.validatedQuery.to,
         })
       );
     }

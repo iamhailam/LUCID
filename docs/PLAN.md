@@ -1,7 +1,7 @@
-# PLAN.md — LUCID | Kế Hoạch Tổng Thể & Phân Tích Hệ Thống (`T00–T31`)
+# PLAN.md — LUCID | Kế Hoạch Tổng Thể & Phân Tích Hệ Thống (`T00–T41`)
 
 > **Dự án**: Website thương mại điện tử thời trang **LUCID** tích hợp Quản lý Kho, Khuyến mãi và Xử lý Đơn hàng sử dụng PostgreSQL và Node.js.
-> **Ngày lập**: 2026-12-02 | **Task nguồn**: `T00` | **Phiên bản**: `1.0 (Planning Baseline)`
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (`T00–T31` & Post-Audit `T32–T41`) | **Phiên bản**: `1.1`
 > **Tài liệu nguồn**: [AGENTS.md](../AGENTS.md), [docs/SRS.md](SRS.md), [README.md](../README.md).
 > **Liên kết quản trị**: [TASKS.md](TASKS.md) · [DECISIONS.md](DECISIONS.md) · [RISKS.md](RISKS.md) · [traceability.md](traceability.md) · [PROGRESS.md](PROGRESS.md).
 
