@@ -38,6 +38,11 @@ export function createShoppingRouter() {
     res.status(200).json(await shoppingService.getCart(req.user.userId));
   });
 
+  router.delete('/cart', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
+    await shoppingService.clearCart(req.user.userId);
+    res.status(204).send();
+  });
+
   router.post(
     '/cart/items',
     authenticate,

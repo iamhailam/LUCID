@@ -156,6 +156,16 @@ export async function createOrder(
         // 3. Tính lại toàn bộ giá & ưu đãi ở server
         const pricing = await calculateCartPricing(client, { userId, voucherCode });
 
+        // Kiểm tra quy tắc hạn mức COD (tối đa 3 đơn COD PENDING & trần 20.000.000đ)
+        const codRes = await client.query(
+          'SELECT pending_cod_count, is_eligible, message FROM fn_calculate_cod_checkout($1, $2)',
+          [userId, voucherCode || null]
+        );
+        const codCheck = codRes.rows[0];
+        if (codCheck && !codCheck.is_eligible && (codCheck.pending_cod_count >= 3 || new Decimal(pricing.totalAmount).gt(20000000))) {
+          throw AppError.conflict('COD_LIMIT_EXCEEDED', codCheck.message);
+        }
+
         if (voucherCode && voucherCode.trim() && (!pricing.voucherStatus || !pricing.voucherStatus.applied)) {
           const reasonCode = pricing.voucherStatus?.reason || 'VOUCHER_INVALID';
           throw AppError.conflict(reasonCode, 'Mã voucher không hợp lệ hoặc không đủ điều kiện áp dụng.');
@@ -421,35 +431,60 @@ export async function createOrder(
 }
 
 export async function listCustomerOrders(userId, { status, page, limit, offset }) {
-  const conditions = ['o.user_id = $1'];
+  const conditions = ['user_id = $1'];
   const params = [userId];
   let idx = 2;
 
   if (status) {
-    conditions.push(`o.status = $${idx++}`);
+    conditions.push(`status = $${idx++}`);
     params.push(status);
   }
   const where = `WHERE ${conditions.join(' AND ')}`;
 
   const [countRes, dataRes] = await Promise.all([
-    pool.query(`SELECT COUNT(*)::int AS total FROM orders o ${where}`, params),
+    pool.query(`SELECT COUNT(*)::int AS total FROM vw_order_history_detailed ${where}`, params),
     pool.query(
-      `SELECT o.order_id, o.order_code, o.status, o.subtotal, o.discount_amount,
-              o.shipping_fee, o.shipping_discount, o.exchange_credit_amount, o.total_amount,
-              o.delivered_at, o.completed_at, o.created_at,
-              p.status AS payment_status,
-              (SELECT COUNT(*)::int FROM order_items oi WHERE oi.order_id = o.order_id) AS line_count,
-              (SELECT COALESCE(SUM(oi.quantity), 0)::int FROM order_items oi WHERE oi.order_id = o.order_id) AS total_quantity
-       FROM orders o
-       LEFT JOIN payments p ON p.order_id = o.order_id
+      `SELECT order_id, order_code, status, subtotal, discount_amount,
+              shipping_fee, shipping_discount, exchange_credit_amount, total_amount,
+              cumulative_spent, voucher_code,
+              delivered_at, completed_at, created_at,
+              payment_status,
+              total_item_types AS line_count,
+              total_items_quantity AS total_quantity
+       FROM vw_order_history_detailed
        ${where}
-       ORDER BY o.order_id DESC
+       ORDER BY order_id DESC
        LIMIT $${idx} OFFSET $${idx + 1}`,
       [...params, limit, offset]
     ),
   ]);
 
   return formatPaginated(dataRes.rows, countRes.rows[0].total, page, limit);
+}
+
+export async function getCustomerOrderSummary(userId) {
+  const res = await pool.query(
+    `SELECT user_id, total_orders, delivered_orders, cancelled_orders, total_paid_amount, last_order_at
+     FROM vw_user_order_summary
+     WHERE user_id = $1`,
+    [userId]
+  );
+  if (res.rowCount === 0) {
+    return {
+      user_id: userId,
+      total_orders: 0,
+      delivered_orders: 0,
+      cancelled_orders: 0,
+      total_paid_amount: '0.00',
+      last_order_at: null,
+    };
+  }
+  return res.rows[0];
+}
+
+export async function getCustomerTopPurchased(userId, limit = 3) {
+  const res = await pool.query('SELECT * FROM fn_get_user_top_purchased($1, $2)', [userId, limit]);
+  return res.rows;
 }
 
 export async function getCustomerOrderDetail(userId, orderId) {
