@@ -298,3 +298,7 @@
 - **Siết chặt định dạng ảnh `sharp` (`T44`)**: Định dạng do `sharp` decode (`meta.format`) bắt buộc trùng khớp 1-1 với định dạng suy từ magic bytes (`jpeg`/`png`/`webp`), đồng thời từ chối ảnh động nhiều khung hình (`pages > 1`) với `HTTP 400`.
 - **Semantics trường tùy chọn & trạng thái khuyến mãi (`NEW-M01`, `NEW-M02`)**: Các endpoint `PATCH` phân biệt rõ "không gửi field (`undefined` → giữ nguyên)" và "gửi `null`/chuỗi rỗng (`hasOwnProperty` → xóa trắng `NULL`)" trên `promotions.description`, `users.phone`, `products.description`, `categories.parent_id`, `brands.description`, `suppliers.*`, `stock_receipts.note`. `PATCH /admin/promotions/:id` chặn tuyệt đối chuyển ngược bản ghi ngoài `DRAFT` về `DRAFT` (`409 INVALID_PROMOTION_STATUS_TRANSITION`).
 - **Phát hành Production có kiểm soát (`T47`)**: Sau khi hoàn tất `127/127` kiểm thử cục bộ trên `lucid_test`/`lucid_e2e`, áp dụng `011_product_image_primary` lên Supabase `pedlnlxjntiyilhfaium`, đẩy `main` lên GitHub để Vercel tự build và chỉ chạy kiểm chứng trực tuyến **chỉ đọc** (tuyệt đối không ghi dữ liệu test vào DB production).
+
+### Tương thích schema khi khôi phục API giỏ hàng (2026-12-05)
+
+`GET /cart` đọc các bảng giỏ hàng hiện có. `POST /cart/items` dùng hàm SQL khi hàm đã được cài đặt. Với schema trước migration giỏ hàng, API dùng một transaction trên các bảng hiện có, khóa giỏ trước khi cộng số lượng và kiểm tra tồn khả dụng. Cách này cho phép phát hành bản sửa ứng dụng khi migration giỏ hàng chưa được áp dụng. Bản sửa chỉ bao gồm API giỏ hàng.

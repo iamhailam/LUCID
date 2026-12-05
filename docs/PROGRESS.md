@@ -261,3 +261,8 @@ Theo yêu cầu mới của Project Owner, mở lại giai đoạn hoàn thiện
   - Vercel Production (`prj_h9YdwktAY2gmA71LntJC1gIQgNba`): Deployment **`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`** (`2cf326e`) đạt **`READY`** tại **`https://lucid-fashion-boutique.vercel.app`** (`sharp` Linux x64 chạy ổn định, `get_runtime_errors` = **`0` lỗi**).
   - Kiểm chứng live chỉ đọc (`0` ghi dữ liệu vào production): `21 / 21` HTTPS API/security/SPA checks `PASS` + Headless Chromium `10 / 10` routes (`1440px` & `375px`) đạt `0` console error, `0` failed request, `0` ảnh vỡ, `0` tràn ngang.
 - **Đồng bộ Tài liệu (`T48`)**: Cập nhật hoàn chỉnh `docs/openapi.yaml`, `docs/TASKS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `docs/DEPLOYMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/traceability.md` (`NFR-09 = VERIFIED`), `docs/TEST_REPORT.md` (§10), `docs/FINAL_REPORT.md`, `docs/PROGRESS.md` và `README.md`. Giữ nguyên 100% `AGENTS.md`, `prompts/`, `.agents/`.
+
+
+### 2026-12-05 — Khôi phục thêm hàng vào giỏ
+
+Bản merge `0b5f6fc` đã lên Vercel khi DB production còn thiếu các đối tượng SQL mới. Sửa `GET /cart` và `POST /cart/items` để hỗ trợ schema hiện có. Đã chạy lint và kiểm thử cục bộ trên `lucid_test` sạch, 87 bài backend và 20 bài frontend đạt. [Báo cáo kiểm thử](TEST_REPORT.md#khôi-phục-giỏ-hàng-ngày-2026-12-05)

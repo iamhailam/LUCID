@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js';
 import { pool } from '../src/config/db.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { runSeed } from '../src/db/seed.js';
+import { testOwnerClient } from './support/testDb.js';
 
 describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation & Reconciliation', () => {
   const app = createApp();
@@ -456,6 +457,44 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     expect([c1.status, c2.status].sort()).toEqual([200, 409]);
     const inv = (await pool.query('SELECT quantity_on_hand, quantity_reserved, quantity_available FROM inventory WHERE variant_id = $1', [variantId])).rows[0];
     expect(inv).toEqual({ quantity_on_hand: 6, quantity_reserved: 0, quantity_available: 6 });
+  });
+
+  it('reads and adds to carts when the database has not received the cart enhancement migration', async () => {
+    const variantId = await createVariantWithStock('250000.00', 2, '100000.0000', 'LEGACY-CART');
+    const authorization = `Bearer ${tokens.cust2}`;
+    const owner = testOwnerClient();
+    await owner.connect();
+    try {
+      await owner.query(`
+        ALTER FUNCTION fn_upsert_cart_item(bigint, bigint, integer) RENAME TO fn_upsert_cart_item_hidden;
+        ALTER VIEW vw_cart_details RENAME TO vw_cart_details_hidden
+      `);
+      try {
+        const cleared = await request(app).delete('/api/v1/cart').set('Authorization', authorization);
+        expect(cleared.status).toBe(204);
+        const addOne = () =>
+          request(app).post('/api/v1/cart/items').set('Authorization', authorization).send({ variantId, quantity: 1 });
+        const first = await addOne();
+        expect(first.status).toBe(200);
+        expect(first.body.items).toMatchObject([{ variantId, quantity: 1 }]);
+        const second = await addOne();
+        expect(second.status).toBe(200);
+        expect(second.body.items).toMatchObject([{ variantId, quantity: 2 }]);
+        const excess = await addOne();
+        expect(excess.status).toBe(409);
+        expect(excess.body.code).toBe('INSUFFICIENT_STOCK');
+        const current = await request(app).get('/api/v1/cart').set('Authorization', authorization);
+        expect(current.status).toBe(200);
+        expect(current.body.items).toMatchObject([{ variantId, quantity: 2 }]);
+      } finally {
+        await owner.query(`
+          ALTER FUNCTION fn_upsert_cart_item_hidden(bigint, bigint, integer) RENAME TO fn_upsert_cart_item;
+          ALTER VIEW vw_cart_details_hidden RENAME TO vw_cart_details
+        `);
+      }
+    } finally {
+      await owner.end();
+    }
   });
 
   it('Enhancements: DELETE /cart, GET /orders/summary, GET /orders/top-purchased & COD max 3 PENDING orders', async () => {

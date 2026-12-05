@@ -44,13 +44,24 @@ export async function removeWishlist(userId, productId) {
 // ==================== ACTIVE CART ====================
 export async function getCart(userId) {
   const res = await pool.query(
-    `SELECT cart_item_id, variant_id, product_id, product_name, product_slug AS slug,
-            sku, color_name, size_code, unit_price AS selling_price, quantity,
-            stock_quantity AS quantity_available, image_url,
-            product_status, variant_status, line_total, subtotal, availability_status
-     FROM vw_cart_details
-     WHERE user_id = $1
-     ORDER BY cart_item_id ASC`,
+    `SELECT ci.cart_item_id, ci.variant_id, p.product_id, p.name AS product_name, p.slug,
+            pv.sku, co.name AS color_name, sz.size_code, pv.selling_price, ci.quantity,
+            COALESCE(inv.quantity_available, 0) AS quantity_available,
+            (SELECT pi.image_url
+             FROM product_images pi
+             WHERE pi.product_id = p.product_id
+             ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC
+             LIMIT 1) AS image_url,
+            p.status AS product_status, pv.status AS variant_status
+     FROM carts c
+     JOIN cart_items ci ON ci.cart_id = c.cart_id
+     JOIN product_variants pv ON pv.variant_id = ci.variant_id
+     JOIN products p ON p.product_id = pv.product_id
+     JOIN colors co ON co.color_id = pv.color_id
+     JOIN sizes sz ON sz.size_id = pv.size_id
+     LEFT JOIN inventory inv ON inv.variant_id = pv.variant_id
+     WHERE c.user_id = $1 AND c.status = 'ACTIVE'
+     ORDER BY ci.cart_item_id ASC`,
     [userId]
   );
   return {
@@ -75,7 +86,14 @@ export async function getCart(userId) {
 export async function addCartItem(userId, { variantId, quantity }) {
   try {
     await withTransaction(async (client) => {
-      await client.query('SELECT * FROM fn_upsert_cart_item($1, $2, $3)', [userId, variantId, quantity]);
+      const { rows: [schema] } = await client.query(
+        "SELECT to_regprocedure('public.fn_upsert_cart_item(bigint,bigint,integer)') IS NOT NULL AS has_cart_function"
+      );
+      if (schema.has_cart_function) {
+        await client.query('SELECT public.fn_upsert_cart_item($1, $2, $3)', [userId, variantId, quantity]);
+        return;
+      }
+      await addCartItemWithoutFunction(client, userId, variantId, quantity);
     });
   } catch (err) {
     if (err?.code === 'P0001' && typeof err.message === 'string' && err.message.startsWith('VARIANT_NOT_AVAILABLE::')) {
@@ -84,6 +102,42 @@ export async function addCartItem(userId, { variantId, quantity }) {
     throw err;
   }
   return getCart(userId);
+}
+
+async function addCartItemWithoutFunction(client, userId, variantId, quantity) {
+  await client.query(
+    `INSERT INTO carts (user_id, status) VALUES ($1, 'ACTIVE')
+     ON CONFLICT (user_id) WHERE status = 'ACTIVE' DO NOTHING`,
+    [userId]
+  );
+  const { rows: [cart] } = await client.query(
+    "SELECT cart_id FROM carts WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE",
+    [userId]
+  );
+  const { rows: [variant] } = await client.query(
+    `SELECT inv.quantity_available
+     FROM product_variants pv
+     JOIN products p ON p.product_id = pv.product_id
+     LEFT JOIN inventory inv ON inv.variant_id = pv.variant_id
+     WHERE pv.variant_id = $1 AND pv.status = 'ACTIVE' AND p.status = 'ACTIVE'`,
+    [variantId]
+  );
+  if (!variant) {
+    throw AppError.notFound('VARIANT_NOT_AVAILABLE', 'Biến thể sản phẩm không tồn tại hoặc đã ngừng bán.');
+  }
+  const { rows: [item] } = await client.query(
+    'SELECT quantity FROM cart_items WHERE cart_id = $1 AND variant_id = $2 FOR UPDATE',
+    [cart.cart_id, variantId]
+  );
+  if ((item?.quantity ?? 0) + quantity > (variant.quantity_available ?? 0)) {
+    throw AppError.conflict('INSUFFICIENT_STOCK', 'Số lượng yêu cầu vượt quá tồn kho khả dụng.');
+  }
+  await client.query(
+    `INSERT INTO cart_items (cart_id, variant_id, quantity) VALUES ($1, $2, $3)
+     ON CONFLICT (cart_id, variant_id)
+     DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity`,
+    [cart.cart_id, variantId, quantity]
+  );
 }
 
 export async function updateCartItem(userId, cartItemId, { quantity }) {

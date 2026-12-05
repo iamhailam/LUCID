@@ -368,3 +368,9 @@
 
 #### `T48` — Đồng bộ Toàn bộ Tài liệu, OpenAPI, Tiến độ & Báo cáo Nghiệm thu (`DONE`)
 - [x] Đồng bộ `docs/openapi.yaml` (`97` paths, `121` ops, `289` `$ref`), `docs/TASKS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `docs/DEPLOYMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/traceability.md` (`NFR-09 = VERIFIED`), `docs/TEST_REPORT.md` (§10), `docs/FINAL_REPORT.md`, `docs/PROGRESS.md` và `README.md`.
+
+
+#### Khôi phục thêm hàng vào giỏ (2026-12-05)
+
+- [x] Xác định từ log Vercel lỗi thiếu hàm `fn_upsert_cart_item` và view `vw_cart_details` trên production.
+- [x] Khôi phục tương thích API giỏ hàng với schema trước migration và kiểm thử trên `lucid_test` sạch.

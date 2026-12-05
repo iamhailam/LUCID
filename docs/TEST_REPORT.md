@@ -206,3 +206,9 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 | `NEW-L02` | **Low** | `Modal` thiếu kiểm chứng và xử lý wrap-around `Tab`/`Shift+Tab` liên tiếp trong `<dialog>`. | Bổ sung `handleKeyDown` vòng lặp focus tuần hoàn trong `UIKit.jsx`; xác minh đi trọn vòng `Tab` & `Shift+Tab` ở 4 breakpoint trong `product.spec.js`. |
 | `NEW-L03` | **Low** | `scripts/e2e-server.mjs` giả định chạy từ gốc repo (`process.cwd()`). | Chuẩn hóa `repoRoot` bằng `fileURLToPath(import.meta.url)` và truyền `cwd: repoRoot` cho `spawnSync`. |
 | `NEW-L04` | **Low** | So sánh Double-Submit CSRF token dùng toán tử `!==` thay vì hằng thời gian. | Bổ sung `timingSafeStringEqual` dùng `crypto.timingSafeEqual` trong `csrf.middleware.js` và dùng chung tại `auth.middleware.js`; test đơn vị trong `auth_remediation.test.js`. |
+
+
+## Khôi phục giỏ hàng ngày 2026-12-05
+
+- `npm run lint` đạt. Lần đầu chạy backend trên DB test đã tích lũy dữ liệu gặp lỗi tạo đơn `409` trong hai suite. Chạy lại `npm test` sau khi áp dụng đủ 12 migration và cấp quyền trên một `lucid_test` sạch đạt 87/87 backend và 20/20 frontend.
+- Ca hồi quy tạm ẩn hàm và view giỏ hàng trên DB test. API thêm hàng và đọc giỏ trả `200`, cộng dồn đúng số lượng và trả `409 INSUFFICIENT_STOCK` khi vượt tồn. Hàm và view được khôi phục sau ca kiểm thử.
