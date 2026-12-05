@@ -76,12 +76,8 @@ describe('T04 PostgreSQL Schema, Constraints & Idempotent Migration Tests (lucid
       ).rejects.toThrow();
       await client.query('ROLLBACK TO SAVEPOINT sp_upper_email');
 
-      // 2. Partial unique: 1 active cart per user (trg_auto_create_cart_on_user_insert may already create one)
-      await client.query(
-        `INSERT INTO carts (user_id, status) VALUES ($1, 'ACTIVE')
-         ON CONFLICT (user_id) WHERE status = 'ACTIVE' DO NOTHING`,
-        [userId]
-      );
+      // 2. Partial unique: 1 active cart per user
+      await client.query(`INSERT INTO carts (user_id, status) VALUES ($1, 'ACTIVE')`, [userId]);
       await client.query('SAVEPOINT sp_dup_cart');
       await expect(
         client.query(`INSERT INTO carts (user_id, status) VALUES ($1, 'ACTIVE')`, [userId])

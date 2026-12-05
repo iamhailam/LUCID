@@ -46,31 +46,6 @@ export function createOrdersRouter() {
     );
   });
 
-  router.get('/orders/summary', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
-    res.status(200).json(await ordersService.getCustomerOrderSummary(req.user.userId));
-  });
-
-  router.get(
-    '/orders/top-purchased',
-    authenticate,
-    requireRoles('CUSTOMER'),
-    validate({
-      query: z.object({
-        limit: z
-          .string()
-          .regex(/^\d+$/, 'Giới hạn phải là số nguyên dương.')
-          .refine((v) => Number(v) >= 1 && Number(v) <= 20, 'Giới hạn phải từ 1 đến 20.')
-          .optional()
-          .transform((v) => (v ? Number(v) : 3)),
-      }),
-    }),
-    async (req, res) => {
-      res.status(200).json({
-        data: await ordersService.getCustomerTopPurchased(req.user.userId, req.validatedQuery.limit),
-      });
-    }
-  );
-
   router.get(
     '/orders/:orderId',
     authenticate,

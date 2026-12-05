@@ -212,3 +212,10 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 
 - `npm run lint` đạt. Lần đầu chạy backend trên DB test đã tích lũy dữ liệu gặp lỗi tạo đơn `409` trong hai suite. Chạy lại `npm test` sau khi áp dụng đủ 12 migration và cấp quyền trên một `lucid_test` sạch đạt 87/87 backend và 20/20 frontend.
 - Ca hồi quy tạm ẩn hàm và view giỏ hàng trên DB test. API thêm hàng và đọc giỏ trả `200`, cộng dồn đúng số lượng và trả `409 INSUFFICIENT_STOCK` khi vượt tồn. Hàm và view được khôi phục sau ca kiểm thử.
+
+## Phạm vi giỏ hàng trên nền `69d752f`
+
+- Trên `lucid_test` mới, 12 migration, `npm test` (86/86 backend, 20/20 frontend), `npm run lint`, `npm run build` và kiểm tra OpenAPI đều đạt.
+- Ca API xác minh đăng ký tạo một giỏ trống, xóa toàn bộ đúng giỏ của khách, xóa lặp trả 204, phân quyền đúng và giữ nguyên tồn kho.
+- Áp dụng SQL của bản thử nghiệm rồi chạy migration `012` trong giao dịch trên `lucid_test`. Các đối tượng thử nghiệm được dọn và số bản ghi giỏ, dòng giỏ, đơn hàng giữ nguyên.
+- Playwright Chromium đạt ca đăng ký, hủy và xác nhận xóa toàn bộ giỏ, đặt COD, giao hàng, đánh giá, đổi trả và hoàn tiền. Chạy trên `lucid_test` và viewport 1440 × 900.

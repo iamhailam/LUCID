@@ -1,10 +1,9 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/config/db.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { runSeed } from '../src/db/seed.js';
-import { testOwnerClient } from './support/testDb.js';
 
 describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation & Reconciliation', () => {
   const app = createApp();
@@ -102,23 +101,38 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     addrCust2 = await ensureAddress(tokens.cust2, 'C2');
   });
 
-  async function cancelPendingOrders() {
-    for (const token of [tokens.cust1, tokens.cust2]) {
-      if (!token) continue;
-      const list = await request(app)
-        .get('/api/v1/orders?status=PENDING&limit=50')
-        .set('Authorization', `Bearer ${token}`);
-      for (const ord of list.body.data || []) {
-        await request(app)
-          .post(`/api/v1/orders/${ord.order_id}/cancel`)
-          .set('Authorization', `Bearer ${token}`)
-          .send({ reason: 'Dọn đơn PENDING giữa các test' });
-      }
-    }
-  }
+  it('clears only the signed-in customer’s cart and allows later additions', async () => {
+    const first = await createVariantWithStock('250000.00', 4, '100000.0000', 'CLEAR-A');
+    const second = await createVariantWithStock('350000.00', 4, '100000.0000', 'CLEAR-B');
+    await clearCart(tokens.cust1);
+    await clearCart(tokens.cust2);
+    const cartRequest = (method, token) =>
+      request(app)[method]('/api/v1/cart').set('Authorization', `Bearer ${token}`);
+    const add = async (token, variantId) => {
+      const result = await request(app).post('/api/v1/cart/items')
+        .set('Authorization', `Bearer ${token}`).send({ variantId, quantity: 1 });
+      expect(result.status).toBe(200);
+      return result.body.items;
+    };
+    await add(tokens.cust1, first);
+    expect(await add(tokens.cust1, second)).toHaveLength(2);
+    await add(tokens.cust2, first);
 
-  beforeEach(cancelPendingOrders);
-  afterAll(cancelPendingOrders);
+    expect((await request(app).delete('/api/v1/cart')).status).toBe(401);
+    expect((await cartRequest('delete', tokens.order)).status).toBe(403);
+    expect((await cartRequest('delete', tokens.cust1)).status).toBe(204);
+    expect((await cartRequest('delete', tokens.cust1)).status).toBe(204);
+    expect((await cartRequest('get', tokens.cust1)).body.items).toEqual([]);
+    expect((await cartRequest('get', tokens.cust2)).body.items).toMatchObject([{ variantId: first, quantity: 1 }]);
+    const stock = await pool.query(
+      'SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id = ANY($1) ORDER BY variant_id',
+      [[first, second]]
+    );
+    expect(stock.rows).toEqual(Array(2).fill({ quantity_on_hand: 4, quantity_reserved: 0 }));
+    expect(await add(tokens.cust1, first)).toMatchObject([{ variantId: first, quantity: 1 }]);
+    await clearCart(tokens.cust1);
+    await clearCart(tokens.cust2);
+  });
 
   it('TC-04 & TC-05: Concurrency 2 khách mua 4 sản phẩm khi tồn = 5 -> đúng 1 đơn thành công, 1 đơn 409, tuyệt đối không oversell', async () => {
     const variantId = await createVariantWithStock('500000.00', 5, '200000.0000', 'TC05');
@@ -457,105 +471,5 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     expect([c1.status, c2.status].sort()).toEqual([200, 409]);
     const inv = (await pool.query('SELECT quantity_on_hand, quantity_reserved, quantity_available FROM inventory WHERE variant_id = $1', [variantId])).rows[0];
     expect(inv).toEqual({ quantity_on_hand: 6, quantity_reserved: 0, quantity_available: 6 });
-  });
-
-  it('reads and adds to carts when the database has not received the cart enhancement migration', async () => {
-    const variantId = await createVariantWithStock('250000.00', 2, '100000.0000', 'LEGACY-CART');
-    const authorization = `Bearer ${tokens.cust2}`;
-    const owner = testOwnerClient();
-    await owner.connect();
-    try {
-      await owner.query(`
-        ALTER FUNCTION fn_upsert_cart_item(bigint, bigint, integer) RENAME TO fn_upsert_cart_item_hidden;
-        ALTER VIEW vw_cart_details RENAME TO vw_cart_details_hidden
-      `);
-      try {
-        const cleared = await request(app).delete('/api/v1/cart').set('Authorization', authorization);
-        expect(cleared.status).toBe(204);
-        const addOne = () =>
-          request(app).post('/api/v1/cart/items').set('Authorization', authorization).send({ variantId, quantity: 1 });
-        const first = await addOne();
-        expect(first.status).toBe(200);
-        expect(first.body.items).toMatchObject([{ variantId, quantity: 1 }]);
-        const second = await addOne();
-        expect(second.status).toBe(200);
-        expect(second.body.items).toMatchObject([{ variantId, quantity: 2 }]);
-        const excess = await addOne();
-        expect(excess.status).toBe(409);
-        expect(excess.body.code).toBe('INSUFFICIENT_STOCK');
-        const current = await request(app).get('/api/v1/cart').set('Authorization', authorization);
-        expect(current.status).toBe(200);
-        expect(current.body.items).toMatchObject([{ variantId, quantity: 2 }]);
-      } finally {
-        await owner.query(`
-          ALTER FUNCTION fn_upsert_cart_item_hidden(bigint, bigint, integer) RENAME TO fn_upsert_cart_item;
-          ALTER VIEW vw_cart_details_hidden RENAME TO vw_cart_details
-        `);
-      }
-    } finally {
-      await owner.end();
-    }
-  });
-
-  it('Enhancements: DELETE /cart, GET /orders/summary, GET /orders/top-purchased & COD max 3 PENDING orders', async () => {
-    const variantId = await createVariantWithStock('250000.00', 10, '100000.0000', 'ENH');
-
-    await clearCart(tokens.cust2);
-    const addRes = await request(app)
-      .post('/api/v1/cart/items')
-      .set('Authorization', `Bearer ${tokens.cust2}`)
-      .send({ variantId, quantity: 2 });
-    expect(addRes.status).toBe(200);
-    expect(addRes.body.items.length).toBe(1);
-
-    const delCartRes = await request(app)
-      .delete('/api/v1/cart')
-      .set('Authorization', `Bearer ${tokens.cust2}`);
-    expect(delCartRes.status).toBe(204);
-
-    const emptyCart = await request(app)
-      .get('/api/v1/cart')
-      .set('Authorization', `Bearer ${tokens.cust2}`);
-    expect(emptyCart.status).toBe(200);
-    expect(emptyCart.body.items).toEqual([]);
-
-    const summaryRes = await request(app)
-      .get('/api/v1/orders/summary')
-      .set('Authorization', `Bearer ${tokens.cust2}`);
-    expect(summaryRes.status).toBe(200);
-    expect(summaryRes.body).toHaveProperty('total_orders');
-    expect(summaryRes.body).toHaveProperty('delivered_orders');
-    expect(summaryRes.body).toHaveProperty('cancelled_orders');
-    expect(summaryRes.body).toHaveProperty('total_paid_amount');
-
-    const topRes = await request(app)
-      .get('/api/v1/orders/top-purchased?limit=3')
-      .set('Authorization', `Bearer ${tokens.cust2}`);
-    expect(topRes.status).toBe(200);
-    expect(Array.isArray(topRes.body.data)).toBe(true);
-
-    // Kiểm tra rule tối đa 3 đơn COD PENDING
-    for (let i = 1; i <= 3; i += 1) {
-      await request(app)
-        .post('/api/v1/cart/items')
-        .set('Authorization', `Bearer ${tokens.cust2}`)
-        .send({ variantId, quantity: 1 });
-      const ord = await request(app)
-        .post('/api/v1/orders')
-        .set('Authorization', `Bearer ${tokens.cust2}`)
-        .send({ addressId: addrCust2 });
-      expect(ord.status).toBe(201);
-    }
-
-    await request(app)
-      .post('/api/v1/cart/items')
-      .set('Authorization', `Bearer ${tokens.cust2}`)
-      .send({ variantId, quantity: 1 });
-    const fourthOrd = await request(app)
-      .post('/api/v1/orders')
-      .set('Authorization', `Bearer ${tokens.cust2}`)
-      .send({ addressId: addrCust2 });
-    expect(fourthOrd.status).toBe(409);
-    expect(fourthOrd.body.code).toBe('COD_LIMIT_EXCEEDED');
   });
 });

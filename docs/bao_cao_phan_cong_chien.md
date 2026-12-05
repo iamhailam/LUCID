@@ -1,5 +1,7 @@
 # BÁO CÁO KỸ THUẬT PHÂN HỆ GIỎ HÀNG, ĐẶT HÀNG COD & LỊCH SỬ MUA HÀNG
 
+> Báo cáo lưu phiên bản thử nghiệm `5c928a9`. Phạm vi hiện hành được ghi tại [DECISIONS.md](DECISIONS.md).
+
 **Dự án:** LUCID — Cửa Hàng Thời Trang Đa Thương Hiệu (`LUCID`)  
 **Người phụ trách:** Nguyễn Trọng Anh Chiến  
 **Nhánh làm việc:** `feature/chien-cart-orders`  

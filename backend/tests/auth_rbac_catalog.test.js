@@ -72,6 +72,13 @@ describe('T06/T07/T08 API Foundation, Auth/Cookie/CSRF, 5-Role RBAC, IDOR & Cata
     expect(reg.body.email).toBe(email);
     expect(reg.body.password_hash).toBeUndefined();
     expect(reg.body.passwordHash).toBeUndefined();
+    const cart = await pool.query(
+      `SELECT c.status, COUNT(ci.cart_item_id)::int AS item_count
+       FROM carts c LEFT JOIN cart_items ci ON ci.cart_id = c.cart_id
+       WHERE c.user_id = $1 GROUP BY c.cart_id`,
+      [reg.body.userId]
+    );
+    expect(cart.rows).toEqual([{ status: 'ACTIVE', item_count: 0 }]);
 
     // Duplicate email rejected (TC-01)
     const dup = await request(app).post('/api/v1/auth/register').send({

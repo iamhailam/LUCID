@@ -4,7 +4,7 @@ import { Trash2, ArrowRight, AlertTriangle } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { Button, EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
+import { Button, ConfirmDialog, EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
 import { formatVnd } from '../../utils/format.js';
 import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
@@ -118,6 +118,8 @@ export function CartPage() {
   const { cart, loadingCart, refreshCart } = useCart();
   const toast = useToast();
   const [busyId, setBusyId] = useState(null);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
     refreshCart();
@@ -153,11 +155,33 @@ export function CartPage() {
     }
   };
 
+  const clearCart = async () => {
+    setClearing(true);
+    try {
+      await api.delete('/cart');
+      setClearOpen(false);
+      await refreshCart();
+      toast.success('Đã xóa toàn bộ sản phẩm khỏi giỏ hàng.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setClearing(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="border-b border-border pb-5">
-        <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Shopping Bag</p>
-        <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">Giỏ hàng của bạn</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
+        <div>
+          <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Shopping Bag</p>
+          <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">Giỏ hàng của bạn</h1>
+        </div>
+        {items.length > 0 && (
+          <Button variant="secondary" disabled={busyId !== null || clearing} onClick={() => setClearOpen(true)}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            Xóa toàn bộ giỏ
+          </Button>
+        )}
       </div>
 
       <div className="mt-8">
@@ -289,6 +313,16 @@ export function CartPage() {
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={clearOpen}
+        onClose={() => !clearing && setClearOpen(false)}
+        onConfirm={clearCart}
+        title="Xóa toàn bộ giỏ hàng?"
+        description="Tất cả sản phẩm trong giỏ sẽ bị xóa."
+        confirmLabel="Xóa toàn bộ"
+        danger
+        loading={clearing}
+      />
     </div>
   );
 }

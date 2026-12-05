@@ -2170,6 +2170,18 @@ paths:
       responses:
         '200':
           description: Chi tiết giỏ hàng
+    delete:
+      tags: [Shopping]
+      summary: Xóa toàn bộ sản phẩm trong giỏ hàng ACTIVE của khách hiện tại
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Giỏ đã trống, giữ lại bản ghi giỏ hàng
 
   /cart/items:
     post:

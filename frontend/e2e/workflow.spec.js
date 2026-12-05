@@ -74,6 +74,16 @@ test('real customer checkout → admin delivery/COD → review → return/refund
     await customer.getByRole('button', { name: 'Giảm số lượng', exact: true }).click();
     await expect.poll(async () => (await api(customer, 'get', '/cart')).items[0].quantity).toBe(1);
 
+    await customer.getByRole('button', { name: 'Xóa toàn bộ giỏ', exact: true }).click();
+    const clearDialog = customer.getByRole('dialog', { name: 'Xóa toàn bộ giỏ hàng?' });
+    await clearDialog.getByRole('button', { name: 'Hủy bỏ' }).click();
+    await expect(clearDialog).not.toBeVisible();
+    expect((await api(customer, 'get', '/cart')).items).toHaveLength(1);
+    await customer.getByRole('button', { name: 'Xóa toàn bộ giỏ', exact: true }).click();
+    await clearDialog.getByRole('button', { name: 'Xóa toàn bộ', exact: true }).click();
+    await expect(customer.getByRole('heading', { name: 'Giỏ hàng đang trống' })).toBeVisible();
+    await api(customer, 'post', '/cart/items', { variantId: sku.variantId, quantity: 1 });
+
     await customer.goto('/checkout');
     await customer.getByLabel('Họ tên người nhận').fill('E2E Receiver');
     await customer.getByLabel('Số điện thoại').fill('0901234567');

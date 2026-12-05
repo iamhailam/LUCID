@@ -70,6 +70,11 @@ export async function registerCustomer({ email, password, fullName, phone }) {
       userId,
       roleRes.rows[0].role_id,
     ]);
+    await client.query(
+      `INSERT INTO carts (user_id, status) VALUES ($1, 'ACTIVE')
+       ON CONFLICT (user_id) WHERE status = 'ACTIVE' DO NOTHING`,
+      [userId]
+    );
 
     return getUserWithRolesById(client, userId);
   });

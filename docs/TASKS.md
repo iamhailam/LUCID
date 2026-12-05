@@ -374,3 +374,10 @@
 
 - [x] Xác định từ log Vercel lỗi thiếu hàm `fn_upsert_cart_item` và view `vw_cart_details` trên production.
 - [x] Khôi phục tương thích API giỏ hàng với schema trước migration và kiểm thử trên `lucid_test` sạch.
+
+
+#### Phạm vi giỏ hàng trên nền `69d752f`
+
+- [x] Đăng ký tạo đúng một giỏ `ACTIVE` trống cùng giao dịch với tài khoản khách hàng.
+- [x] Khách xóa toàn bộ giỏ trong một thao tác qua nút trên Storefront và `DELETE /cart`.
+- [x] Khôi phục luồng đơn COD và lịch sử đơn của `69d752f`. Dọn đối tượng SQL của bản thử nghiệm bằng migration `012` trên các DB đã cài.

@@ -3,7 +3,7 @@
 Thư mục lưu trữ toàn bộ mã nguồn SQL thuần PostgreSQL theo kiến trúc Modular Monolith:
 
 ## 1. Cấu trúc thực tế (Đã xác minh trực tiếp trên PostgreSQL — `T38`)
-- `migrations/`: **11 file migration tuần tự** (`001_init_users_catalog.sql` → `011_product_image_primary.sql`), hỗ trợ chạy lặp lại an toàn (idempotent qua bảng `schema_migrations`):
+- `migrations/`: **12 file migration** (`001_init_users_catalog.sql` → `012_retire_cart_order_enhancements.sql`), hỗ trợ chạy lặp lại qua bảng `schema_migrations`. Migration `012` dọn các đối tượng SQL của bản thử nghiệm giỏ hàng ở DB đã áp dụng và giữ nguyên dữ liệu giao dịch:
   - **39 bảng thực tế** (`36` bảng nghiệp vụ cốt lõi SRS + `2` bảng nghiệp vụ mở rộng `return_status_history` & `user_saved_vouchers` + `1` bảng kỹ thuật `schema_migrations`).
   - **10 Views** nghiệp vụ & báo cáo (`009_sql_views.sql`).
   - **15 Functions** (`8` domain functions trong `006_sql_functions.sql` + `7` trigger functions trong `005`/`008`).

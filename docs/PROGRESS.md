@@ -266,3 +266,8 @@ Theo yêu cầu mới của Project Owner, mở lại giai đoạn hoàn thiện
 ### 2026-12-05 — Khôi phục thêm hàng vào giỏ
 
 Bản merge `0b5f6fc` đã lên Vercel khi DB production còn thiếu các đối tượng SQL mới. Sửa `GET /cart` và `POST /cart/items` để hỗ trợ schema hiện có. Đã chạy lint và kiểm thử cục bộ trên `lucid_test` sạch, 87 bài backend và 20 bài frontend đạt. [Báo cáo kiểm thử](TEST_REPORT.md#khôi-phục-giỏ-hàng-ngày-2026-12-05)
+
+
+### 2026-12-05 — Chốt phạm vi giỏ hàng trên nền `69d752f`
+
+Khôi phục luồng COD và lịch sử đơn của `69d752f`. Bổ sung nút xóa toàn bộ giỏ có xác nhận và tạo giỏ trống khi đăng ký khách hàng. Đăng ký và quản lý giỏ dùng các bảng có sẵn. Migration `012` xử lý các đối tượng SQL của bản thử nghiệm trên cơ sở dữ liệu đã cài.

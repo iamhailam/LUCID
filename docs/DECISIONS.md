@@ -302,3 +302,8 @@
 ### Tương thích schema khi khôi phục API giỏ hàng (2026-12-05)
 
 `GET /cart` đọc các bảng giỏ hàng hiện có. `POST /cart/items` dùng hàm SQL khi hàm đã được cài đặt. Với schema trước migration giỏ hàng, API dùng một transaction trên các bảng hiện có, khóa giỏ trước khi cộng số lượng và kiểm tra tồn khả dụng. Cách này cho phép phát hành bản sửa ứng dụng khi migration giỏ hàng chưa được áp dụng. Bản sửa chỉ bao gồm API giỏ hàng.
+
+
+### Phạm vi giỏ hàng dựa trên `69d752f` (2026-12-05)
+
+Phạm vi hiện hành lấy nghiệp vụ từ `69d752f` và thêm hai thao tác giỏ hàng. Đăng ký khách tạo giỏ `ACTIVE` trống trong cùng transaction với tài khoản và vai trò. Xóa toàn bộ dùng một lần gọi `DELETE /cart`, chỉ xóa dòng hàng của giỏ `ACTIVE` thuộc khách hiện tại. Hai thao tác dùng schema hiện có. Migration `012_retire_cart_order_enhancements.sql` dọn hàm, view và trigger của bản thử nghiệm ở những DB đã cài.
