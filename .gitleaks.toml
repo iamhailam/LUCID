@@ -1,0 +1,73 @@
+title = "LUCID Secret Scanning Policy"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "lucid-postgres-connection-string"
+description = "PostgreSQL/Supabase connection string containing credentials"
+regex = '''postgres(?:ql)?://[^/\s:@]+:[^/\s@]{4,}@[^\s"'`]+'''
+tags = ["database", "postgresql", "supabase"]
+[[rules.allowlists]]
+regexes = [
+  '''postgres(?:ql)?://[^/\s:@]+:(?:password|change_me[^@\s]*|<password>|YOUR_PASSWORD)@''',
+  '''<project_ref>''',
+]
+
+[[rules]]
+id = "lucid-supabase-secret-key"
+description = "Supabase service_role or secret API key"
+regex = '''(?i)(?:supabase_service_role_key\s*[:=]\s*["']?[A-Za-z0-9._-]{20,}["']?|sb_secret_[A-Za-z0-9_-]{20,})'''
+tags = ["supabase", "secret"]
+[[rules.allowlists]]
+regexes = [
+  '''replace_with_supabase_service_role_key''',
+  '''change_me''',
+]
+
+[[rules]]
+id = "lucid-vercel-token"
+description = "Vercel access token or Blob read/write token"
+regex = '''(?i)(?:vercel_blob_rw_[A-Za-z0-9_-]{16,}|(?:VERCEL_TOKEN|BLOB_READ_WRITE_TOKEN)\s*[:=]\s*["']?[A-Za-z0-9._-]{16,}["']?)'''
+tags = ["vercel", "blob"]
+
+[[rules]]
+id = "lucid-cloudinary-secret"
+description = "Cloudinary URL or API secret"
+regex = '''(?i)(?:cloudinary://[0-9]+:[A-Za-z0-9_-]{10,}@[A-Za-z0-9_-]+|CLOUDINARY_API_SECRET\s*[:=]\s*["']?[A-Za-z0-9_-]{12,}["']?)'''
+tags = ["cloudinary"]
+
+[[rules]]
+id = "lucid-env-secret-assignment"
+description = "Hardcoded JWT, DB, or seed password/secret assignment"
+regex = '''(?i)\b(?:JWT_ACCESS_SECRET|JWT_REFRESH_SECRET|DB_PASSWORD|TEST_DB_PASSWORD|DB_APP_PASSWORD|DB_OWNER_PASSWORD|DB_REPORT_PASSWORD|POSTGRES_PASSWORD|SEED_DEMO_PASSWORD)\s*[:=]\s*["']?[A-Za-z0-9!@#$%^&*._/+=-]{8,}["']?'''
+tags = ["env", "jwt", "password"]
+[[rules.allowlists]]
+regexes = [
+  '''change_me''',
+  '''replace_with''',
+  '''\$\{''',
+  '''process\.env''',
+  '''<[^>]+>''',
+  '''\.trim\(\)''',
+]
+
+[[rules]]
+id = "lucid-session-cookie-header"
+description = "Real LUCID session cookie value committed to repository"
+regex = '''(?:lucid_access_token|lucid_refresh_token)=eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'''
+tags = ["cookie", "jwt"]
+
+[allowlist]
+description = "Exclude third-party lockfiles and explicitly safe template/example placeholders"
+paths = [
+  '''package-lock\.json$''',
+  '''\.env\.example$''',
+  '''\.gitleaks\.toml$''',
+  '''scripts/secret-scan\.mjs$''',
+]
+regexes = [
+  '''change_me_local_[a-z0-9_]+''',
+  '''replace_with_random_32_plus_char_[a-z_]+''',
+  '''replace_with_supabase_service_role_key''',
+]

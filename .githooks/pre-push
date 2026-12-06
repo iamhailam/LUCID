@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+# LUCID Pre-Push Hook — Scans outgoing commits & tracked files before pushing to remote.
+# Works independently of AI documentation after handover.
+
+set -e
+node scripts/secret-scan.mjs --push

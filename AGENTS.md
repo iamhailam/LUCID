@@ -22,3 +22,9 @@
 
 ## 4. Definition of Done
 Task chỉ `DONE` khi đủ acceptance criteria, các test bắt buộc `PASS` với bằng chứng thật, tài liệu/tiến độ cập nhật và không còn lỗi Critical/High chưa xử lý. Tự động chuyển sang task tiếp theo đủ phụ thuộc cho đến khi hoàn tất toàn bộ lộ trình `T00–T31` và Final Audit.
+
+## 5. Bảo mật Git & Ngăn lộ Secret lâu dài (Bắt buộc mọi Commit/Push)
+- Quy trình chuẩn bắt buộc trước mọi thao tác commit/push: `CHECK GIT STATUS → REVIEW DIFF → REVIEW STAGED FILES → SECRET SCAN → TEST → COMMIT → PRE-PUSH CHECK → PUSH → VERIFY`.
+- Tuyệt đối không commit hoặc push: `.env` chứa giá trị thật, chuỗi kết nối DB/mật khẩu PostgreSQL, Supabase `service_role`/`sb_secret_*`, Vercel token/`BLOB_READ_WRITE_TOKEN`, GitHub PAT, `JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET`, Cloudinary secret, private/SSH keys, credentials JSON, session cookies/Playwright `storageState`, mật khẩu tài khoản test/production, database dumps/backups, log/screenshot chứa xác thực hoặc cấu hình MCP chứa bí mật. Giữ `.env.example` chỉ có placeholder an toàn.
+- Luôn giữ `.githooks/` (`pre-commit`, `pre-push`), `.gitleaks.toml`, `scripts/secret-scan.mjs`, `.github/workflows/secret-scan.yml` và `docs/GIT_SECURITY.md` hoạt động độc lập (không phụ thuộc `AGENTS.md`/`prompts/`/`.agents/`). Không dùng `--no-verify` và không tắt secret scanning để vượt qua kiểm tra.
+- Nếu phát hiện secret: dừng commit/push ngay, không in giá trị thật ra log/báo cáo, gỡ khỏi thay đổi chuẩn bị commit, kiểm tra Git history, yêu cầu thu hồi/xoay vòng nếu từng bị đẩy lên remote và không tự ý rewrite history hoặc force push.

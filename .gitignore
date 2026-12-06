@@ -1,3 +1,7 @@
+# ==============================================================================
+# LUCID — .gitignore (Hardened for Long-Term Git & Secret Protection)
+# ==============================================================================
+
 # Dependencies
 node_modules/
 frontend/node_modules/
@@ -5,39 +9,78 @@ backend/node_modules/
 
 # Environment & Secrets (NEVER commit real secrets)
 .env
-.env.local
-.env.*.local
-backend/.env
-backend/.env.*
-!backend/.env.example
-frontend/.env
-frontend/.env.*
-!frontend/.env.example
+.env.*
+**/.env
+**/.env.*
 !.env.example
+!backend/.env.example
+!frontend/.env.example
 
-# Build & Test Artifacts
+# Private Keys, Certificates & Credentials
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+*credentials*.json
+*service-account*.json
+*service_account*.json
+*secrets*.json
+.mcp.json
+mcp.json
+mcp.*.json
+mcp-config*.json
+
+# Cloud / Hosting Local State
+.vercel/
+.netlify/
+.supabase/
+
+# Browser Sessions, Cookies & Playwright Auth State
+storageState*.json
+*storage-state*.json
+*auth-state*.json
+playwright/.auth/
+frontend/playwright/.auth/
+cookies*.json
+*.har
+
+# Build, Coverage & Test Artifacts (may contain sensitive screenshots/traces)
 dist/
 frontend/dist/
 backend/dist/
-.netlify/
 coverage/
 frontend/coverage/
 backend/coverage/
 playwright-report/
 frontend/playwright-report/
+blob-report/
 test-results/
 frontend/test-results/
 
-# Local Uploads & Database Dumps
+# Local Uploads & Database Dumps / Backups
 backend/uploads/*
 !backend/uploads/.gitkeep
 *.dump
 *.sql.bak
 *.backup
+*.bak
+*.sqlite
+*.sqlite3
+backups/
+dumps/
 
 # Logs & OS/Editor files
 *.log
 npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
 .DS_Store
 Thumbs.db
 .vscode/*

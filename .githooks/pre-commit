@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+# LUCID Pre-Commit Hook — Blocks secrets & forbidden files before commit.
+# Works independently of AI documentation after handover.
+
+set -e
+node scripts/secret-scan.mjs --staged
