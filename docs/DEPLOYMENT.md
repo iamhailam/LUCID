@@ -1,12 +1,12 @@
 # LUCID — Triển khai bản Production HTTPS (Vercel Full-Stack + Supabase `LUCID`)
 
-## 0. Môi trường Production Đang Chạy Thực Tế: Vercel Full-Stack + Supabase `LUCID` (`2026-12-03`)
+## 0. Môi trường Production Đang Chạy Thực Tế: Vercel Full-Stack + Supabase `LUCID` (`v1.0.0` — `2026-12-06`)
 
-Từ ngày `2026-12-03`, LUCID chạy triển khai trọn gói **Frontend + Backend API cùng origin** trực tiếp trên **Vercel** (thay thế Netlify), kết nối tới **Supabase PostgreSQL 17.12** (Organization `LUCID`, project `pedlnlxjntiyilhfaium`, Singapore `ap-southeast-1`):
+LUCID chạy triển khai trọn gói **Frontend + Backend API cùng origin** trực tiếp trên **Vercel** (thay thế Netlify), kết nối tới **Supabase PostgreSQL 17.12** (Organization `LUCID`, project `pedlnlxjntiyilhfaium`, Singapore `ap-southeast-1`):
 
 | Thành phần | Nền tảng | Định danh / URL đang chạy |
 | --- | --- | --- |
-| **Website (Storefront + Admin + REST API cùng origin)** | **Vercel** (Hobby · Node `24.x` · Region `sin1`) | **`https://lucid-fashion-boutique.vercel.app`** (Project `prj_h9YdwktAY2gmA71LntJC1gIQgNba`, Deploy **`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`**, commit `2cf326e`, state `READY`) |
+| **Website (Storefront + Admin + REST API cùng origin)** | **Vercel** (Hobby · Node `24.x` · Region `sin1`) | **`https://lucid-fashion-boutique.vercel.app`** (Project `prj_h9YdwktAY2gmA71LntJC1gIQgNba`, `READY`, `0` runtime errors, bật `Content-Security-Policy` & `Permissions-Policy`) |
 | **Express 5 REST API (`/api/v1/*`)** | **Vercel Serverless Functions** (`sin1`) | Root `vercel.json` + `api/index.mjs` export `createApp()` (`attachDatabasePool` từ `@vercel/functions`, `sharp` Linux x64 hoạt động `0` runtime errors), rewrite `/api/(.*)` & `/uploads/(.*)` → `/api/index.mjs` |
 | **Cơ sở dữ liệu PostgreSQL 17.12** | **Supabase** (`LUCID` / `pedlnlxjntiyilhfaium`) | 39 bảng, **14 migrations** (đã áp dụng `010_user_saved_vouchers`, `011_product_image_primary`, `013a..013e` và `014_audit_final_hardening`), 10 views (`security_invoker = true`), 22 functions, 9 procedures, 31 triggers, 108 indexes, RLS toàn bộ bảng (`Security Advisors = 0 lints`), role hạn quyền `lucid_vercel` (kế thừa `lucid_app`) |
 | **Lưu trữ ảnh upload sản phẩm** | **Vercel Blob** (`STORAGE_DRIVER=vercel-blob`) | Store `lucid-product-uploads` (`store_fPMzrh7mkVpNp7KZ`, Singapore `sin1`, `BLOB_READ_WRITE_TOKEN` tự động gắn) |
@@ -17,7 +17,7 @@ Từ ngày `2026-12-03`, LUCID chạy triển khai trọn gói **Frontend + Back
   - **Environment Variables đang cấu hình trên Vercel** (Production & Preview, không commit secret vào Git):
     - `NODE_ENV=production`
     - `DATABASE_URL` *(Secret — Supavisor `:6543` Singapore với role hạn quyền `lucid_vercel`)*
-    - `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=false`, `DB_POOL_MAX=5`, `DB_IDLE_TIMEOUT_MS=20000`
+    - `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=false`, `DB_POOL_MAX=5`, `DB_IDLE_TIMEOUT_MS=20000` *(Supavisor `:6543` dùng TLS 1.3 với chuỗi chứng chỉ riêng `Supabase Root 2021 CA` không thuộc root CA mặc định của Node. Để nâng cấp sang xác minh CA đầy đủ mà không gián đoạn: tải `prod-ca-2021.crt` từ Supabase Dashboard → đặt biến môi trường `DB_SSL_CA` hoặc `DB_SSL_CA_BASE64` và đổi `DB_SSL_REJECT_UNAUTHORIZED=true` trên Vercel — `backend/src/config/env.js` và `backend/src/db/migrate.js` đã hỗ trợ sẵn)*
     - `COOKIE_SAME_SITE=lax`
     - `CORS_ORIGIN=https://lucid-fashion-boutique.vercel.app` *(backend tự động cho phép thêm `VERCEL_URL`, `VERCEL_BRANCH_URL` và `VERCEL_PROJECT_PRODUCTION_URL`)*
     - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` *(Secret — hai chuỗi ngẫu nhiên độc lập >= 32 ký tự)*

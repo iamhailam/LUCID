@@ -1,8 +1,8 @@
 # PLAN.md — LUCID | Kế Hoạch Tổng Thể & Phân Tích Hệ Thống (`T00–T41`)
 
 > **Dự án**: Website thương mại điện tử thời trang **LUCID** tích hợp Quản lý Kho, Khuyến mãi và Xử lý Đơn hàng sử dụng PostgreSQL và Node.js.
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (`T00–T31` & Post-Audit `T32–T41`) | **Phiên bản**: `1.1`
-> **Tài liệu nguồn**: [AGENTS.md](../AGENTS.md), [docs/SRS.md](SRS.md), [README.md](../README.md).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (`T00–T48` + Final Audit Remediation & Release `v1.0.0`) | **Phiên bản**: `1.0.0`
+> **Tài liệu nguồn**: [docs/SRS.md](SRS.md), [README.md](../README.md).
 > **Liên kết quản trị**: [TASKS.md](TASKS.md) · [DECISIONS.md](DECISIONS.md) · [RISKS.md](RISKS.md) · [traceability.md](traceability.md) · [PROGRESS.md](PROGRESS.md).
 
 ---
@@ -470,7 +470,7 @@ flowchart TD
 | **MCP sẵn có** | `context7`, `chrome-devtools`, `playwright` | **Đã cấu hình sẵn** | Dùng `context7` tra docs Express 5 / Tailwind v4 / React Router 7; dùng `chrome-devtools` & `playwright` kiểm thử UI ở `T18–T28`. |
 | **MCP tùy chọn (không bắt buộc)** | PostgreSQL MCP (`read-only` dev/test), GitHub MCP | Chưa cài *(không tự cài)* | Không cần thiết phải cài ngay; `psql` + `git` cục bộ đáp ứng 100% nhu cầu và an toàn hơn. Chỉ cài nếu Project Owner duyệt sau. |
 | **System Skills sẵn có** | `supabase-postgres-best-practices`, `ui-ux-pro-max`, `systematic-debugging`, `verification-before-completion` | **Sẵn có** | Tận dụng cho chuẩn Postgres (`T02/T04/T16`), thẩm mỹ Luxury UI (`T01/T18–T27`), sửa lỗi & xác minh. |
-| **Workspace Skills đề xuất** | `lucid-db-review`, `lucid-api-review`, `lucid-ui-review`, `lucid-release-qa` | Chưa tạo | Có thể tạo qua [prompts/SKILLS.md](../prompts/SKILLS.md) sau `T00` nếu Project Owner muốn chuẩn hóa checklist review riêng cho LUCID. |
+| **Checklist kiểm duyệt kỹ thuật** | `db-review`, `api-review`, `ui-review`, `release-qa` | Đã sử dụng & lưu trữ | Checklist review nội bộ đã sử dụng xuyên suốt quá trình phát triển và lưu trữ ngoài repository khi phát hành `v1.0.0`. |
 
 ---
 
@@ -537,3 +537,10 @@ Căn cứ báo cáo kiểm toán độc lập tại commit `349bc64`, dự án t
 - **`T46`**: Bổ sung regression test Backend (`78 → 85` tests) và mở rộng Playwright E2E (`16 → 22` kịch bản, phủ thêm concurrent 401 refresh trên Chromium thật, Modal wrap-around, Admin SRS UI, `EXCHANGE`, `DELIVERY_FAILED → đối soát → hủy`, `Stock Check`, `BUY_X_GET_Y`).
 - **`T47`**: Tái xác minh toàn bộ cục bộ (`127/127` automated tests + fresh DB/backup-restore + OpenAPI `121/121`), áp dụng migration `011_product_image_primary` trên Supabase production, đẩy `main` lên GitHub và phát hành/kiểm chứng trực tuyến chỉ đọc trên Vercel **`https://lucid-fashion-boutique.vercel.app`**.
 - **`T48`**: Đồng bộ toàn bộ tài liệu kỹ thuật, OpenAPI, ma trận truy vết (`NFR-09 = VERIFIED`), nhật ký tiến độ và báo cáo nghiệm thu cuối.
+
+---
+
+## 12. Giai đoạn 8 — Khắc phục Kiểm toán Cuối cùng, Gia cố Bảo mật & Phát hành `v1.0.0` (`2026-12-06` — Feature Freeze)
+
+- Hoàn tất khắc phục toàn bộ phát hiện kiểm toán độc lập (`43/45 FIXED & VERIFIED`, `2/45 ACCEPTED LIMITATION` là `M-04` và `L-02`), ban hành migrations `013_audit_remediation.sql` và `014_audit_final_hardening.sql` trên local & Supabase production (`0` security lints).
+- Thiết lập vĩnh viễn lớp bảo vệ secret Git (`.gitignore`, `.gitleaks.toml`, `.githooks/`, `scripts/secret-scan.mjs`, `.github/workflows/secret-scan.yml`, `docs/GIT_SECURITY.md`), sao lưu và lưu trữ riêng các tệp điều phối nội bộ ngoài repository, chốt tag phát hành **`v1.0.0`** và chuyển dự án sang **Feature Freeze**.

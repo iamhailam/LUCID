@@ -4,7 +4,7 @@
 > - **Giai đoạn chính `T00–T31` (`32 / 32`) & 6 Gates**: Hoàn tất `DONE`.
 > - **Giai đoạn hậu kiểm & hoàn thiện sản phẩm `T32–T41` (`10 / 10`)**: Hoàn tất `DONE` từ checkpoint `checkpoint/pre-remediation-f962ae0`.
 > - **Giai đoạn khắc phục hậu kiểm toán độc lập & phát hành production `T43–T48` (`6 / 6`)**: Hoàn tất `DONE`.
-> - **Giai đoạn Khắc phục Kiểm toán Cuối cùng & Gia cố Bảo mật `v1.0.0` (`2026-12-06`)**: Hoàn tất **`DONE`** — đẩy lớp bảo vệ secret Git (`d7c565b`, GitHub Actions PASS), khắc phục triệt để `C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08` (migration `013_audit_remediation.sql`, Backend, Frontend, `vercel.json` CSP/Permissions-Policy), áp dụng `013a..013e` lên Supabase `pedlnlxjntiyilhfaium` (`0` security lints), vượt qua **`106/106` Backend + `22/22` Frontend + `29/29` Chromium E2E + `7/7` Firefox + `7/7` WebKit + `10/10` 6-Actor UAT**. Giữ nguyên `AGENTS.md`, `prompts/`, `.agents/`.
+> - **Giai đoạn Khắc phục Kiểm toán Cuối cùng & Gia cố Bảo mật `v1.0.0` (`2026-12-06`)**: Hoàn tất **`DONE`** — đẩy lớp bảo vệ secret Git (`d7c565b`, GitHub Actions PASS), khắc phục triệt để `C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08` (migration `013_audit_remediation.sql`, Backend, Frontend, `vercel.json` CSP/Permissions-Policy), áp dụng `013a..013e` lên Supabase `pedlnlxjntiyilhfaium` (`0` security lints), vượt qua **`107/107` Backend + `22/22` Frontend + `29/29` Chromium E2E + `7/7` Firefox + `7/7` WebKit + `10/10` 6-Actor UAT**. Đã hoàn tất lưu trữ riêng các tệp điều phối nội bộ ngoài repository và chuyển sang Feature Freeze `v1.0.0`.
 > **Quy ước trạng thái**:
 > - `TODO`: Chưa bắt đầu (chờ hoàn tất phụ thuộc và được Project Owner giao task).
 > - `IN_PROGRESS`: Đang triển khai.
@@ -387,7 +387,7 @@
 
 ### Giai đoạn 8 — Khắc phục Kiểm toán Cuối cùng & Gia cố Bảo mật `v1.0.0` (`2026-12-06` — `DONE`)
 
-> **Nguồn yêu cầu**: `FINAL_AUDIT_UAT_REPORT.md` (kiểm toán độc lập commit `aa4dd1b`) và chỉ đạo *Final Audit Remediation & Security Hardening*. Giữ nguyên `AGENTS.md`, `prompts/`, `.agents/`.
+> **Nguồn yêu cầu**: `FINAL_AUDIT_UAT_REPORT.md` (kiểm toán độc lập commit `aa4dd1b`) và chỉ đạo *Final Audit Remediation & Security Hardening*. Đã hoàn tất lưu trữ riêng các tệp điều phối nội bộ ngoài repository và chuyển sang Feature Freeze `v1.0.0`.
 
 #### `P0` — Toàn vẹn Tài chính Đổi trả, Quà tặng & Tín dụng Đổi hàng (`C-01..C-03` — `DONE`)
 - [x] `C-01`: Hợp nhất thuật toán tính hoàn tiền lũy kế tại `fn_calculate_refund` (sắp theo `(inspected_at, return_id)`) loại bỏ hoàn vượt `line_total` khi trả nhiều đợt.
@@ -401,4 +401,4 @@
 
 #### `P2 & P3` — Gia cố Phụ trợ, Migrations `013–014`, Kiểm thử Đa trình duyệt & Tài liệu (`M-01..M-16`, `L-01..L-08` — `DONE`)
 - [x] `M-01..M-16` & `L-01..L-08`: Gỡ `accessToken` khỏi `AuthContext`; gắn `changePasswordLimiter`; bảo vệ Admin cuối cùng (`LAST_ADMIN_PROTECTED`); căn chỉnh RBAC báo cáo; `security_invoker = true` cho 10/10 views & `search_path` cho 22 functions + 9 procedures; +8 FK indexes (`108` indexes); `Content-Security-Policy` & `Permissions-Policy` trong `vercel.json`; `Drawer` bẫy focus & `ConfirmDialog` cho thao tác phá hủy; `ON DELETE SET NULL (variant_id)`, ẩn `database.name` ở `/ready` khi production, lọc `product_status = ACTIVE` ở `vw_low_stock`, đồng bộ OpenAPI & toàn bộ tài liệu.
-- [x] **Xác minh thực tế**: `npm run security:scan` (`0` secrets), `npm run lint` (`0` lỗi), `npm run build` (`1.10s`), `npm audit --omit=dev` (`0` vuln), Backend `105/105 PASS`, Frontend `22/22 PASS`, Playwright Chromium `29/29 PASS` + Firefox `7/7 PASS` + WebKit `7/7 PASS`, `db_audit.mjs` (`13/13` role checks, `16/16` invariants, `39/39` backup/restore), `10/10` 6-actor real-browser UAT và Supabase production `013a..013e` (`0` security advisors).
+- [x] **Xác minh thực tế**: `npm run security:scan` (`0` secrets), `npm run lint` (`0` lỗi), `npm run build` (`1.10s`), `npm audit --omit=dev` (`0` vuln), Backend `107/107 PASS`, Frontend `22/22 PASS`, Playwright Chromium `29/29 PASS` + Firefox `7/7 PASS` + WebKit `7/7 PASS`, `db_audit.mjs` (`13/13` role checks, `16/16` invariants, `39/39` backup/restore), `10/10` 6-actor real-browser UAT và Supabase production `013a..013e` (`0` security advisors).

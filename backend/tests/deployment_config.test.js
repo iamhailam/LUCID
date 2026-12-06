@@ -51,6 +51,21 @@ describe('T39.2 Deployment & Runtime Configuration Verification', () => {
     await expect(import('../src/config/env.js')).rejects.toThrow('distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET');
   });
 
+  it('backend env.js supports optional DB_SSL_CA / DB_SSL_CA_BASE64 for verified Supabase Supavisor TLS', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('DB_SSL', 'true');
+    vi.stubEnv('DB_SSL_REJECT_UNAUTHORIZED', 'true');
+    vi.stubEnv('DB_SSL_CA', '-----BEGIN CERTIFICATE-----\\nTEST_CA_BODY\\n-----END CERTIFICATE-----');
+    vi.stubEnv('JWT_ACCESS_SECRET', 'a_very_strong_test_access_secret_at_least_32_chars');
+    vi.stubEnv('JWT_REFRESH_SECRET', 'b_very_strong_test_refresh_secret_at_least_32_chars');
+
+    const { env } = await import('../src/config/env.js');
+    expect(env.db.ssl).toEqual({
+      rejectUnauthorized: true,
+      ca: '-----BEGIN CERTIFICATE-----\nTEST_CA_BODY\n-----END CERTIFICATE-----',
+    });
+  });
+
   it('secondary Netlify fallback config keeps /api redirect ahead of SPA fallback', () => {
     const netlifyToml = fs.readFileSync(path.join(repoRoot, 'netlify.toml'), 'utf8');
     const apiIdx = netlifyToml.indexOf('from = "/api/*"');

@@ -38,6 +38,11 @@ const isServerless = Boolean(
 );
 const dbSslEnabled = process.env.DB_SSL === 'true';
 const dbSslRejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false';
+const dbSslCa = process.env.DB_SSL_CA
+  ? process.env.DB_SSL_CA.replace(/\\n/g, '\n')
+  : process.env.DB_SSL_CA_BASE64
+    ? Buffer.from(process.env.DB_SSL_CA_BASE64, 'base64').toString('utf8')
+    : undefined;
 const cookieSameSite = ['lax', 'strict', 'none'].includes((process.env.COOKIE_SAME_SITE || '').toLowerCase())
   ? process.env.COOKIE_SAME_SITE.toLowerCase()
   : 'lax';
@@ -82,7 +87,9 @@ export const env = {
     password: isTest
       ? process.env.TEST_DB_APP_PASSWORD || process.env.TEST_DB_PASSWORD || ''
       : process.env.DB_APP_PASSWORD || process.env.DB_PASSWORD || '',
-    ssl: dbSslEnabled ? { rejectUnauthorized: dbSslRejectUnauthorized } : false,
+    ssl: dbSslEnabled
+      ? { rejectUnauthorized: dbSslRejectUnauthorized, ...(dbSslCa ? { ca: dbSslCa } : {}) }
+      : false,
     max: parseIntOrDefault(process.env.DB_POOL_MAX, isServerless ? 5 : 15),
     idleTimeoutMillis: parseIntOrDefault(process.env.DB_IDLE_TIMEOUT_MS, 20000),
     connectionTimeoutMillis: parseIntOrDefault(process.env.DB_CONNECTION_TIMEOUT_MS, 8000),

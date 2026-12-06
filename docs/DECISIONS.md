@@ -1,8 +1,8 @@
 # DECISIONS.md — LUCID | Sổ Quyết Định Nghiệp Vụ & Kiến Trúc
 
 > **Mục đích**: Ghi nhận toàn bộ quyết định đã được chốt (`CONFIRMED`), đang đề xuất mặc định (`PROPOSED`), và các chính sách còn mở cần Project Owner phê duyệt (`OPEN`) trước khi bước sang `T01` và `T02`.
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Chốt `DEC-01..DEC-26`; bao gồm chuyển đổi triển khai Vercel Full-Stack + Supabase `LUCID`, ví voucher `#39 user_saved_vouchers` và chính sách hậu kiểm bảo mật/upload `DEC-26`) | **Task nguồn**: `T00`, `T30`, `T32–T40`
-> **Nguồn sự thật**: [AGENTS.md](../AGENTS.md) và [docs/SRS.md](SRS.md).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (Chốt `DEC-01..DEC-28`, hoàn tất khắc phục kiểm toán cuối & phát hành `v1.0.0` Feature Freeze)
+> **Nguồn sự thật**: [docs/SRS.md](SRS.md) và [README.md](../README.md).
 
 ---
 

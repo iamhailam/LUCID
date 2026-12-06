@@ -14,9 +14,17 @@ dotenv.config({ path: path.join(backendRoot, '.env'), quiet: true });
 
 export function getMigrationDbConfig(target = 'dev') {
   const isTest = target === 'test';
+  const dbSslCa = process.env.DB_SSL_CA
+    ? process.env.DB_SSL_CA.replace(/\\n/g, '\n')
+    : process.env.DB_SSL_CA_BASE64
+      ? Buffer.from(process.env.DB_SSL_CA_BASE64, 'base64').toString('utf8')
+      : undefined;
   const ssl =
     process.env.DB_SSL === 'true'
-      ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' }
+      ? {
+          rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
+          ...(dbSslCa ? { ca: dbSslCa } : {}),
+        }
       : false;
   if (!isTest && process.env.DATABASE_URL) {
     return {

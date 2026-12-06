@@ -1,6 +1,6 @@
 # LUCID — Git & GitHub Secret Protection Policy
 
-> Tài liệu bảo mật Git lâu dài của dự án LUCID. Hoạt động hoàn toàn độc lập với `AGENTS.md`, `prompts/` và `.agents/` để duy trì bảo vệ liên tục sau giai đoạn bàn giao phiên bản `v1.0.0`.
+> Tài liệu bảo mật Git lâu dài của dự án LUCID (`v1.0.0`). Toàn bộ cơ chế bảo vệ Git hoạt động hoàn toàn độc lập, tiếp tục duy trì bảo vệ liên tục sau khi các tệp điều phối nội bộ đã được lưu trữ ngoài repository.
 
 ## 1. Phân loại Thông tin Bí mật vs Cấu hình Công khai
 

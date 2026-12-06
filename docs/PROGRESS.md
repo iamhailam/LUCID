@@ -8,9 +8,9 @@
 
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
-| **Giai đoạn hiện tại** | **HOÀN TẤT KHẮC PHỤC KIỂM TOÁN CUỐI & GIA CỐ BẢO MẬT `v1.0.0` (`2026-12-06`)** |
-| **Task gần nhất** | `2026-12-06` — Hoàn tất **Final Audit Remediation & Security Hardening (`C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08`)**: đẩy bảo vệ secret Git (`d7c565b`, Actions PASS), tạo & áp dụng migration `013_audit_remediation` lên local & Supabase (`013a..013e` + `014_audit_final_hardening`, `0` security advisors), đạt `106/106` Backend + `22/22` Frontend + `29/29` Chromium E2E + `7/7` Firefox + `7/7` WebKit + `10/10` 6-Actor UAT |
-| **Số task `DONE`** | **`48 / 48` + `100%` Final Audit Remediation (`P0–P3`)** (giữ nguyên `AGENTS.md`/`prompts/`/`.agents/`, không chạy `T42`) |
+| **Giai đoạn hiện tại** | **PHÁT HÀNH CHÍNH THỨC `v1.0.0` — FEATURE FREEZE (`2026-12-06`)** |
+| **Task gần nhất** | `2026-12-06` — Hoàn tất **Final Audit Remediation & Security Hardening (`C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08`)**: đẩy bảo vệ secret Git (`d7c565b`, Actions PASS), tạo & áp dụng migration `013_audit_remediation` lên local & Supabase (`013a..013e` + `014_audit_final_hardening`, `0` security advisors), đạt `107/107` Backend + `22/22` Frontend + `29/29` Chromium E2E + `7/7` Firefox + `7/7` WebKit + `10/10` 6-Actor UAT |
+| **Số task `DONE`** | **`48 / 48` + `100%` Final Audit Remediation (`P0–P3`)** (đã lưu trữ riêng tệp điều phối nội bộ ngoài repository, chốt `v1.0.0` Feature Freeze) |
 | **Blocker hiện tại** | **Không có** *(chỉ khuyến nghị chủ sở hữu repo xác nhận bật native GitHub Secret Scanning & Push Protection trong Settings UI)* |
 | **URL Production HTTPS** | **`https://lucid-fashion-boutique.vercel.app`** (Supabase `LUCID` `pedlnlxjntiyilhfaium` đã áp dụng `013a..013e` + `014_audit_final_hardening`, `0` security lints; đồng bộ phát hành `v1.0.0` qua GitHub → Vercel) |
 
@@ -286,7 +286,7 @@ Khôi phục luồng COD và lịch sử đơn của `69d752f`. Bổ sung nút x
   - Khắc phục toàn bộ `C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08` (chi tiết `DEC-28` trong `docs/DECISIONS.md`).
 - **Kết quả kiểm thử xác minh thực tế**:
   - `npm run lint` (`0` lỗi/cảnh báo) · `npm run build` (`1.10s`) · `npm audit --omit=dev` (`0` vulns) · `npm run security:scan` (`0` secrets).
-  - Backend Vitest (`lucid_test`): **`14` suites, `106 / 106` PASS** · Frontend Vitest: **`5` suites, `22 / 22` PASS**.
+  - Backend Vitest (`lucid_test`): **`14` suites, `107 / 107` PASS** · Frontend Vitest: **`5` suites, `22 / 22` PASS**.
   - Playwright E2E đa trình duyệt (`lucid_e2e`): **Chromium `29 / 29` PASS**, **Firefox `159.0` `7 / 7` PASS**, **WebKit `27.2` `7 / 7` PASS**.
   - PostgreSQL `db_audit.mjs`: **`13 / 13` role checks PASS**, **`16 / 16` bất biến = `0`**, `pg_dump`/`pg_restore` khớp **`39 / 39` bảng (`0` diff)**.
   - UAT 6 tác nhân (`uat_all_actors.mjs`): **`10 / 10` PASS** đối chiếu trực tiếp PostgreSQL; OpenAPI `SwaggerParser.validate` (`97` paths / `122` ops) PASS.
