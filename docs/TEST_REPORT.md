@@ -1,7 +1,7 @@
 # LUCID — Báo cáo Tổng hợp Kiểm thử (Master Test Report)
 
-- **Ngày cập nhật**: `2026-12-06` (Chốt **Final Audit Remediation & Security Hardening `v1.0.0`**)
-- **Nguyên tắc**: Mọi kết quả `PASS` trong Mục 11 dưới đây được chạy thực tế **sau lần chỉnh sửa mã nguồn cuối cùng** trên PostgreSQL 16.16 cục bộ (`lucid_test`, `lucid_e2e`, DB mới sạch & DB restore), Express 5, Vite 8 và trình duyệt Playwright Chromium, Firefox `159.0` và WebKit `27.2` thật; không tái sử dụng kết quả cũ cho mã nguồn đã thay đổi. Các Mục 1–10 được giữ lại làm lịch sử kiểm chứng của từng giai đoạn trước đó.
+- **Ngày cập nhật**: `2026-12-06` (Chốt **Final Security & Reliability Patch `v1.0.1`** — `M-04` & `L-02`)
+- **Nguyên tắc**: Mọi kết quả `PASS` trong Mục 11 và Mục 12 dưới đây được chạy thực tế **sau lần chỉnh sửa mã nguồn cuối cùng** trên PostgreSQL 16.16 cục bộ (`lucid_test`, `lucid_e2e`, DB mới sạch & DB restore), Express 5, Vite 8 và trình duyệt Playwright Chromium, Firefox `159.0` và WebKit `27.2` thật; không tái sử dụng kết quả cũ cho mã nguồn đã thay đổi. Các Mục 1–10 được giữ lại làm lịch sử kiểm chứng của từng giai đoạn trước đó.
 
 ## 1. Tổng hợp Thực thi Tự động & Trình duyệt
 
@@ -240,3 +240,19 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 | **PostgreSQL Schema, Roles, Invariants & Backup/Restore** | `db_audit.mjs` (fresh DB + `lucid_test` + `pg_dump -Fc`/`pg_restore`) | **PASS** | **14/14 migrations** idempotent; **39 bảng, 10 views (`security_invoker`), 22 functions (`search_path`), 9 procedures, 31 triggers, 108 indexes, 259 constraints**; **`13 / 13` role security checks PASS**; **`16 / 16` bất biến = `0` vi phạm**; `pg_dump` (`347,267 bytes`) → `pg_restore` khớp **`39 / 39` bảng (`0` diff)**. |
 | **Supabase Production Migration & Security Advisors** | `supabase_mcp:apply_migration` (`013a..013e` + `014`) + `get_advisors(security)` | **PASS** | Áp dụng đủ `013a..013e` lên `pedlnlxjntiyilhfaium`; `get_advisors(security)` = **`0` lints**; `10/10` views `security_invoker`; `22` functions + `9` procedures có `search_path`; `108` indexes; `31` triggers; `lucid_vercel`, `lucid_report_reader`, `anon`, `authenticated` đạt chuẩn least-privilege; `0` giao dịch lịch sử bị ảnh hưởng hay chỉnh sửa. |
 | **OpenAPI 3.0.3 & Dependency Audit** | `SwaggerParser.validate` + `npm audit --omit=dev` | **PASS** | `97` paths / `122` ops (`121` `/api/v1` Express routes + `GET /uploads/:filename`, `0` lỗi); Backend **`0` vulns** · Frontend **`0` vulns**. |
+
+---
+
+## 12. Kiểm thử Hồi quy Bản vá Bảo mật & Độ tin cậy `v1.0.1` (`2026-12-06` — `M-04` & `L-02`)
+
+- **Phạm vi**: Xác minh 2 bản vá đóng hoàn toàn 2 giới hạn cuối cùng từ kiểm toán `v1.0.0` (`M-04` xác minh chứng chỉ CA TLS Supabase & `L-02` `SAVEPOINT` bounded retry chống trùng mã chứng từ), chạy trên `lucid_test` dựng sạch hoàn toàn (`14/14` migrations) và Vercel Preview TLS thực tế trước khi phát hành `v1.0.1` (commit mã nguồn `cc95904`).
+
+| Hạng mục kiểm thử | Lệnh / Công cụ | Kết quả | Bằng chứng đo thực tế |
+| --- | --- | :---: | --- |
+| **ESLint (Backend + Frontend)** | `npm run lint` | **PASS** | **`0` lỗi, `0` cảnh báo** trên toàn bộ Backend & Frontend. |
+| **Frontend Production Build** | `npm run build` | **PASS** | Vite 8.4.1 build **`2,838` modules** trong **`1.18s`**, `0` lỗi, `0` cảnh báo chunk size. |
+| **Git Secret Scanning** | `npm run security:scan` | **PASS** | **`202` files + `gitleaks` verified: `0` secrets** (chứng chỉ `prod-ca-2021.crt` giữ hoàn toàn ngoài repository). |
+| **Backend Regression Suite (Full)** | `npm --prefix backend test` (`lucid_test` sạch `14/14` migrations) | **PASS (`112 / 112`)** | **`15` suites, `112` passed, `0` failed, `0` skipped** (`52.87s`), tăng `+6` ca kiểm thử mới: `deployment_config.test.js` (`5/5`, xác minh bóc `?sslmode=` bảo toàn `ssl.ca` trên `pg` 8.23) và `doc_code_retry.test.js` (`5/5`, PostgreSQL thật: retry đúng constraint trùng 2 lần → thành công lần 3 với 1 bản ghi; không retry `uq_orders_user_idempotency`; cạn `maxAttempts` trả `409 DOC_CODE_GENERATION_FAILED` & rollback sạch; E2E `POST /orders` trùng `orders_order_code_key` không nhân đôi `quantity_reserved`/`payments`/`history`; E2E `POST /admin/stock-receipts` trùng `stock_receipts_receipt_code_key` tạo đúng 1 phiếu & 1 dòng). |
+| **Frontend Unit Tests (Full)** | `npm --prefix frontend test` | **PASS (`22 / 22`)** | **`5` suites, `22` passed, `0` failed, `0` skipped** (`328ms`). |
+| **TLS 1.3 Direct Handshake (Supabase CA)** | Node `tls.connect` (`rejectUnauthorized: true`, `ca: prod-ca-2021.crt`) | **PASS** | Xác thực thành công `TLSv1.3`, `authorizationError: null` tới cả `aws-0` và `aws-1-ap-southeast-1.pooler.supabase.com:6543`. |
+| **Vercel Preview Verified TLS Smoke** | Deploy Preview `dpl_HbNtLrbk9MKv59xuBUr4Xcv6B9y5` (`DB_SSL_REJECT_UNAUTHORIZED=true` + `DB_SSL_CA_BASE64`) | **PASS** | `GET /api/v1/ready` = **`200 OK`** (`database.status: connected`, `latencyMs: 47`); `GET /api/v1/products?sort=name_asc&limit=3` = **`200 OK`** (`total: 121`); xác nhận an toàn trước khi bật trên Production. |

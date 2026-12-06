@@ -8,11 +8,11 @@
 
 | Chỉ số | Giá trị hiện tại |
 | --- | --- |
-| **Giai đoạn hiện tại** | **PHÁT HÀNH CHÍNH THỨC `v1.0.0` — FEATURE FREEZE (`2026-12-06`)** |
-| **Task gần nhất** | `2026-12-06` — Hoàn tất **Final Audit Remediation & Security Hardening (`C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08`)**: đẩy bảo vệ secret Git (`d7c565b`, Actions PASS), tạo & áp dụng migration `013_audit_remediation` lên local & Supabase (`013a..013e` + `014_audit_final_hardening`, `0` security advisors), đạt `107/107` Backend + `22/22` Frontend + `29/29` Chromium E2E + `7/7` Firefox + `7/7` WebKit + `10/10` 6-Actor UAT |
-| **Số task `DONE`** | **`48 / 48` + `100%` Final Audit Remediation (`P0–P3`)** (đã lưu trữ riêng tệp điều phối nội bộ ngoài repository, chốt `v1.0.0` Feature Freeze) |
+| **Giai đoạn hiện tại** | **PHÁT HÀNH CHÍNH THỨC `v1.0.1` — SECURITY & RELIABILITY PATCH (`2026-12-06`)** |
+| **Task gần nhất** | `2026-12-06` — Hoàn tất **Final Security & Reliability Patch `v1.0.1`** đóng dứt điểm 2 giới hạn cuối (`M-04` xác minh chứng chỉ CA TLS Supabase `DB_SSL_REJECT_UNAUTHORIZED=true` + `DB_SSL_CA_BASE64` kiểm chứng trước trên Preview `dpl_HbNtLrbk9MKv59xuBUr4Xcv6B9y5`; `L-02` `SAVEPOINT` bounded retry chống trùng mã chứng từ trên 7 điểm `INSERT` + `5/5` test PostgreSQL thật) → đạt **`45/45 FIXED & VERIFIED`**, **`112/112` Backend + `22/22` Frontend PASS** |
+| **Số task `DONE`** | **`48 / 48` + `45 / 45` Audit Remediation (`v1.0.0` → `v1.0.1` Feature Freeze)** |
 | **Blocker hiện tại** | **Không có** *(chỉ khuyến nghị chủ sở hữu repo xác nhận bật native GitHub Secret Scanning & Push Protection trong Settings UI)* |
-| **URL Production HTTPS** | **`https://lucid-fashion-boutique.vercel.app`** (Supabase `LUCID` `pedlnlxjntiyilhfaium` đã áp dụng `013a..013e` + `014_audit_final_hardening`, `0` security lints; đồng bộ phát hành `v1.0.0` qua GitHub → Vercel) |
+| **URL Production HTTPS** | **`https://lucid-fashion-boutique.vercel.app`** (Supabase `LUCID` `pedlnlxjntiyilhfaium` `0` security lints; Vercel bật `DB_SSL_REJECT_UNAUTHORIZED=true` + `DB_SSL_CA_BASE64`; đồng bộ phát hành `v1.0.1` qua GitHub → Vercel) |
 
 ---
 
@@ -290,3 +290,19 @@ Khôi phục luồng COD và lịch sử đơn của `69d752f`. Bổ sung nút x
   - Playwright E2E đa trình duyệt (`lucid_e2e`): **Chromium `29 / 29` PASS**, **Firefox `159.0` `7 / 7` PASS**, **WebKit `27.2` `7 / 7` PASS**.
   - PostgreSQL `db_audit.mjs`: **`13 / 13` role checks PASS**, **`16 / 16` bất biến = `0`**, `pg_dump`/`pg_restore` khớp **`39 / 39` bảng (`0` diff)**.
   - UAT 6 tác nhân (`uat_all_actors.mjs`): **`10 / 10` PASS** đối chiếu trực tiếp PostgreSQL; OpenAPI `SwaggerParser.validate` (`97` paths / `122` ops) PASS.
+
+---
+
+### `[2026-12-06]` — Final Security & Reliability Patch (`v1.0.1` — `M-04` & `L-02`, `DONE`)
+
+- **Phạm vi**: Đóng hoàn toàn 2 phát hiện giới hạn còn lại từ báo cáo kiểm toán `v1.0.0` (`M-04` và `L-02`), giữ nguyên 100% phạm vi SRS, giao diện, kiến trúc, schema DB và tag `v1.0.0` (`97337e5`).
+- **`M-04` — Xác minh chứng chỉ CA TLS kết nối Supabase Supavisor**:
+  - Xác thực chứng chỉ gốc chính thức `prod-ca-2021.crt` (`Supabase Root 2021 CA`, hiệu lực tới `2031-04-26`, lưu ngoài repository) qua handshake TLS 1.3 trực tiếp với `aws-0` & `aws-1-ap-southeast-1.pooler.supabase.com:6543` (`rejectUnauthorized: true`, `authorizationError: null`).
+  - Sửa lỗi `pg` 8.23 ghi đè `ssl.ca` khi URL chứa `?sslmode=` bằng `sanitizeConnectionStringForExplicitSsl()` trong `backend/src/config/env.js` và `backend/src/db/migrate.js` (kèm test đơn vị trong `backend/tests/deployment_config.test.js`).
+  - Nạp `DB_SSL_CA_BASE64` & `DB_SSL_REJECT_UNAUTHORIZED=true` trên Vercel Preview trước, triển khai thử nhánh tạm lên Preview **`dpl_HbNtLrbk9MKv59xuBUr4Xcv6B9y5`** và xác minh thực tế `GET /api/v1/ready` = `200 OK` (`database.status: connected`, `latencyMs: 47`) và `GET /api/v1/products` = `200 OK` (`total: 121`), sau đó mới nâng lên Vercel Production và xóa nhánh tạm.
+- **`L-02` — Retry có giới hạn bằng `SAVEPOINT` khi trùng mã chứng từ**:
+  - Triển khai `DOC_CODE_CONSTRAINTS` và `insertWithDocCodeRetry` trong `backend/src/utils/sql.js` dùng `SAVEPOINT` / `ROLLBACK TO SAVEPOINT` / `RELEASE SAVEPOINT`, tối đa `5` lần thử → `409 DOC_CODE_GENERATION_FAILED`, chỉ retry đúng mã lỗi `23505` khớp tên constraint mã chứng từ.
+  - Tích hợp tại đủ 7 điểm `INSERT` chứng từ (`inventory.service.js`, `orders.service.js`, `returns.service.js`) và bổ sung bộ kiểm thử hồi quy PostgreSQL thật `backend/tests/doc_code_retry.test.js` (`5/5 PASS`).
+- **Kết quả kiểm thử hồi quy cục bộ sau chỉnh sửa cuối (`cc95904`)**:
+  - `npm run lint` (`0` lỗi/cảnh báo) · `npm run build` (`2,838` modules, `1.18s`) · `npm run security:scan` (`202` tệp + `gitleaks`, `0` secrets).
+  - Backend Vitest trên `lucid_test` dựng sạch (`14/14` migrations): **`15` suites, `112 / 112` PASS** (`52.87s`) · Frontend Vitest: **`5` suites, `22 / 22` PASS** (`328ms`).

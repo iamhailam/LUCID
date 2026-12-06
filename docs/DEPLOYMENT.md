@@ -1,6 +1,6 @@
 # LUCID — Triển khai bản Production HTTPS (Vercel Full-Stack + Supabase `LUCID`)
 
-## 0. Môi trường Production Đang Chạy Thực Tế: Vercel Full-Stack + Supabase `LUCID` (`v1.0.0` — `2026-12-06`)
+## 0. Môi trường Production Đang Chạy Thực Tế: Vercel Full-Stack + Supabase `LUCID` (`v1.0.1` — `2026-12-06`)
 
 LUCID chạy triển khai trọn gói **Frontend + Backend API cùng origin** trực tiếp trên **Vercel** (thay thế Netlify), kết nối tới **Supabase PostgreSQL 17.12** (Organization `LUCID`, project `pedlnlxjntiyilhfaium`, Singapore `ap-southeast-1`):
 
@@ -17,7 +17,7 @@ LUCID chạy triển khai trọn gói **Frontend + Backend API cùng origin** tr
   - **Environment Variables đang cấu hình trên Vercel** (Production & Preview, không commit secret vào Git):
     - `NODE_ENV=production`
     - `DATABASE_URL` *(Secret — Supavisor `:6543` Singapore với role hạn quyền `lucid_vercel`)*
-    - `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=false`, `DB_POOL_MAX=5`, `DB_IDLE_TIMEOUT_MS=20000` *(Supavisor `:6543` dùng TLS 1.3 với chuỗi chứng chỉ riêng `Supabase Root 2021 CA` không thuộc root CA mặc định của Node. Để nâng cấp sang xác minh CA đầy đủ mà không gián đoạn: tải `prod-ca-2021.crt` từ Supabase Dashboard → đặt biến môi trường `DB_SSL_CA` hoặc `DB_SSL_CA_BASE64` và đổi `DB_SSL_REJECT_UNAUTHORIZED=true` trên Vercel — `backend/src/config/env.js` và `backend/src/db/migrate.js` đã hỗ trợ sẵn)*
+    - `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=true`, `DB_SSL_CA_BASE64` *(chứng chỉ X.509 công khai `prod-ca-2021.crt` — `Supabase Root 2021 CA`, serial `6CBC4CA1DEB63F692D0A2024C67289C2D13D54F6` — đã xác minh TLS 1.3 trên Preview & Production; `env.js` và `migrate.js` tự động loại `sslmode` xung đột để `pg` 8.x luôn dùng đúng CA)*, `DB_POOL_MAX=5`, `DB_IDLE_TIMEOUT_MS=20000`
     - `COOKIE_SAME_SITE=lax`
     - `CORS_ORIGIN=https://lucid-fashion-boutique.vercel.app` *(backend tự động cho phép thêm `VERCEL_URL`, `VERCEL_BRANCH_URL` và `VERCEL_PROJECT_PRODUCTION_URL`)*
     - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` *(Secret — hai chuỗi ngẫu nhiên độc lập >= 32 ký tự)*
