@@ -867,4 +867,90 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       .send({ supplierId: sup.body.supplierId, items: [{ variantId: anyVar, quantity: 2, unitCost: '100000' }] });
     expect(badRcp.status).toBe(409);
   });
+
+  it('M-02 (concurrent EPQ) & H-10 (line-item re-parenting): blocks concurrent mutual admin demotion and re-parenting finalized receipt items', async () => {
+    // 1. Concurrent mutual demotion between 2 active admins -> strictly 1 succeeds, 1 fails 409 LAST_ADMIN_PROTECTED
+    const email2 = `concurrent-admin-${Date.now()}@lucid.test`;
+    const created2 = await request(app)
+      .post('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${tokens.admin}`)
+      .send({ fullName: 'Concurrent Admin 2', email: email2, password: demoPassword, roles: ['ADMIN'] });
+    expect(created2.status).toBe(201);
+    const admin2Id = created2.body.userId;
+
+    const login2 = await request(app).post('/api/v1/auth/login').send({ email: email2, password: demoPassword });
+    expect(login2.status).toBe(200);
+    const tokenAdmin2 = login2.body.accessToken;
+
+    const admin1Id = (await pool.query("SELECT user_id FROM users WHERE email = 'admin@lucid.local'")).rows[0].user_id;
+
+    try {
+      const [r1, r2] = await Promise.all([
+        request(app)
+          .patch(`/api/v1/admin/users/${admin2Id}/roles`)
+          .set('Authorization', `Bearer ${tokens.admin}`)
+          .send({ roles: ['ORDER_STAFF'] }),
+        request(app)
+          .patch(`/api/v1/admin/users/${admin1Id}/roles`)
+          .set('Authorization', `Bearer ${tokenAdmin2}`)
+          .send({ roles: ['ORDER_STAFF'] }),
+      ]);
+      const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+      expect(statuses).toEqual([200, 409]);
+      const failed = r1.status === 409 ? r1 : r2;
+      expect(failed.body.code).toBe('LAST_ADMIN_PROTECTED');
+
+      const activeAdmins = (
+        await pool.query(
+          `SELECT u.user_id FROM users u JOIN user_roles ur ON ur.user_id = u.user_id JOIN roles r ON r.role_id = ur.role_id
+           WHERE r.role_code = 'ADMIN' AND u.status = 'ACTIVE'`
+        )
+      ).rows;
+      expect(activeAdmins.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      // Restore seeded admin@lucid.local as ADMIN and clean up temp admin so subsequent tests stay deterministic
+      const adminRoleId = (await pool.query("SELECT role_id FROM roles WHERE role_code = 'ADMIN'")).rows[0].role_id;
+      await pool.query('INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        admin1Id,
+        adminRoleId,
+      ]);
+      await pool.query("UPDATE users SET status = 'ACTIVE' WHERE user_id = $1", [admin1Id]);
+      await pool.query('DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2', [admin2Id, adminRoleId]);
+      tokens.admin = (await request(app).post('/api/v1/auth/login').send({ email: 'admin@lucid.local', password: demoPassword }))
+        .body.accessToken;
+    }
+
+    // 2. H-10 (014): Re-parenting a POSTED stock_receipt_item into a DRAFT stock_receipt must fail with RECEIPT_IMMUTABLE
+    const supId = (await pool.query("SELECT supplier_id FROM suppliers WHERE status = 'ACTIVE' LIMIT 1")).rows[0]
+      .supplier_id;
+    const vId = (await pool.query('SELECT variant_id FROM product_variants LIMIT 1')).rows[0].variant_id;
+    const rcpPosted = await request(app)
+      .post('/api/v1/admin/stock-receipts')
+      .set('Authorization', `Bearer ${tokens.warehouse}`)
+      .send({ supplierId: supId, items: [{ variantId: vId, quantity: 1, unitCost: '100000' }] });
+    expect(rcpPosted.status).toBe(201);
+    const postRes = await request(app)
+      .post(`/api/v1/admin/stock-receipts/${rcpPosted.body.receiptId}/post`)
+      .set('Authorization', `Bearer ${tokens.warehouse}`);
+    expect(postRes.status).toBe(200);
+
+    const rcpDraft = await request(app)
+      .post('/api/v1/admin/stock-receipts')
+      .set('Authorization', `Bearer ${tokens.warehouse}`)
+      .send({ supplierId: supId, items: [{ variantId: vId, quantity: 1, unitCost: '100000' }] });
+    expect(rcpDraft.status).toBe(201);
+
+    const postedItemId = (
+      await pool.query('SELECT receipt_item_id FROM stock_receipt_items WHERE receipt_id = $1 LIMIT 1', [
+        rcpPosted.body.receiptId,
+      ])
+    ).rows[0].receipt_item_id;
+
+    await expect(
+      pool.query('UPDATE stock_receipt_items SET receipt_id = $1 WHERE receipt_item_id = $2', [
+        rcpDraft.body.receiptId,
+        postedItemId,
+      ])
+    ).rejects.toThrow(/RECEIPT_IMMUTABLE/);
+  });
 });

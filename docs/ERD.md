@@ -743,7 +743,7 @@ Mọi Service/Procedure có khóa từ 2 bản ghi trở lên **bắt buộc** t
 > - **DUY NHẤT Stored Procedure** (được Backend Service gọi trong `withTransaction(client)`) được phép thay đổi `inventory.quantity_on_hand`, `inventory.quantity_reserved`, `inventory.average_cost` và ghi `stock_movements`.
 > - **Triggers CHỈ làm nhiệm vụ**: (a) tự cập nhật `updated_at`, (b) kiểm tra tính hợp lệ (`VALIDATE` trước khi ghi) hoặc (c) ghi nhật ký `order_status_history` / đối chiếu audit `inventory` — **tuyệt đối KHÔNG chạy lệnh `UPDATE inventory` thứ hai hoặc ghi đúp dòng `stock_movements`**.
 
-### 6.1. Ma trận 8 Procedures & Backend Service
+### 6.1. Ma trận 9 Procedures & Backend Service
 
 | Procedure (SRS §8.3) | Backend Service gọi | Trách nhiệm chính bên trong Transaction caller | Bảng ghi chính | Cơ chế Idempotency / Guard |
 | --- | --- | --- | --- | --- |
@@ -757,7 +757,7 @@ Mọi Service/Procedure có khóa từ 2 bản ghi trở lên **bắt buộc** t
 | `sp_reconcile_failed_delivery` | `orderService.reconcileFailedDeliveryReturn` (`013`) | Khóa `orders` (`DELIVERY_FAILED`, `return_reconciled_at IS NULL`) & `inventory ASC`, xác thực đủ `order_items` (`restockQty + damagedQty = quantity`), chỉ nhập kho `restockQty` theo `unit_cost` gốc qua `fn_calculate_average_cost`, ghi `stock_movements` và đánh dấu `return_reconciled_at` | `orders`, `inventory`, `stock_movements` | Chỉ chạy 1 lần khi `return_reconciled_at IS NULL` (`H-05`, `H-12`) |
 | `sp_adjust_inventory` | `stockCheckService.approveCheck` (`T10`) | Khóa `stock_checks` (`DRAFT`) & `inventory ASC`, kiểm stale count (`on_hand = expected_qty`) & `counted_qty >= reserved`, cập nhật `on_hand = counted_qty`, ghi `stock_movements`, chuyển `APPROVED` | `stock_checks`, `inventory`, `stock_movements` | Kiểm `status = 'DRAFT'` + stale count guard |
 
-### 6.2. Ma trận 8 Functions (Thuần tính toán / kiểm tra — Read-Only, không thay đổi bảng)
+### 6.2. Ma trận 9 Domain Functions (Thuần tính toán / kiểm tra — Read-Only, không thay đổi bảng)
 
 | Function (SRS §8.3) | Tham số & Đầu ra chính | Tầng sử dụng |
 | --- | --- | --- |
@@ -768,6 +768,7 @@ Mọi Service/Procedure có khóa từ 2 bản ghi trở lên **bắt buộc** t
 | `fn_calculate_order_total(p_subtotal, p_direct_discount, p_voucher_discount, p_shipping_fee, p_shipping_discount)` | Trả `NUMERIC(15,2)` theo đúng thứ tự SRS (`>= 0`) | `pricingService`, `orderService` |
 | `fn_check_return_eligibility(p_order_id, p_user_id, p_now)` | Trả `(is_eligible, error_code, deadline_at)` kiểm ownership, `DELIVERED`/`COMPLETED` và `<= delivered_at + 7 days` (`TC-12`) | `returnService`, `trg_validate_return` |
 | `fn_check_review_eligibility(p_order_item_id, p_user_id)` | Trả `(is_eligible, error_code)` kiểm ownership, đơn đã `DELIVERED`/`COMPLETED`, `is_gift = FALSE`, chưa đánh giá (`TC-14`) | `reviewService`, `trg_validate_review` |
+| `fn_calculate_return_gift_deduction(p_return_id)` | Trả `NUMERIC(15,2)` khấu trừ tự động giá trị tham chiếu quà `BUY_X_GET_Y` bị mất quyền hưởng theo `DEC-15` (tính lũy kế trừ các đợt trả trước) | `fn_calculate_refund`, `returnService` (`013`) |
 | `fn_calculate_refund(p_return_id)` | Trả `(merchandise_refund, shipping_refund, gift_deduction, total_refund)` theo `DEC-13`, `DEC-14`, `DEC-15` | `returnService`, `sp_process_refund` |
 
 ### 6.3. Ma trận 6 Nhóm Triggers (Chỉ Validate / Audit / Timestamp — Cấm nghiệp vụ trùng)

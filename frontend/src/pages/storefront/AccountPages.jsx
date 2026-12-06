@@ -34,9 +34,9 @@ import {
 import { formatDateTime, formatVnd, getStatusMeta } from '../../utils/format.js';
 
 const RETURN_CONDITION_LABELS = {
-  RESTOCKABLE: 'Đạt yêu cầu (nhập lại kho)',
-  DAMAGED: 'Hư hỏng (không nhập lại kho)',
-  REJECTED: 'Không đạt điều kiện đổi trả',
+  GOOD: 'Đạt yêu cầu (nhập lại kho)',
+  DEFECTIVE_STORE: 'Lỗi từ cửa hàng (không nhập lại kho)',
+  DAMAGED_BY_CUSTOMER: 'Hư hại từ phía khách (không nhập lại kho)',
 };
 
 const ACCOUNT_LINKS = [

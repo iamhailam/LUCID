@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../services/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button, ErrorState, Input, LoadingSkeleton, Modal, Select, Textarea } from '../ui/UIKit.jsx';
-import { PROMO_TYPE_LABELS } from '../../utils/format.js';
+import { PROMO_TYPE_LABELS, getStatusMeta } from '../../utils/format.js';
 
 const localDate = value => {
   const d = new Date(value); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
@@ -123,7 +123,7 @@ export function PromotionEditor({ promotionId, onClose, onSaved }) {
         <Input label="Giới hạn mỗi khách" type="number" min="1" value={form.perUserLimit} onChange={e=>change('perUserLimit',e.target.value)} />
         <Input label="Độ ưu tiên" type="number" min="0" required value={form.priority} onChange={e=>change('priority',e.target.value)} />
       </div>
-      <Select label="Trạng thái" value={form.status} onChange={e=>change('status',e.target.value)}>{(initialStatus === 'ENDED' ? ['ENDED'] : (!promotionId || initialStatus==='DRAFT' ? ['DRAFT','ACTIVE','PAUSED','ENDED'] : ['ACTIVE','PAUSED','ENDED'])).map(s=><option key={s} value={s}>{s}</option>)}</Select>
+      <Select label="Trạng thái" value={form.status} onChange={e=>change('status',e.target.value)}>{(initialStatus === 'ENDED' ? ['ENDED'] : (!promotionId || initialStatus==='DRAFT' ? ['DRAFT','ACTIVE','PAUSED','ENDED'] : ['ACTIVE','PAUSED','ENDED'])).map(s=><option key={s} value={s}>{getStatusMeta(s).label}</option>)}</Select>
       <Button type="submit" loading={saving}>Lưu chương trình</Button>
     </form>}
   </Modal>;

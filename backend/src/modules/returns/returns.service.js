@@ -523,11 +523,10 @@ export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
       [returnId]
     );
 
-    // Deterministically allocate totalGiftDeduction across paid items so
-    // SUM(return_items.refund_amount) === fn_calculate_refund.merchandise_refund and
-    // SUM(return_items.gift_deduction_amount) === fn_calculate_refund.gift_deduction.
+    // Deterministically allocate totalGiftDeduction across paid items capped at each line's gross refund
+    // so SUM(return_items.refund_amount) === fn_calculate_refund.merchandise_refund and any uncollected
+    // gift clawback carries forward cleanly to subsequent split returns on the same order.
     let remainingDeduct = totalGiftDeduction;
-    const paidRows = lineGrossRes.rows.filter((r) => !r.is_gift);
     for (let idx = 0; idx < lineGrossRes.rows.length; idx += 1) {
       const row = lineGrossRes.rows[idx];
       if (row.is_gift) {
@@ -538,8 +537,7 @@ export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
         continue;
       }
       const gross = new Decimal(row.gross_line_refund || 0);
-      const isLastPaid = paidRows.length > 0 && paidRows[paidRows.length - 1].return_item_id === row.return_item_id;
-      const lineDeduct = isLastPaid ? remainingDeduct : Decimal.min(gross, remainingDeduct);
+      const lineDeduct = Decimal.min(gross, remainingDeduct);
       remainingDeduct = Decimal.max(0, remainingDeduct.minus(lineDeduct));
       const lineRefund = Decimal.max(0, gross.minus(lineDeduct));
 

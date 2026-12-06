@@ -219,7 +219,8 @@ export async function createAdminUser(actorId, { email, password, fullName, phon
 
 export async function updateUserRoles(actorId, targetUserId, roles) {
   return withTransaction(async (client) => {
-    // M-02: Lock all active ADMIN users in user_id ASC order to prevent concurrent last-admin demotion
+    // M-02: Serialize admin role/status mutations to eliminate Read Committed EPQ mutual-demotion races
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('lucid_admin_roles'))");
     const lockedAdminsRes = await client.query(
       `SELECT u.user_id
        FROM users u
@@ -268,7 +269,8 @@ export async function updateUserStatus(actorId, targetUserId, status) {
     throw AppError.conflict('CANNOT_LOCK_SELF', 'Quản trị viên không thể tự khóa tài khoản của chính mình.');
   }
   return withTransaction(async (client) => {
-    // M-02: Lock all active ADMIN users in user_id ASC order to prevent concurrent last-admin lockout
+    // M-02: Serialize admin role/status mutations to eliminate Read Committed EPQ mutual-lockout races
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('lucid_admin_roles'))");
     const lockedAdminsRes = await client.query(
       `SELECT u.user_id
        FROM users u

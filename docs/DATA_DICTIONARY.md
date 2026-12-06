@@ -1,6 +1,6 @@
 # DATA_DICTIONARY.md — LUCID | Từ Điển Dữ Liệu Vật Lý PostgreSQL (39 Bảng — 36 Bảng Nền + 3 Bảng Mở Rộng)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Đồng bộ `T40` theo **11 migrations `001–011`**, **39 bảng**, **98 indexes**, **258 constraints** thực tế trên PostgreSQL).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (Đồng bộ sau kiểm toán `v1.0.0` theo **14 migrations `001–014`**, **39 bảng**, **108 indexes**, **259 constraints** thực tế trên PostgreSQL).
 > **Chuẩn toàn cục**:
 > - Khóa chính tự tăng: `BIGINT GENERATED ALWAYS AS IDENTITY` (truyền ra API JSON dạng `string`).
 > - Tiền tệ VND: `NUMERIC(15,2)` (làm tròn nguyên `ROUND_HALF_UP`, lưu `.00`).
@@ -10,7 +10,7 @@
 
 ---
 
-## Thứ tự tạo bảng theo phụ thuộc FK (Migrations `001–011`)
+## Thứ tự tạo bảng theo phụ thuộc FK (Migrations `001–014`)
 
 1. `schema_migrations` *(kỹ thuật — quản lý bởi `backend/src/db/migrate.js`)*
 2. `001_init_users_catalog.sql`: `roles` → `users` → `user_roles` → `addresses` → `categories` → `brands` → `products` → `colors` → `sizes` → `product_variants` → `product_images` → `wishlists`
@@ -20,6 +20,8 @@
 6. `005_indexes_and_timestamp_triggers.sql` → `009_sql_views.sql` (`006_sql_functions.sql`, `007_sql_procedures.sql`, `008_sql_triggers.sql`): 24 index ban đầu, 19 timestamp triggers, 8 domain functions, 8 stored procedures, 6 nhóm triggers nghiệp vụ, 10 views báo cáo & vận hành
 7. `010_user_saved_vouchers.sql`: `#39 user_saved_vouchers` + `idx_user_saved_vouchers_voucher_id`
 8. `011_product_image_primary.sql`: chuẩn hóa gallery hiện có + partial unique index `uq_product_images_one_primary` trên `product_images(product_id) WHERE is_primary`
+9. `012_retire_cart_order_enhancements.sql`: dọn các đối tượng SQL thử nghiệm ngoài baseline `69d752f`
+10. `013_audit_remediation.sql` & `014_audit_final_hardening.sql`: bổ sung `refunds.cancelled_replacement_order_id`, partial unique indexes (`uq_refunds_return_payment_normal`, `uq_refunds_cancelled_replacement_payment`, `uq_stock_issue_items_issue_order_item`), +8 FK indexes nóng, `fn_calculate_return_gift_deduction`, `sp_reconcile_failed_delivery`, 6 trigger bất biến chứng từ kho (`OLD` + `NEW`), `security_invoker = true` cho 10 views, `search_path` cho toàn bộ routine và siết quyền tối thiểu DB roles.
 
 ---
 

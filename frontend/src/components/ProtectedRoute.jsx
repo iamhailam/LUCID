@@ -1,6 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { Button, LoadingSkeleton } from './ui/UIKit.jsx';
+import { Button, ButtonLink, LoadingSkeleton } from './ui/UIKit.jsx';
 
 export function ProtectedRoute({ children, allowedRoles = null }) {
   const { loading, isAuthenticated, hasRole, isStaff } = useAuth();
@@ -30,9 +30,7 @@ export function ProtectedRoute({ children, allowedRoles = null }) {
           <Button onClick={() => window.history.back()} variant="secondary">
             Quay lại
           </Button>
-          <a href={isStaff ? '/admin' : '/'}>
-            <Button>Về trang chủ</Button>
-          </a>
+          <ButtonLink to={isStaff ? '/admin' : '/'}>Về trang chủ</ButtonLink>
         </div>
       </div>
     );

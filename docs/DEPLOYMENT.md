@@ -8,7 +8,7 @@ Từ ngày `2026-12-03`, LUCID chạy triển khai trọn gói **Frontend + Back
 | --- | --- | --- |
 | **Website (Storefront + Admin + REST API cùng origin)** | **Vercel** (Hobby · Node `24.x` · Region `sin1`) | **`https://lucid-fashion-boutique.vercel.app`** (Project `prj_h9YdwktAY2gmA71LntJC1gIQgNba`, Deploy **`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`**, commit `2cf326e`, state `READY`) |
 | **Express 5 REST API (`/api/v1/*`)** | **Vercel Serverless Functions** (`sin1`) | Root `vercel.json` + `api/index.mjs` export `createApp()` (`attachDatabasePool` từ `@vercel/functions`, `sharp` Linux x64 hoạt động `0` runtime errors), rewrite `/api/(.*)` & `/uploads/(.*)` → `/api/index.mjs` |
-| **Cơ sở dữ liệu PostgreSQL 17.12** | **Supabase** (`LUCID` / `pedlnlxjntiyilhfaium`) | 39 bảng, **11 migrations** (đã áp dụng `010_user_saved_vouchers` và `011_product_image_primary` / `uq_product_images_one_primary`), 10 views (`security_invoker = true`), RLS toàn bộ bảng (`Security Advisors = 0 lints`), role hạn quyền `lucid_vercel` (kế thừa `lucid_app`) |
+| **Cơ sở dữ liệu PostgreSQL 17.12** | **Supabase** (`LUCID` / `pedlnlxjntiyilhfaium`) | 39 bảng, **14 migrations** (đã áp dụng `010_user_saved_vouchers`, `011_product_image_primary`, `013a..013e` và `014_audit_final_hardening`), 10 views (`security_invoker = true`), 22 functions, 9 procedures, 31 triggers, 108 indexes, RLS toàn bộ bảng (`Security Advisors = 0 lints`), role hạn quyền `lucid_vercel` (kế thừa `lucid_app`) |
 | **Lưu trữ ảnh upload sản phẩm** | **Vercel Blob** (`STORAGE_DRIVER=vercel-blob`) | Store `lucid-product-uploads` (`store_fPMzrh7mkVpNp7KZ`, Singapore `sin1`, `BLOB_READ_WRITE_TOKEN` tự động gắn) |
 
 - **Cài đặt trên Vercel Project (Deploy từ gốc Repository — Root Directory để trống `.`)**:
