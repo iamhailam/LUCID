@@ -2,6 +2,7 @@ import rateLimit from 'express-rate-limit';
 import { requireCookieCsrf } from '../../middlewares/csrf.middleware.js';
 import { Router } from 'express';
 import { z } from 'zod';
+import { env } from '../../config/env.js';
 import { validate } from '../../middlewares/validate.middleware.js';
 import {
   authenticate,
@@ -31,8 +32,28 @@ const changePasswordSchema = z.object({
   newPassword: z.string().min(8, 'Mật khẩu mới phải có ít nhất 8 ký tự.').max(128),
 });
 
-export function createAuthRouter({ refreshLimit = 60, loginAccountLimit } = {}) {
+const logoutSchema = z
+  .object({
+    allDevices: z.boolean().optional(),
+  })
+  .optional();
+
+function buildAuthPayload(user, csrfToken, tokens, { exposeAccessToken = false } = {}) {
+  return exposeAccessToken ? { ...user, csrfToken, accessToken: tokens.accessToken } : { ...user, csrfToken };
+}
+
+export function createAuthRouter({ refreshLimit = 60, loginAccountLimit, changePasswordLimit } = {}) {
   const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: refreshLimit, standardHeaders: true, legacyHeaders: false, message: { code: 'TOO_MANY_REQUESTS', message: 'Bạn yêu cầu khôi phục phiên quá nhiều lần. Vui lòng thử lại sau.' } });
+  const changePasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: changePasswordLimit ?? (env.isTest ? 500 : 15),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Bạn thao tác đổi mật khẩu quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+    },
+  });
   const loginAccountLimiter = createLoginAccountRateLimiter(
     loginAccountLimit !== undefined ? { limit: loginAccountLimit } : {}
   );
@@ -48,24 +69,29 @@ export function createAuthRouter({ refreshLimit = 60, loginAccountLimit } = {}) 
   router.post('/register', authRateLimiter, validate({ body: registerSchema }), async (req, res) => {
     const { user, tokens } = await authService.registerCustomer(req.validatedBody);
     const csrfToken = setAuthCookies(res, tokens);
-    res.status(201).json({ ...user, csrfToken, accessToken: tokens.accessToken });
+    // M-01: Never expose JWT accessToken in JSON body for browser cookie sessions outside automated tests
+    res.status(201).json(buildAuthPayload(user, csrfToken, tokens, { exposeAccessToken: env.isTest }));
   });
 
   router.post('/login', authRateLimiter, loginAccountLimiter, validate({ body: loginSchema }), async (req, res) => {
     const { user, tokens } = await authService.loginUser(req.validatedBody);
     const csrfToken = setAuthCookies(res, tokens);
-    res.status(200).json({ ...user, csrfToken, accessToken: tokens.accessToken });
+    res.status(200).json(buildAuthPayload(user, csrfToken, tokens, { exposeAccessToken: env.isTest }));
   });
 
   router.post('/refresh', refreshLimiter, (req, res, next) => req.cookies?.[REFRESH_COOKIE] ? requireCookieCsrf(req, res, next) : next(), async (req, res) => {
+    const hasRefreshCookie = Boolean(req.cookies?.[REFRESH_COOKIE]);
     const refreshToken = req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken;
     const { user, tokens } = await authService.refreshSession(refreshToken);
     const csrfToken = setAuthCookies(res, tokens);
-    res.status(200).json({ ...user, csrfToken, accessToken: tokens.accessToken });
+    // M-01: Cookie-authenticated refresh never returns accessToken in JSON body
+    res.status(200).json(
+      buildAuthPayload(user, csrfToken, tokens, { exposeAccessToken: env.isTest && !hasRefreshCookie })
+    );
   });
 
-  router.post('/logout', authenticate, async (req, res) => {
-    if (req.body?.allDevices) {
+  router.post('/logout', authenticate, validate({ body: logoutSchema }), async (req, res) => {
+    if (req.validatedBody?.allDevices) {
       await authService.revokeAllSessions(req.user.userId);
     }
     clearAuthCookies(res);
@@ -75,6 +101,7 @@ export function createAuthRouter({ refreshLimit = 60, loginAccountLimit } = {}) 
   router.post(
     '/change-password',
     authenticate,
+    changePasswordLimiter,
     validate({ body: changePasswordSchema }),
     async (req, res) => {
       const { user, tokens } = await authService.changePassword({
@@ -82,7 +109,7 @@ export function createAuthRouter({ refreshLimit = 60, loginAccountLimit } = {}) 
         ...req.validatedBody,
       });
       const csrfToken = setAuthCookies(res, tokens);
-      res.status(200).json({ ...user, csrfToken, accessToken: tokens.accessToken });
+      res.status(200).json(buildAuthPayload(user, csrfToken, tokens, { exposeAccessToken: env.isTest }));
     }
   );
 

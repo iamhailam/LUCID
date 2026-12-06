@@ -10,6 +10,10 @@ import { Decimal, roundVnd, toCostString } from '../utils/money.js';
  * CHỈ chạy cho dữ liệu demo ở lucid_dev, KHÔNG giả lập số tồn mà đi qua đúng Stored Procedure.
  */
 async function seedDemoOperations() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED_IN_PROD !== 'true') {
+    throw new Error('Refusing to run demo operational seed in production without explicit opt-in.');
+  }
+
   const warehouseRes = await pool.query("SELECT user_id FROM users WHERE email = 'warehouse@lucid.local'");
   const promoStaffRes = await pool.query("SELECT user_id FROM users WHERE email = 'promo@lucid.local'");
   const customerRes = await pool.query("SELECT user_id FROM users WHERE email = 'customer1@lucid.local'");
@@ -57,18 +61,18 @@ async function seedDemoOperations() {
     });
     console.log('[seedDemoOps] Posted initial stock receipt RCP-DEMO-INIT-001 via sp_receive_stock.');
   } else {
-    await pool.query(
-      "UPDATE stock_receipts SET note = 'Phiếu nhập kho khai trương hệ thống LUCID' WHERE receipt_code = 'RCP-DEMO-INIT-001'"
-    );
-    console.log('[seedDemoOps] Stock receipt RCP-DEMO-INIT-001 already exists, synced note.');
+    console.log('[seedDemoOps] Stock receipt RCP-DEMO-INIT-001 already exists (immutable once POSTED), skipping.');
   }
 
-  // 1b. Nhập kho bổ sung idempotent cho các SKU mới thêm (quantity_on_hand = 0)
+  // 1b. Nhập kho bổ sung idempotent chỉ cho các SKU CHƯA TỪNG có phát sinh nhập/xuất (tránh tự bơm tồn khi SKU bán hết về 0)
   const unstockedRes = await pool.query(
     `SELECT pv.variant_id, pv.selling_price
      FROM product_variants pv
      JOIN inventory inv ON inv.variant_id = pv.variant_id
      WHERE inv.quantity_on_hand = 0
+       AND NOT EXISTS (
+         SELECT 1 FROM stock_movements sm WHERE sm.variant_id = pv.variant_id
+       )
      ORDER BY pv.variant_id ASC`
   );
   if (unstockedRes.rowCount > 0) {

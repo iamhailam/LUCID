@@ -43,9 +43,12 @@ export async function runMigrations({ target = 'dev', migrationsDir } = {}) {
   await client.connect();
 
   try {
+    // M-11: Serialize concurrent migration runs using a session-scoped advisory lock
+    await client.query("SELECT pg_advisory_lock(hashtext('lucid_schema_migrations'))");
+
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
-        version VARCHAR(50) PRIMARY KEY,
+        version VARCHAR(120) PRIMARY KEY,
         filename VARCHAR(255) NOT NULL UNIQUE,
         checksum VARCHAR(64) NOT NULL,
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -66,12 +69,14 @@ export async function runMigrations({ target = 'dev', migrationsDir } = {}) {
     for (const filename of sqlFiles) {
       const version = filename.replace(/\.sql$/i, '');
       const fullPath = path.join(dir, filename);
-      const sql = await fs.readFile(fullPath, 'utf8');
-      const checksum = crypto.createHash('sha256').update(sql).digest('hex');
+      const rawSql = await fs.readFile(fullPath, 'utf8');
+      const normalizedSql = rawSql.replace(/\r\n/g, '\n');
+      const checksum = crypto.createHash('sha256').update(normalizedSql).digest('hex');
+      const legacyRawChecksum = crypto.createHash('sha256').update(rawSql).digest('hex');
 
       if (appliedMap.has(version)) {
         const existing = appliedMap.get(version);
-        if (existing.checksum !== checksum) {
+        if (existing.checksum !== checksum && existing.checksum !== legacyRawChecksum) {
           throw new Error(
             `Checksum mismatch for already-applied migration ${filename}. Do not edit applied migrations; create a new migration file.`
           );
@@ -82,7 +87,7 @@ export async function runMigrations({ target = 'dev', migrationsDir } = {}) {
 
       await client.query('BEGIN');
       try {
-        await client.query(sql);
+        await client.query(normalizedSql);
         await client.query(
           'INSERT INTO schema_migrations (version, filename, checksum) VALUES ($1, $2, $3)',
           [version, filename, checksum]
@@ -97,6 +102,11 @@ export async function runMigrations({ target = 'dev', migrationsDir } = {}) {
 
     return { target, appliedNow, skipped, totalFiles: sqlFiles.length };
   } finally {
+    try {
+      await client.query("SELECT pg_advisory_unlock(hashtext('lucid_schema_migrations'))");
+    } catch {
+      // Ignore unlock failure when connection already closed
+    }
     await client.end();
   }
 }

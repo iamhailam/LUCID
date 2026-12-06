@@ -89,11 +89,16 @@ export function createReviewsRouter() {
       body: z.object({
         status: z.enum(['VISIBLE', 'HIDDEN']),
         hiddenReason: z.string().trim().max(500).nullable().optional(),
+        reason: z.string().trim().max(500).nullable().optional(),
       }),
     }),
     async (req, res) => {
+      const body = req.validatedBody;
       res.status(200).json(
-        await reviewsService.moderateReview(req.validatedParams.reviewId, req.user.userId, req.validatedBody)
+        await reviewsService.moderateReview(req.validatedParams.reviewId, req.user.userId, {
+          status: body.status,
+          hiddenReason: body.hiddenReason ?? body.reason ?? null,
+        })
       );
     }
   );

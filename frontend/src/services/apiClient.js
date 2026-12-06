@@ -8,6 +8,11 @@ export function getApiBaseUrl(customEnv = import.meta.env) {
 
 let inMemoryCsrfToken = null;
 let refreshPromise = null;
+let sessionExpiredHandler = null;
+
+export function setSessionExpiredHandler(handler) {
+  sessionExpiredHandler = typeof handler === 'function' ? handler : null;
+}
 
 export function setCsrfToken(token) {
   inMemoryCsrfToken = token || null;
@@ -19,7 +24,12 @@ export function readCsrfCookie() {
     .split('; ')
     .find((row) => row.startsWith('lucid_csrf_token='));
   if (match) {
-    return decodeURIComponent(match.split('=')[1]);
+    const raw = match.slice(match.indexOf('=') + 1);
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
   }
   return inMemoryCsrfToken;
 }
@@ -97,17 +107,20 @@ export async function apiRequest(
     throw new ApiError(0, 'NETWORK_ERROR', 'Lỗi mạng. Vui lòng thử lại !');
   }
 
-  if (
-    response.status === 401 &&
-    !skipAuthRefresh &&
-    !path.includes('/auth/login') &&
-    !path.includes('/auth/refresh') &&
-    !path.includes('/auth/register')
-  ) {
+  const isAuthBypassPath =
+    path.includes('/auth/login') ||
+    path.includes('/auth/refresh') ||
+    path.includes('/auth/register') ||
+    path.includes('/auth/logout') ||
+    path.includes('/auth/change-password');
+
+  if (response.status === 401 && !skipAuthRefresh && !isAuthBypassPath) {
     const refreshed = await tryRefreshSession();
     if (refreshed) {
       return apiRequest(path, { method, body, headers, query, skipAuthRefresh: true });
     }
+    setCsrfToken(null);
+    sessionExpiredHandler?.('SESSION_EXPIRED');
   }
 
   if (response.status === 204) return null;
@@ -118,6 +131,15 @@ export async function apiRequest(
   }
 
   if (!response.ok) {
+    if (
+      !isAuthBypassPath &&
+      !path.includes('/auth/session') &&
+      ((response.status === 403 && payload?.code === 'ACCOUNT_LOCKED') ||
+        (response.status === 401 && skipAuthRefresh))
+    ) {
+      setCsrfToken(null);
+      sessionExpiredHandler?.(payload?.code || 'SESSION_EXPIRED');
+    }
     throw new ApiError(
       response.status,
       payload?.code || `HTTP_${response.status}`,

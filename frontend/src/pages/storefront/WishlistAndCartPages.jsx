@@ -4,7 +4,7 @@ import { Trash2, ArrowRight, AlertTriangle } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { Button, ConfirmDialog, EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
+import { Button, ButtonLink, ConfirmDialog, EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
 import { formatVnd } from '../../utils/format.js';
 import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
@@ -59,11 +59,7 @@ export function WishlistPage() {
           <EmptyState
             title="Chưa có sản phẩm yêu thích"
             description="Lưu lại những thiết kế bạn quan tâm để dễ dàng chọn kích cỡ và đặt mua sau."
-            action={
-              <Link to="/products">
-                <Button>Khám phá bộ sưu tập</Button>
-              </Link>
-            }
+            action={<ButtonLink to="/products">Khám phá bộ sưu tập</ButtonLink>}
           />
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -90,11 +86,9 @@ export function WishlistPage() {
                     <p className="mt-1 text-sm font-medium tabular-nums">{formatVnd(item.minPrice)}</p>
                   </div>
                   <div className="mt-4 flex gap-2">
-                    <Link to={`/products/${item.slug}`} className="flex-1">
-                      <Button size="sm" className="w-full">
-                        Chọn size
-                      </Button>
-                    </Link>
+                    <ButtonLink to={`/products/${item.slug}`} size="sm" className="flex-1">
+                      Chọn size
+                    </ButtonLink>
                     <Button
                       variant="secondary"
                       size="sm"
@@ -115,11 +109,20 @@ export function WishlistPage() {
 }
 
 export function CartPage() {
-  const { cart, loadingCart, refreshCart } = useCart();
+  const { cart, loadingCart, cartError, refreshCart } = useCart();
   const toast = useToast();
-  const [busyId, setBusyId] = useState(null);
+  const [busyIds, setBusyIds] = useState(() => new Set());
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+
+  const setItemBusy = (id, busy) => {
+    setBusyIds((prev) => {
+      const next = new Set(prev);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
 
   useEffect(() => {
     refreshCart();
@@ -131,19 +134,19 @@ export function CartPage() {
 
   const updateQty = async (cartItemId, newQty) => {
     if (newQty < 1) return;
-    setBusyId(cartItemId);
+    setItemBusy(cartItemId, true);
     try {
       await api.patch(`/cart/items/${cartItemId}`, { quantity: newQty });
       await refreshCart();
     } catch (err) {
       toast.error(err.message);
     } finally {
-      setBusyId(null);
+      setItemBusy(cartItemId, false);
     }
   };
 
   const removeItem = async (cartItemId) => {
-    setBusyId(cartItemId);
+    setItemBusy(cartItemId, true);
     try {
       await api.delete(`/cart/items/${cartItemId}`);
       await refreshCart();
@@ -151,7 +154,7 @@ export function CartPage() {
     } catch (err) {
       toast.error(err.message);
     } finally {
-      setBusyId(null);
+      setItemBusy(cartItemId, false);
     }
   };
 
@@ -159,8 +162,8 @@ export function CartPage() {
     setClearing(true);
     try {
       await api.delete('/cart');
-      setClearOpen(false);
       await refreshCart();
+      setClearOpen(false);
       toast.success('Đã xóa toàn bộ sản phẩm khỏi giỏ hàng.');
     } catch (err) {
       toast.error(err.message);
@@ -177,7 +180,7 @@ export function CartPage() {
           <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">Giỏ hàng của bạn</h1>
         </div>
         {items.length > 0 && (
-          <Button variant="secondary" disabled={busyId !== null || clearing} onClick={() => setClearOpen(true)}>
+          <Button variant="secondary" disabled={busyIds.size > 0 || clearing} onClick={() => setClearOpen(true)}>
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             Xóa toàn bộ giỏ
           </Button>
@@ -187,15 +190,13 @@ export function CartPage() {
       <div className="mt-8">
         {loadingCart && items.length === 0 ? (
           <LoadingSkeleton rows={4} />
+        ) : cartError && items.length === 0 ? (
+          <ErrorState message={cartError} onRetry={refreshCart} />
         ) : items.length === 0 ? (
           <EmptyState
             title="Giỏ hàng đang trống"
             description="Thêm sản phẩm vào giỏ hàng để kiểm tra ưu đãi trực tiếp, voucher và phí giao hàng."
-            action={
-              <Link to="/products">
-                <Button>Tiếp tục mua sắm</Button>
-              </Link>
-            }
+            action={<ButtonLink to="/products">Tiếp tục mua sắm</ButtonLink>}
           />
         ) : (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -248,8 +249,18 @@ export function CartPage() {
                         <div className="flex items-center border border-border">
                           <button
                             type="button"
-                            disabled={busyId === it.cartItemId || it.quantity <= 1}
-                            onClick={() => updateQty(it.cartItemId, it.quantity - 1)}
+                            disabled={
+                              busyIds.has(it.cartItemId) ||
+                              it.quantity <= 1 ||
+                              (it.quantity > it.availableQuantity && it.availableQuantity <= 0)
+                            }
+                            onClick={() => {
+                              const nextQty =
+                                it.quantity > it.availableQuantity && it.availableQuantity > 0
+                                  ? Math.min(it.quantity - 1, it.availableQuantity)
+                                  : it.quantity - 1;
+                              updateQty(it.cartItemId, nextQty);
+                            }}
                             aria-label="Giảm số lượng"
                             className="flex h-9 w-9 items-center justify-center hover:bg-cream disabled:opacity-40"
                           >
@@ -260,7 +271,7 @@ export function CartPage() {
                           </span>
                           <button
                             type="button"
-                            disabled={busyId === it.cartItemId || it.quantity >= it.availableQuantity}
+                            disabled={busyIds.has(it.cartItemId) || it.quantity >= it.availableQuantity}
                             onClick={() => updateQty(it.cartItemId, it.quantity + 1)}
                             aria-label="Tăng số lượng"
                             className="flex h-9 w-9 items-center justify-center hover:bg-cream disabled:opacity-40"
@@ -271,11 +282,11 @@ export function CartPage() {
 
                         <button
                           type="button"
-                          disabled={busyId === it.cartItemId}
+                          disabled={busyIds.has(it.cartItemId)}
                           onClick={() => removeItem(it.cartItemId)}
                           className="inline-flex items-center gap-1 text-xs text-muted-strong hover:text-red-700"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Xóa
                         </button>
                       </div>
@@ -302,12 +313,17 @@ export function CartPage() {
                   Ưu đãi trực tiếp, quà tặng kèm và mã giảm giá sẽ được tự động áp dụng ở bước thanh toán.
                 </p>
 
-                <Link to="/checkout" className="mt-6 block">
-                  <Button size="lg" className="w-full" disabled={hasStockIssue}>
+                {hasStockIssue ? (
+                  <Button size="lg" className="mt-6 w-full" disabled>
                     Tiến hành thanh toán COD
-                    <ArrowRight className="h-4 w-4" />
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Button>
-                </Link>
+                ) : (
+                  <ButtonLink to="/checkout" size="lg" className="mt-6 w-full">
+                    Tiến hành thanh toán COD
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </ButtonLink>
+                )}
               </div>
             </aside>
           </div>

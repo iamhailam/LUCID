@@ -55,7 +55,7 @@ export function createCatalogRouter() {
         sizeId: optionalPositiveBigInt,
         minPrice: optionalPriceQuery,
         maxPrice: optionalPriceQuery,
-        sort: z.enum(['newest', 'price_asc', 'price_desc', '']).optional(),
+        sort: z.enum(['newest', 'price_asc', 'price_desc', 'name_asc', '']).optional(),
         page: z.string().optional(),
         limit: z.string().optional(),
       }),
@@ -219,16 +219,30 @@ export function createCatalogRouter() {
     }
   );
 
-  router.get('/admin/products', authenticate, requireRoles(...STAFF_READ_ROLES), async (req, res) => {
-    const pg = parsePagination(req.query);
-    res.status(200).json(
-      await catalogService.listAdminProducts({
-        search: req.query.search,
-        status: req.query.status,
-        ...pg,
-      })
-    );
-  });
+  router.get(
+    '/admin/products',
+    authenticate,
+    requireRoles(...STAFF_READ_ROLES),
+    validate({
+      query: z.object({
+        search: z.string().max(120).optional(),
+        status: z.enum(['ACTIVE', 'INACTIVE', '']).optional(),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const pg = parsePagination(req.query);
+      const q = req.validatedQuery;
+      res.status(200).json(
+        await catalogService.listAdminProducts({
+          search: q.search || undefined,
+          status: q.status || undefined,
+          ...pg,
+        })
+      );
+    }
+  );
 
   router.post(
     '/admin/products',
@@ -326,13 +340,44 @@ export function createCatalogRouter() {
     authenticate,
     requireRoles('ADMIN'),
     upload.single('file'),
-    validate({ params: z.object({ productId: bigIntIdSchema }) }),
+    validate({
+      params: z.object({ productId: bigIntIdSchema }),
+      body: z.object({
+        variantId: z
+          .union([bigIntIdSchema, z.literal(''), z.null()])
+          .optional()
+          .transform((v) => (v ? v : null)),
+        altText: z
+          .string()
+          .trim()
+          .max(255)
+          .nullable()
+          .optional()
+          .transform((v) => (v ? v : null)),
+        sortOrder: z
+          .union([
+            z.number().int().min(-100000).max(100000),
+            z
+              .string()
+              .regex(/^-?\d+$/)
+              .transform((v) => Number.parseInt(v, 10))
+              .refine((v) => v >= -100000 && v <= 100000, 'Thứ tự hiển thị không hợp lệ.'),
+            z.literal(''),
+          ])
+          .optional()
+          .transform((v) => (typeof v === 'number' ? v : 0)),
+        isPrimary: z
+          .union([z.boolean(), z.enum(['true', 'false', ''])])
+          .optional()
+          .transform((v) => v === true || v === 'true'),
+      }),
+    }),
     async (req, res) => {
       const created = await catalogService.uploadProductImage(req.validatedParams.productId, req.file, {
-        variantId: req.body?.variantId || null,
-        altText: req.body?.altText || null,
-        sortOrder: Number.parseInt(req.body?.sortOrder || '0', 10) || 0,
-        isPrimary: req.body?.isPrimary === 'true' || req.body?.isPrimary === true,
+        variantId: req.validatedBody.variantId ?? null,
+        altText: req.validatedBody.altText ?? null,
+        sortOrder: req.validatedBody.sortOrder ?? 0,
+        isPrimary: Boolean(req.validatedBody.isPrimary),
       });
       res.status(201).json(created);
     }

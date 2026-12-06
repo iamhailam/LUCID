@@ -149,7 +149,10 @@ export function FlashSalePage() {
               const orig = Number(item.sellingPrice || item.selling_price || 0);
               const dType = item.discountType || item.discount_type;
               const dVal = Number(item.discountValue || item.discount_value || 0);
-              const disc = dType === 'PERCENT' ? Math.round(orig * (1 - dVal / 100)) : Math.max(0, orig - dVal);
+              const maxCap = item.maxDiscount ?? item.max_discount;
+              let discountAmt = dType === 'PERCENT' ? Math.round((orig * dVal) / 100) : Math.round(dVal);
+              if (maxCap != null) discountAmt = Math.min(discountAmt, Math.round(Number(maxCap)));
+              const disc = Math.max(0, orig - Math.max(0, discountAmt));
               const limit = item.quantityLimit ?? item.quantity_limit;
               const used = Number(item.quantityUsed ?? item.quantity_used ?? 0);
               const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;

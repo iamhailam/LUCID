@@ -1,22 +1,16 @@
-import crypto from 'node:crypto';
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { Decimal, toVndString } from '../../utils/money.js';
 import { formatPaginated } from '../../utils/pagination.js';
+import { compareBigIntAsc, escapeLike, generateDocCode } from '../../utils/sql.js';
 import { calculateCartPricing } from '../shopping/pricing.service.js';
 
 function generateOrderCode() {
-  const now = new Date();
-  const ymd = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
-  return `ORD-${ymd}-${rand}`;
+  return generateDocCode('ORD');
 }
 
 function generateIssueCode() {
-  const now = new Date();
-  const ymd = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
-  return `ISS-${ymd}-${rand}`;
+  return generateDocCode('ISS');
 }
 
 async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } = {}) {
@@ -80,7 +74,7 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
       [orderId]
     ),
     client.query(
-      `SELECT return_id, return_code, type, status, requested_at, resolved_at
+      `SELECT return_id, return_code, type, status, reason, requested_at, resolved_at
        FROM returns
        WHERE order_id = $1
        ORDER BY return_id DESC`,
@@ -100,7 +94,7 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
 
 export async function createOrder(
   userId,
-  { addressId, voucherCode = null, expectedTotal = null, idempotencyKey = null }
+  { addressId, voucherCode = null, expectedTotal = null, expectedGiftCount = null, idempotencyKey = null }
 ) {
   const cleanIdem = idempotencyKey && String(idempotencyKey).trim() ? String(idempotencyKey).trim() : null;
 
@@ -118,6 +112,11 @@ export async function createOrder(
   try {
     const orderId = await withTransaction(
       async (client) => {
+        // H-03: Serialize concurrent checkouts for the SAME user so duplicate Idempotency-Key replays cleanly (200)
+        await client.query("SELECT pg_advisory_xact_lock(hashtext('lucid_checkout_' || $1::text))", [
+          String(userId),
+        ]);
+
         if (cleanIdem) {
           const dup = await client.query(
             'SELECT order_id FROM orders WHERE user_id = $1 AND idempotency_key = $2',
@@ -149,16 +148,69 @@ export async function createOrder(
           [userId]
         );
         if (cartLock.rowCount === 0) {
+          if (cleanIdem) {
+            const dupAfterCart = await client.query(
+              'SELECT order_id FROM orders WHERE user_id = $1 AND idempotency_key = $2',
+              [userId, cleanIdem]
+            );
+            if (dupAfterCart.rowCount > 0) {
+              return { existingId: dupAfterCart.rows[0].order_id };
+            }
+          }
           throw AppError.badRequest('CART_EMPTY', 'Giỏ hàng của bạn đang trống.');
         }
         const cartId = cartLock.rows[0].cart_id;
 
-        // 3. Tính lại toàn bộ giá & ưu đãi ở server
+        // 3. H-02 Canonical Lock Order: Lock inventory (variant_id ASC) for all cart SKUs + candidate active gift SKUs
+        // BEFORE reading pricing & BEFORE locking promotions/promotion_products/vouchers!
+        const candidateVariantsRes = await client.query(
+          `SELECT DISTINCT v_id FROM (
+             SELECT ci.variant_id AS v_id
+             FROM cart_items ci
+             WHERE ci.cart_id = $1
+             UNION
+             SELECT pg.gift_variant_id AS v_id
+             FROM cart_items ci
+             JOIN promotion_gifts pg ON pg.buy_variant_id = ci.variant_id
+             JOIN promotions pr ON pr.promotion_id = pg.promotion_id
+             WHERE ci.cart_id = $1
+               AND pr.status = 'ACTIVE'
+               AND pr.type = 'BUY_X_GET_Y'
+               AND NOW() BETWEEN pr.start_at AND pr.end_at
+           ) all_v
+           ORDER BY v_id ASC`,
+          [cartId]
+        );
+        const lockedVariantIds = candidateVariantsRes.rows.map((r) => r.v_id);
+        if (lockedVariantIds.length > 0) {
+          await client.query(
+            `SELECT variant_id FROM inventory WHERE variant_id = ANY($1::bigint[]) ORDER BY variant_id ASC FOR UPDATE`,
+            [lockedVariantIds]
+          );
+        }
+
+        // 4. Tính lại toàn bộ giá & ưu đãi ở server dưới khóa tồn kho mới nhất
         const pricing = await calculateCartPricing(client, { userId, voucherCode });
 
         if (voucherCode && voucherCode.trim() && (!pricing.voucherStatus || !pricing.voucherStatus.applied)) {
           const reasonCode = pricing.voucherStatus?.reason || 'VOUCHER_INVALID';
           throw AppError.conflict(reasonCode, 'Mã voucher không hợp lệ hoặc không đủ điều kiện áp dụng.');
+        }
+
+        // H-04 / DEC-12: Không âm thầm tạo đơn thiếu quà khi quà vừa hết tồn giữa preview và submit
+        const actualGiftCount = pricing.gifts.reduce((acc, g) => acc + Number(g.quantity || 0), 0);
+        const hasGiftStockWarning = (pricing.warnings || []).some((w) => w.code === 'GIFT_OUT_OF_STOCK');
+        if (hasGiftStockWarning && expectedGiftCount !== 0) {
+          throw AppError.conflict(
+            'GIFT_OUT_OF_STOCK',
+            'Quà tặng khuyến mãi đã hết tồn kho. Vui lòng xem lại bản xem trước đơn hàng để xác nhận đặt hàng không kèm quà.'
+          );
+        }
+        if (expectedGiftCount != null && actualGiftCount < expectedGiftCount) {
+          throw AppError.conflict(
+            'GIFT_OUT_OF_STOCK',
+            'Quà tặng khuyến mãi vừa thay đổi hoặc hết tồn kho. Vui lòng tải lại trang thanh toán.'
+          );
         }
 
         if (expectedTotal != null && !new Decimal(expectedTotal).equals(new Decimal(pricing.totalAmount))) {
@@ -169,7 +221,8 @@ export async function createOrder(
           );
         }
 
-        // 4. Khóa các promotion / voucher / flash sale quota theo thứ tự ID tăng dần (chống deadlock & TC-22)
+        // 5. Canonical Lock Order (matching sp_cancel_order):
+        //    inventory (already locked ASC) -> promotions (ASC) -> promotion_products (ASC) -> vouchers (ASC)
         const promoUsageEntries = new Map(); // promotionId -> { promotionId, voucherId, discountAmount }
         for (const [promoId, disc] of pricing._meta.directPromotionTotals.entries()) {
           promoUsageEntries.set(promoId, {
@@ -195,7 +248,7 @@ export async function createOrder(
           });
         }
 
-        const sortedPromoIds = [...promoUsageEntries.keys()].sort((a, b) => Number(a) - Number(b));
+        const sortedPromoIds = [...promoUsageEntries.keys()].sort(compareBigIntAsc);
         const nowIso = new Date().toISOString();
 
         for (const promoId of sortedPromoIds) {
@@ -236,29 +289,12 @@ export async function createOrder(
           }
         }
 
-        if (pricing._meta.appliedVoucher) {
-          const vRes = await client.query(
-            `SELECT voucher_id, status, usage_limit, usage_count
-             FROM vouchers
-             WHERE voucher_id = $1
-             FOR UPDATE`,
-            [pricing._meta.appliedVoucher.voucherId]
-          );
-          const vRow = vRes.rows[0];
-          if (!vRow || vRow.status !== 'ACTIVE') {
-            throw AppError.conflict('VOUCHER_INACTIVE', 'Mã voucher không còn hoạt động.');
-          }
-          if (vRow.usage_limit != null && vRow.usage_count >= vRow.usage_limit) {
-            throw AppError.conflict('VOUCHER_LIMIT_EXCEEDED', 'Mã voucher đã hết lượt sử dụng.');
-          }
-        }
-
-        // Khóa quota Flash Sale SKU theo thứ tự (promotion_id, variant_id) tăng dần
+        // Khóa quota Flash Sale SKU theo thứ tự (promotion_id ASC, variant_id ASC) trước vouchers
         const flashItems = pricing.items
           .filter((it) => it.appliedPromotionType === 'FLASH_SALE' && it.appliedPromotionId)
           .sort((a, b) => {
-            const pCmp = Number(a.appliedPromotionId) - Number(b.appliedPromotionId);
-            return pCmp !== 0 ? pCmp : Number(a.variantId) - Number(b.variantId);
+            const pCmp = compareBigIntAsc(a.appliedPromotionId, b.appliedPromotionId);
+            return pCmp !== 0 ? pCmp : compareBigIntAsc(a.variantId, b.variantId);
           });
 
         for (const fi of flashItems) {
@@ -278,6 +314,23 @@ export async function createOrder(
               'FLASH_SALE_QUOTA_EXCEEDED',
               `SKU ${fi.sku} vừa hết suất Flash Sale. Vui lòng kiểm tra lại giá.`
             );
+          }
+        }
+
+        if (pricing._meta.appliedVoucher) {
+          const vRes = await client.query(
+            `SELECT voucher_id, status, usage_limit, usage_count
+             FROM vouchers
+             WHERE voucher_id = $1
+             FOR UPDATE`,
+            [pricing._meta.appliedVoucher.voucherId]
+          );
+          const vRow = vRes.rows[0];
+          if (!vRow || vRow.status !== 'ACTIVE') {
+            throw AppError.conflict('VOUCHER_INACTIVE', 'Mã voucher không còn hoạt động.');
+          }
+          if (vRow.usage_limit != null && vRow.usage_count >= vRow.usage_limit) {
+            throw AppError.conflict('VOUCHER_LIMIT_EXCEEDED', 'Mã voucher đã hết lượt sử dụng.');
           }
         }
 
@@ -492,9 +545,9 @@ export async function listAdminOrders({ status, search, from, to, page, limit, o
     conditions.push(`status = $${idx++}`);
     params.push(status);
   }
-  if (search) {
-    conditions.push(`(order_code ILIKE $${idx} OR customer_name ILIKE $${idx} OR customer_email ILIKE $${idx})`);
-    params.push(`%${search}%`);
+  if (search && search.trim()) {
+    conditions.push(`(order_code ILIKE $${idx} ESCAPE '\\' OR customer_name ILIKE $${idx} ESCAPE '\\' OR customer_email ILIKE $${idx} ESCAPE '\\')`);
+    params.push(`%${escapeLike(search.trim())}%`);
     idx += 1;
   }
   if (from) {
@@ -638,40 +691,40 @@ export async function confirmCodPayment(orderId, actorId, actorRoles) {
   return getAdminOrderDetail(orderId, actorRoles);
 }
 
-export async function reconcileFailedDeliveryReturn(orderId, actorId, actorRoles, { items = null, note = null } = {}) {
+export async function reconcileFailedDeliveryReturn(orderId, actorId, actorRoles, { items = undefined, note = null } = {}) {
   await withTransaction(
     async (client) => {
-      const ordRes = await client.query(
-        'SELECT order_id, order_code, status, return_reconciled_at FROM orders WHERE order_id = $1 FOR UPDATE',
-        [orderId]
-      );
-      if (ordRes.rowCount === 0) {
-        throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại.');
-      }
-      const order = ordRes.rows[0];
-      if (order.status !== 'DELIVERY_FAILED') {
-        throw AppError.conflict(
-          'INVALID_STATUS_TRANSITION',
-          'Chỉ được đối soát hàng hoàn đối với đơn hàng đang ở trạng thái DELIVERY_FAILED.'
+      let spItemsJson = null;
+
+      if (items !== undefined && items !== null) {
+        if (!Array.isArray(items) || items.length === 0) {
+          throw AppError.badRequest(
+            'INVALID_RECONCILE_ITEMS',
+            'Danh sách đối soát hàng hoàn không được để trống; hãy khai báo đủ từng dòng sản phẩm kèm số lượng nhập lại và số lượng hư hại.'
+          );
+        }
+
+        const oiRes = await client.query(
+          `SELECT order_item_id, variant_id, quantity
+           FROM order_items
+           WHERE order_id = $1
+           ORDER BY variant_id ASC, order_item_id ASC`,
+          [orderId]
         );
-      }
-      if (order.return_reconciled_at) {
-        throw AppError.conflict('ALREADY_RECONCILED', 'Hàng hoàn của đơn giao thất bại này đã được đối soát trước đó.');
-      }
+        if (oiRes.rowCount === 0) {
+          throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại hoặc không có chi tiết sản phẩm.');
+        }
+        const oiMap = new Map(oiRes.rows.map((r) => [r.order_item_id, r]));
 
-      const oiRes = await client.query(
-        `SELECT order_item_id, variant_id, quantity, unit_cost
-         FROM order_items
-         WHERE order_id = $1
-         ORDER BY variant_id ASC, order_item_id ASC`,
-        [orderId]
-      );
-      const oiMap = new Map(oiRes.rows.map((r) => [r.order_item_id, r]));
+        if (items.length !== oiRes.rowCount) {
+          throw AppError.badRequest(
+            'INVALID_RECONCILE_ITEMS',
+            'Cần khai báo đối soát cho toàn bộ dòng sản phẩm của đơn hàng.'
+          );
+        }
 
-      // Mặc định nhập lại toàn bộ hàng đạt chuẩn nếu payload không truyền chi tiết từng dòng
-      const restockPlan = [];
-      if (Array.isArray(items) && items.length > 0) {
         const seenOrderItemIds = new Set();
+        const normalized = [];
         for (const it of items) {
           if (seenOrderItemIds.has(it.orderItemId)) {
             throw AppError.badRequest('DUPLICATE_ORDER_ITEM', 'Danh sách đối soát chứa dòng sản phẩm bị trùng lặp.');
@@ -681,63 +734,31 @@ export async function reconcileFailedDeliveryReturn(orderId, actorId, actorRoles
           if (!oi) {
             throw AppError.badRequest('INVALID_ORDER_ITEM', 'Dòng sản phẩm không thuộc đơn hàng này.');
           }
-          if (it.restockQty < 0 || it.restockQty > oi.quantity) {
-            throw AppError.badRequest('INVALID_RESTOCK_QTY', 'Số lượng nhập lại kho vượt quá số lượng đã xuất.');
+          const damagedQty = it.damagedQty !== undefined ? it.damagedQty : oi.quantity - it.restockQty;
+          if (it.restockQty < 0 || damagedQty < 0 || it.restockQty + damagedQty !== oi.quantity) {
+            throw AppError.badRequest(
+              'INVALID_RESTOCK_QTY',
+              'Số lượng nhập lại kho cộng số lượng hư hại phải bằng đúng số lượng đã xuất của từng dòng.'
+            );
           }
-          if (it.restockQty > 0) {
-            restockPlan.push({ variantId: oi.variant_id, qty: it.restockQty, unitCost: oi.unit_cost });
-          }
+          normalized.push({
+            order_item_id: it.orderItemId,
+            restock_qty: it.restockQty,
+            damaged_qty: damagedQty,
+          });
         }
-      } else {
-        for (const oi of oiRes.rows) {
-          restockPlan.push({ variantId: oi.variant_id, qty: oi.quantity, unitCost: oi.unit_cost });
-        }
+        spItemsJson = JSON.stringify(normalized);
       }
 
-      // Khóa inventory tăng dần theo variant_id ASC
-      restockPlan.sort((a, b) => Number(a.variantId) - Number(b.variantId));
-
-      for (const entry of restockPlan) {
-        const invRes = await client.query(
-          'SELECT quantity_on_hand, quantity_reserved, average_cost FROM inventory WHERE variant_id = $1 FOR UPDATE',
-          [entry.variantId]
-        );
-        const inv = invRes.rows[0];
-        const originalCost = entry.unitCost ?? inv.average_cost;
-        const costCalc = await client.query(
-          'SELECT fn_calculate_average_cost($1, $2, $3, $4) AS new_cost',
-          [inv.quantity_on_hand, inv.average_cost, entry.qty, originalCost]
-        );
-        const newCost = costCalc.rows[0].new_cost;
-        const newOnHand = inv.quantity_on_hand + entry.qty;
-
-        await client.query(
-          'UPDATE inventory SET quantity_on_hand = $1, average_cost = $2 WHERE variant_id = $3',
-          [newOnHand, newCost, entry.variantId]
-        );
-
-        await client.query(
-          `INSERT INTO stock_movements (
-             variant_id, movement_type, delta_on_hand, delta_reserved,
-             balance_on_hand_after, balance_reserved_after, unit_cost,
-             source_type, order_id, actor_id, note
-           ) VALUES ($1, 'DELIVERY_FAILED_RESTOCK', $2, 0, $3, $4, $5, 'ORDER', $6, $7, $8)`,
-          [
-            entry.variantId,
-            entry.qty,
-            newOnHand,
-            inv.quantity_reserved,
-            originalCost,
-            orderId,
-            actorId,
-            note || `Nhận và đối soát hàng hoàn từ đơn giao thất bại ${order.order_code}`,
-          ]
-        );
-      }
-
-      await client.query('UPDATE orders SET return_reconciled_at = NOW() WHERE order_id = $1', [orderId]);
+      // H-05 & H-12: Delegate inventory restock & audit ledger entirely to sp_reconcile_failed_delivery
+      await client.query('CALL sp_reconcile_failed_delivery($1, $2, $3::jsonb, $4)', [
+        orderId,
+        actorId,
+        spItemsJson,
+        note || null,
+      ]);
     },
-    { actorId, allowInventoryMutation: true }
+    { actorId }
   );
 
   return getAdminOrderDetail(orderId, actorRoles);

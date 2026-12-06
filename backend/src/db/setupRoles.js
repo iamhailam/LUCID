@@ -47,6 +47,8 @@ async function ensureLocalEnvSecrets() {
   if (additions.length > 0 && content.length > 0) {
     const suffix = content.endsWith('\n') ? '' : '\n';
     await fs.writeFile(envPath, `${content}${suffix}${additions.join('\n')}\n`, 'utf8');
+  } else if (additions.length > 0 && !process.env.DATABASE_URL && process.env.NODE_ENV !== 'production') {
+    await fs.writeFile(envPath, `${additions.join('\n')}\n`, 'utf8');
   }
 }
 
@@ -62,6 +64,9 @@ export async function setupRolesAndGrants({ target = 'dev' } = {}) {
   await client.connect();
 
   try {
+    const dbRes = await client.query('SELECT current_database() AS db');
+    const databaseName = dbRes.rows[0].db;
+
     const rolesToEnsure = [
       { name: 'lucid_owner', password: process.env.DB_OWNER_PASSWORD },
       { name: 'lucid_app', password: process.env.DB_APP_PASSWORD },
@@ -77,14 +82,21 @@ export async function setupRolesAndGrants({ target = 'dev' } = {}) {
       } else {
         await client.query(`ALTER ROLE ${r.name} WITH PASSWORD ${escapeLiteral(r.password)}`);
       }
-      await client.query(`GRANT CONNECT ON DATABASE ${pg.escapeIdentifier(cfg.database)} TO ${r.name}`);
+      await client.query(`GRANT CONNECT ON DATABASE ${pg.escapeIdentifier(databaseName)} TO ${r.name}`);
     }
 
     const sqlPath = path.join(projectRoot, 'database', 'permissions', '001_db_roles_and_grants.sql');
     const grantsSql = await fs.readFile(sqlPath, 'utf8');
-    await client.query(grantsSql);
+    await client.query('BEGIN');
+    try {
+      await client.query(grantsSql);
+      await client.query('COMMIT');
+    } catch (grantErr) {
+      await client.query('ROLLBACK');
+      throw grantErr;
+    }
 
-    return { target, database: cfg.database, rolesConfigured: rolesToEnsure.map((r) => r.name) };
+    return { target, database: databaseName, rolesConfigured: rolesToEnsure.map((r) => r.name) };
   } finally {
     await client.end();
   }

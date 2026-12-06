@@ -5,6 +5,7 @@ import { api } from '../../services/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
   Button,
+  ConfirmDialog,
   Input,
   LoadingSkeleton,
   EmptyState,
@@ -47,7 +48,12 @@ export function AdminPromotionsPage() {
       <table className="w-full min-w-[800px] text-left text-xs"><thead className="bg-cream"><tr>{['Chương trình','Loại','Mức giảm','Thời gian','Đã dùng','Trạng thái','Thao tác'].map(v=><th key={v} className="px-4 py-3">{v}</th>)}</tr></thead>
       <tbody className="divide-y divide-border">{promos.map(p=><tr key={p.promotionId}>
         <td className="px-4 py-3 font-medium">{p.name}</td><td className="px-4 py-3">{PROMO_TYPE_LABELS[p.type]}</td><td className="px-4 py-3">{p.discountType==='PERCENT'?`${p.discountValue}%`:formatVnd(p.discountValue)}</td><td className="px-4 py-3">{formatDateTime(p.startAt)} → {formatDateTime(p.endAt)}</td><td className="px-4 py-3">{p.usageCount} / {p.usageLimit??'∞'}</td><td className="px-4 py-3"><StatusBadge status={p.status}/></td>
-        <td className="px-4 py-3"><Button size="xs" variant="subtle" onClick={()=>setEditor({id:p.promotionId})}>Chỉnh sửa</Button><Button size="xs" variant="ghost" onClick={()=>status(p)}>{p.status==='ACTIVE'?'Tạm dừng':'Kích hoạt'}</Button></td>
+        <td className="px-4 py-3">
+          <Button size="xs" variant="subtle" onClick={()=>setEditor({id:p.promotionId})}>Chỉnh sửa</Button>
+          {p.status !== 'ENDED' && (
+            <Button size="xs" variant="ghost" onClick={()=>status(p)}>{p.status==='ACTIVE'?'Tạm dừng':'Kích hoạt'}</Button>
+          )}
+        </td>
       </tr>)}</tbody></table>
     </div>}
     <Pagination pagination={pagination} onPageChange={setPage}/>
@@ -71,26 +77,30 @@ export function AdminVouchersPage() {
   const [usageLimit, setUsageLimit] = useState('100');
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    api
+      .get('/admin/promotions', { query: { type: 'VOUCHER', limit: 50 } })
+      .then((pRes) => {
+        const list = pRes?.data || [];
+        setVoucherPromos(list);
+        setPromotionId((prev) => prev || String(list[0]?.promotionId || ''));
+      })
+      .catch(() => {});
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [vRes, pRes] = await Promise.all([
-        api.get('/admin/vouchers', { query: { page, limit: 20, search, status: statusFilter } }),
-        api.get('/admin/promotions', { query: { type: 'VOUCHER', limit: 50 } }),
-      ]);
+      const vRes = await api.get('/admin/vouchers', { query: { page, limit: 20, search, status: statusFilter } });
       setVouchers(vRes?.data || []);
       setPagination(vRes?.pagination || null);
-      const list = pRes?.data || [];
-      setVoucherPromos(list);
-      setPromotionId((prev) => prev || String(list[0]?.promotionId || ''));
     } catch (err) {
       setLoadError(err.message);
-      toast.error(err.message);
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter, toast]);
+  }, [page, search, statusFilter]);
 
   useEffect(() => {
     load();
@@ -193,7 +203,7 @@ export function AdminVouchersPage() {
         <EmptyState title="Không có mã voucher phù hợp" />
       ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="border-b border-border bg-cream/60 uppercase">
               <tr>
                 <th className="px-4 py-3">Mã Voucher</th>
@@ -216,9 +226,13 @@ export function AdminVouchersPage() {
                     <StatusBadge status={v.status} />
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <Button variant="subtle" size="xs" onClick={() => toggleStatus(v)}>
-                      {v.status === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt'}
-                    </Button>
+                    {v.status !== 'EXPIRED' ? (
+                      <Button variant="subtle" size="xs" onClick={() => toggleStatus(v)}>
+                        {v.status === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt'}
+                      </Button>
+                    ) : (
+                      <span className="text-[11px] text-muted">Đã hết hạn</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -239,32 +253,41 @@ export function AdminCustomersPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [lockTarget, setLockTarget] = useState(null);
+  const [locking, setLocking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await api.get('/admin/customers', { query: { search, page, limit: 15 } });
       setCustomers(res?.data || []);
       setPagination(res?.pagination || null);
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message || 'Không thể tải danh sách khách hàng.');
     } finally {
       setLoading(false);
     }
-  }, [search, page, toast]);
+  }, [search, page]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const toggleLock = async (u) => {
-    const next = u.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+  const confirmToggleLock = async () => {
+    if (!lockTarget) return;
+    const next = lockTarget.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+    setLocking(true);
     try {
-      await api.patch(`/admin/users/${u.userId}/status`, { status: next });
+      await api.patch(`/admin/users/${lockTarget.userId}/status`, { status: next });
       toast.success(next === 'LOCKED' ? 'Đã khóa tài khoản và đăng xuất các phiên hiện tại.' : 'Đã mở khóa tài khoản.');
+      setLockTarget(null);
       await load();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setLocking(false);
     }
   };
 
@@ -287,6 +310,10 @@ export function AdminCustomersPage() {
 
       {loading ? (
         <LoadingSkeleton rows={4} />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : customers.length === 0 ? (
+        <EmptyState title="Không tìm thấy khách hàng phù hợp" />
       ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
           <table className="w-full min-w-[680px] text-left text-xs">
@@ -309,8 +336,8 @@ export function AdminCustomersPage() {
                     <StatusBadge status={u.status} />
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <Button variant="subtle" size="xs" onClick={() => toggleLock(u)}>
-                      {u.status === 'ACTIVE' ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                    <Button variant="subtle" size="xs" onClick={() => setLockTarget(u)}>
+                      {u.status === 'ACTIVE' ? <Lock className="h-3.5 w-3.5" aria-hidden="true" /> : <Unlock className="h-3.5 w-3.5" aria-hidden="true" />}
                       {u.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
                     </Button>
                   </td>
@@ -321,6 +348,21 @@ export function AdminCustomersPage() {
         </div>
       )}
       <Pagination pagination={pagination} onPageChange={setPage} />
+
+      <ConfirmDialog
+        open={Boolean(lockTarget)}
+        onClose={() => setLockTarget(null)}
+        onConfirm={confirmToggleLock}
+        title={lockTarget?.status === 'ACTIVE' ? 'Xác nhận khóa tài khoản khách hàng' : 'Xác nhận mở khóa tài khoản'}
+        description={
+          lockTarget?.status === 'ACTIVE'
+            ? `Khóa tài khoản ${lockTarget?.email} sẽ lập tức thu hồi toàn bộ phiên đăng nhập hiện tại.`
+            : `Cho phép khách hàng ${lockTarget?.email} đăng nhập lại vào hệ thống.`
+        }
+        confirmLabel={lockTarget?.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa'}
+        danger={lockTarget?.status === 'ACTIVE'}
+        loading={locking}
+      />
     </div>
   );
 }
@@ -332,10 +374,13 @@ export function AdminStaffPage() {
   const [pagination, setPagination] = useState(null);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [roleModalUser, setRoleModalUser] = useState(null);
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [lockTarget, setLockTarget] = useState(null);
+  const [locking, setLocking] = useState(false);
 
   const [newUser, setNewUser] = useState({
     fullName: '',
@@ -347,16 +392,17 @@ export function AdminStaffPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await api.get('/admin/users', { query: { page, limit: 20 } });
       setUsers(res?.data || []);
       setPagination(res?.pagination || null);
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message || 'Không thể tải danh sách nhân sự.');
     } finally {
       setLoading(false);
     }
-  }, [page, toast]);
+  }, [page]);
 
   useEffect(() => {
     load();
@@ -403,14 +449,19 @@ export function AdminStaffPage() {
     }
   };
 
-  const toggleLock = async (u) => {
-    const next = u.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+  const confirmToggleLock = async () => {
+    if (!lockTarget) return;
+    const next = lockTarget.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+    setLocking(true);
     try {
-      await api.patch(`/admin/users/${u.userId}/status`, { status: next });
+      await api.patch(`/admin/users/${lockTarget.userId}/status`, { status: next });
       toast.success(next === 'LOCKED' ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.');
+      setLockTarget(null);
       await load();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setLocking(false);
     }
   };
 
@@ -424,13 +475,17 @@ export function AdminStaffPage() {
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Nhân sự &amp; Phân quyền</h1>
         </div>
         <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Tạo tài khoản nhân viên
         </Button>
       </div>
 
       {loading ? (
         <LoadingSkeleton rows={5} />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : users.length === 0 ? (
+        <EmptyState title="Chưa có tài khoản nhân sự nào" />
       ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
           <table className="w-full min-w-[760px] text-left text-xs">
@@ -471,10 +526,10 @@ export function AdminStaffPage() {
                           setSelectedRoles(u.roles || []);
                         }}
                       >
-                        <Shield className="h-3.5 w-3.5" />
+                        <Shield className="h-3.5 w-3.5" aria-hidden="true" />
                         Phân quyền
                       </Button>
-                      <Button variant="ghost" size="xs" onClick={() => toggleLock(u)}>
+                      <Button variant="ghost" size="xs" onClick={() => setLockTarget(u)}>
                         {u.status === 'ACTIVE' ? 'Khóa' : 'Mở'}
                       </Button>
                     </div>
@@ -486,6 +541,21 @@ export function AdminStaffPage() {
         </div>
       )}
       <Pagination pagination={pagination} onPageChange={setPage} />
+
+      <ConfirmDialog
+        open={Boolean(lockTarget)}
+        onClose={() => setLockTarget(null)}
+        onConfirm={confirmToggleLock}
+        title={lockTarget?.status === 'ACTIVE' ? 'Xác nhận khóa tài khoản nhân sự' : 'Xác nhận mở khóa tài khoản nhân sự'}
+        description={
+          lockTarget?.status === 'ACTIVE'
+            ? `Khóa tài khoản ${lockTarget?.email} sẽ lập tức vô hiệu hóa toàn bộ phiên đang hoạt động.`
+            : `Mở khóa lại tài khoản ${lockTarget?.email}.`
+        }
+        confirmLabel={lockTarget?.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa'}
+        danger={lockTarget?.status === 'ACTIVE'}
+        loading={locking}
+      />
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo tài khoản nhân sự">
         <form onSubmit={handleCreateStaff} className="space-y-4">

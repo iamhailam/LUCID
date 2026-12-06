@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
   Button,
+  Drawer,
   EmptyState,
   ErrorState,
   Input,
@@ -42,6 +43,43 @@ export function CatalogPage() {
     page: Number(searchParams.get('page') || 1),
   };
 
+  const [draftSearch, setDraftSearch] = useState(filters.search);
+  const [draftMinPrice, setDraftMinPrice] = useState(filters.minPrice);
+  const [draftMaxPrice, setDraftMaxPrice] = useState(filters.maxPrice);
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    setDraftSearch(filters.search);
+  }, [filters.search]);
+  useEffect(() => {
+    setDraftMinPrice(filters.minPrice);
+  }, [filters.minPrice]);
+  useEffect(() => {
+    setDraftMaxPrice(filters.maxPrice);
+  }, [filters.maxPrice]);
+
+  useEffect(() => {
+    if (
+      draftSearch === filters.search &&
+      draftMinPrice === filters.minPrice &&
+      draftMaxPrice === filters.maxPrice
+    ) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      const next = new URLSearchParams(searchParams);
+      if (draftSearch.trim()) next.set('search', draftSearch.trim());
+      else next.delete('search');
+      if (draftMinPrice) next.set('minPrice', draftMinPrice);
+      else next.delete('minPrice');
+      if (draftMaxPrice) next.set('maxPrice', draftMaxPrice);
+      else next.delete('maxPrice');
+      next.delete('page');
+      setSearchParams(next, { replace: true });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [draftSearch, draftMinPrice, draftMaxPrice, filters.search, filters.minPrice, filters.maxPrice, searchParams, setSearchParams]);
+
   useEffect(() => {
     Promise.all([api.get('/categories'), api.get('/brands'), api.get('/colors'), api.get('/sizes')])
       .then(([c, b, co, s]) => {
@@ -56,6 +94,7 @@ export function CatalogPage() {
   }, []);
 
   const loadProducts = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -74,12 +113,14 @@ export function CatalogPage() {
           limit: 12,
         },
       });
+      if (seq !== loadSeqRef.current) return;
       setProducts(res?.data || []);
       setPagination(res?.pagination || null);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(err.message || 'Không thể tải danh sách sản phẩm.');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [
     filters.search,
@@ -107,6 +148,9 @@ export function CatalogPage() {
   };
 
   const resetFilters = () => {
+    setDraftSearch('');
+    setDraftMinPrice('');
+    setDraftMaxPrice('');
     setSearchParams({});
   };
 
@@ -128,8 +172,8 @@ export function CatalogPage() {
       <Input
         label="Từ khóa"
         placeholder="Tên áo, thương hiệu..."
-        value={filters.search}
-        onChange={(e) => updateFilter('search', e.target.value)}
+        value={draftSearch}
+        onChange={(e) => setDraftSearch(e.target.value)}
       />
 
       <Select label="Giới tính" value={filters.gender} onChange={(e) => updateFilter('gender', e.target.value)}>
@@ -182,8 +226,8 @@ export function CatalogPage() {
           min="0"
           step="100000"
           placeholder="0"
-          value={filters.minPrice}
-          onChange={(e) => updateFilter('minPrice', e.target.value)}
+          value={draftMinPrice}
+          onChange={(e) => setDraftMinPrice(e.target.value)}
         />
         <Input
           label="Đến (₫)"
@@ -191,8 +235,8 @@ export function CatalogPage() {
           min="0"
           step="100000"
           placeholder="5000000"
-          value={filters.maxPrice}
-          onChange={(e) => updateFilter('maxPrice', e.target.value)}
+          value={draftMaxPrice}
+          onChange={(e) => setDraftMaxPrice(e.target.value)}
         />
       </div>
 
@@ -279,25 +323,15 @@ export function CatalogPage() {
       </div>
 
       {/* Mobile Filter Drawer */}
-      {mobileFilterOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/45" onClick={() => setMobileFilterOpen(false)} />
-          <div className="relative ml-auto flex h-full w-80 max-w-[88vw] flex-col overflow-y-auto bg-canvas p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-border pb-4">
-              <h2 className="font-serif text-2xl font-semibold">Bộ lọc sản phẩm</h2>
-              <button
-                type="button"
-                onClick={() => setMobileFilterOpen(false)}
-                aria-label="Đóng bộ lọc"
-                className="flex h-9 w-9 items-center justify-center"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="mt-5">{filterForm}</div>
-          </div>
-        </div>
-      )}
+      <Drawer
+        open={mobileFilterOpen}
+        onClose={() => setMobileFilterOpen(false)}
+        title="Bộ lọc sản phẩm"
+        side="right"
+        className="lg:hidden"
+      >
+        <div className="p-6">{filterForm}</div>
+      </Drawer>
     </div>
   );
 }

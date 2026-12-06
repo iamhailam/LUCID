@@ -2,14 +2,14 @@
 
 Thư mục lưu trữ toàn bộ mã nguồn SQL thuần PostgreSQL theo kiến trúc Modular Monolith:
 
-## 1. Cấu trúc thực tế (Đã xác minh trực tiếp trên PostgreSQL — `T38`)
-- `migrations/`: **12 file migration** (`001_init_users_catalog.sql` → `012_retire_cart_order_enhancements.sql`), hỗ trợ chạy lặp lại qua bảng `schema_migrations`. Migration `012` dọn các đối tượng SQL của bản thử nghiệm giỏ hàng ở DB đã áp dụng và giữ nguyên dữ liệu giao dịch:
+## 1. Cấu trúc thực tế (Đã xác minh trực tiếp trên PostgreSQL — `2026-12-06`)
+- `migrations/`: **13 file migration** (`001_init_users_catalog.sql` → `013_audit_remediation.sql`), hỗ trợ chạy lặp lại qua bảng `schema_migrations`. Migration `013_audit_remediation.sql` hoàn thiện toàn bộ khắc phục kiểm toán cuối (hoàn tiền lũy kế, khấu trừ quà tự động `BUY_X_GET_Y`, phân bổ hoàn tiền chuỗi đổi hàng & hủy đơn thay thế, `sp_reconcile_failed_delivery`, 6 trigger bất biến chứng từ kho đã chốt, `SET search_path` cho 22 functions & 9 procedures, `security_invoker = true` cho 10 views và siết quyền tối thiểu cho `lucid_app`/`lucid_report_reader`):
   - **39 bảng thực tế** (`36` bảng nghiệp vụ cốt lõi SRS + `2` bảng nghiệp vụ mở rộng `return_status_history` & `user_saved_vouchers` + `1` bảng kỹ thuật `schema_migrations`).
-  - **10 Views** nghiệp vụ & báo cáo (`009_sql_views.sql`).
-  - **15 Functions** (`8` domain functions trong `006_sql_functions.sql` + `7` trigger functions trong `005`/`008`).
-  - **8 Stored Procedures** nguyên tử (`007_sql_procedures.sql`).
-  - **25 Triggers** (`6` trigger kiểm tra/audit nghiệp vụ trong `008_sql_triggers.sql` + `19` trigger cập nhật `updated_at` trong `005`).
-  - **98 Indexes** (gồm PK/UNIQUE, index báo cáo/tìm kiếm và partial unique index `uq_product_images_one_primary` tại `011_product_image_primary.sql`) & **258 Constraints** (`39` PK, `80` FK, `27` UNIQUE, `112` CHECK).
+  - **10 Views** nghiệp vụ & báo cáo (`009_sql_views.sql` + `013_audit_remediation.sql`, toàn bộ bật `security_invoker = true`).
+  - **22 Functions** (`9` domain functions trong `006`/`013` gồm `fn_calculate_return_gift_deduction` + `13` trigger functions trong `005`/`008`/`013`, đều có `SET search_path = public, pg_temp`).
+  - **9 Stored Procedures** nguyên tử (`007_sql_procedures.sql` + `sp_reconcile_failed_delivery` trong `013_audit_remediation.sql`).
+  - **31 Triggers** (`6` trigger kiểm tra/audit nghiệp vụ + `6` trigger bất biến chứng từ kho đã chốt + `19` trigger cập nhật `updated_at`).
+  - **108 Indexes** (gồm PK/UNIQUE, 8 FK hot-path indexes, `uq_product_images_one_primary`, `uq_stock_issue_items_issue_order_item`, `uq_refunds_return_payment_normal`, `uq_refunds_cancelled_replacement_payment`) & **259 Constraints** (`39` PK, `81` FK, `26` UNIQUE, `113` CHECK).
 - `permissions/001_db_roles_and_grants.sql`: Cấp quyền tối thiểu cho `lucid_owner`, `lucid_app` (không có quyền DDL) và `lucid_report_reader` (chỉ đọc).
 - `init/01-create-test-db.sql`: Script khởi tạo 2 DB tách biệt (`lucid_dev`, `lucid_test`) cho Docker Compose dự phòng (`DEC-21`).
 

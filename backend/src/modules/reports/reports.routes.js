@@ -79,7 +79,7 @@ export function createReportsRouter() {
   router.get(
     '/admin/reports/best-sellers',
     authenticate,
-    requireRoles('ADMIN', 'ORDER_STAFF'),
+    requireRoles('ADMIN'),
     validate({
       query: z
         .object({
@@ -102,7 +102,13 @@ export function createReportsRouter() {
         }),
     }),
     async (req, res) => {
-      res.status(200).json(await reportsService.getBestSellersReport({ limit: req.validatedQuery.limit }));
+      res.status(200).json(
+        await reportsService.getBestSellersReport({
+          limit: req.validatedQuery.limit,
+          from: req.validatedQuery.from,
+          to: req.validatedQuery.to,
+        })
+      );
     }
   );
 
@@ -117,7 +123,13 @@ export function createReportsRouter() {
   );
 
   router.get('/admin/reports/customers', authenticate, requireRoles('ADMIN'), validateDateRange, async (req, res) => {
-    res.status(200).json(await reportsService.getCustomersReport(parsePagination(req.query)));
+    res.status(200).json(
+      await reportsService.getCustomersReport({
+        ...parsePagination(req.query),
+        from: req.validatedQuery.from,
+        to: req.validatedQuery.to,
+      })
+    );
   });
 
   router.get(
@@ -125,15 +137,20 @@ export function createReportsRouter() {
     authenticate,
     requireRoles('ADMIN', 'PROMOTION_STAFF'),
     validateDateRange,
-    async (_req, res) => {
-      res.status(200).json(await reportsService.getPromotionsReport());
+    async (req, res) => {
+      res.status(200).json(
+        await reportsService.getPromotionsReport({
+          from: req.validatedQuery.from,
+          to: req.validatedQuery.to,
+        })
+      );
     }
   );
 
   router.get(
     '/admin/reports/order-status',
     authenticate,
-    requireRoles('ADMIN', 'ORDER_STAFF', 'WAREHOUSE_STAFF'),
+    requireRoles('ADMIN', 'ORDER_STAFF'),
     validateDateRange,
     async (req, res) => {
       res.status(200).json(

@@ -42,7 +42,8 @@ const cookieSameSite = ['lax', 'strict', 'none'].includes((process.env.COOKIE_SA
   ? process.env.COOKIE_SAME_SITE.toLowerCase()
   : 'lax';
 
-const configuredCorsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+const defaultCorsOrigin = isProduction ? '' : 'http://localhost:5173';
+const configuredCorsOrigins = (process.env.CORS_ORIGIN ?? defaultCorsOrigin)
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);

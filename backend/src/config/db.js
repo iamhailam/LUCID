@@ -40,8 +40,9 @@ pool.on('error', (err) => {
  * Tự động thiết lập biến cục bộ phiên (SET LOCAL qua set_config) để trigger audit/history
  * biết chính xác actor_id và reason mà không cần Service ghi trùng.
  */
-export async function withTransaction(callback, { actorId, reason, allowInventoryMutation = false } = {}) {
+export async function withTransaction(callback, { actorId, reason } = {}) {
   const client = await pool.connect();
+  let destroyErr = null;
   try {
     await client.query('BEGIN');
     if (actorId != null) {
@@ -50,21 +51,19 @@ export async function withTransaction(callback, { actorId, reason, allowInventor
     if (reason != null) {
       await client.query("SELECT set_config('lucid.status_reason', $1, true)", [String(reason)]);
     }
-    if (allowInventoryMutation) {
-      await client.query("SELECT set_config('lucid.inventory_mutation_allowed', 'true', true)");
-    }
     const result = await callback(client);
     await client.query('COMMIT');
     return result;
   } catch (err) {
     try {
       await client.query('ROLLBACK');
-    } catch {
-      // Ignore rollback secondary error; rethrow original cause
+    } catch (rollbackErr) {
+      // M-03: Destroy dirty connection instead of returning it to pool
+      destroyErr = rollbackErr;
     }
     throw err;
   } finally {
-    client.release();
+    client.release(destroyErr || undefined);
   }
 }
 

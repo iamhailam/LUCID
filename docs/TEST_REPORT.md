@@ -1,7 +1,7 @@
 # LUCID — Báo cáo Tổng hợp Kiểm thử (Master Test Report)
 
-- **Ngày cập nhật**: `2026-12-03` (Chốt **T41 Independent Final Audit**)
-- **Nguyên tắc**: Mọi kết quả `PASS` trong Mục 9 dưới đây được chạy thực tế **sau lần chỉnh sửa mã nguồn cuối cùng** trên PostgreSQL 16.16 cục bộ (`lucid_test`, `lucid_e2e`, DB tạm `T38`), Express 5, Vite 8 và trình duyệt Chromium thật; không tái sử dụng kết quả cũ cho mã nguồn đã thay đổi. Các Mục 1–8 được giữ lại làm lịch sử kiểm chứng của từng giai đoạn trước đó (`T00–T31`).
+- **Ngày cập nhật**: `2026-12-06` (Chốt **Final Audit Remediation & Security Hardening `v1.0.0`**)
+- **Nguyên tắc**: Mọi kết quả `PASS` trong Mục 11 dưới đây được chạy thực tế **sau lần chỉnh sửa mã nguồn cuối cùng** trên PostgreSQL 16.16 cục bộ (`lucid_test`, `lucid_e2e`, DB mới sạch & DB restore), Express 5, Vite 8 và trình duyệt Playwright Chromium, Firefox `159.0` và WebKit `27.2` thật; không tái sử dụng kết quả cũ cho mã nguồn đã thay đổi. Các Mục 1–10 được giữ lại làm lịch sử kiểm chứng của từng giai đoạn trước đó.
 
 ## 1. Tổng hợp Thực thi Tự động & Trình duyệt
 
@@ -219,3 +219,24 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 - Ca API xác minh đăng ký tạo một giỏ trống, xóa toàn bộ đúng giỏ của khách, xóa lặp trả 204, phân quyền đúng và giữ nguyên tồn kho.
 - Áp dụng SQL của bản thử nghiệm rồi chạy migration `012` trong giao dịch trên `lucid_test`. Các đối tượng thử nghiệm được dọn và số bản ghi giỏ, dòng giỏ, đơn hàng giữ nguyên.
 - Playwright Chromium đạt ca đăng ký, hủy và xác nhận xóa toàn bộ giỏ, đặt COD, giao hàng, đánh giá, đổi trả và hoàn tiền. Chạy trên `lucid_test` và viewport 1440 × 900.
+
+---
+
+## 11. Kiểm thử Hồi quy Toàn diện Sau Khắc phục Kiểm toán Cuối cùng (`2026-12-06` — `v1.0.0`)
+
+- **Phạm vi**: Khắc phục toàn bộ phát hiện từ `FINAL_AUDIT_UAT_REPORT.md` (`C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08`), áp dụng migration `013_audit_remediation.sql` trên local & Supabase production (`013a..013e`), gia cố bảo mật Git vĩnh viễn và kiểm thử đa trình duyệt + UAT 6 tác nhân.
+
+| Hạng mục kiểm thử | Lệnh / Công cụ | Kết quả | Bằng chứng đo thực tế |
+| --- | --- | :---: | --- |
+| **Git Secret Scanning (Local + CI)** | `npm run security:scan` + `.github/workflows/secret-scan.yml` | **PASS** | `238` files + `gitleaks` verified: **`0` secrets**; GitHub Actions run `47638143931` (`d7c565b`) = `success`. |
+| **ESLint (Backend + Frontend)** | `npm run lint` | **PASS** | **`0` lỗi, `0` cảnh báo** (ESLint 10 + React Hooks). |
+| **Frontend Production Build** | `npm run build` | **PASS** | Vite 8 build sạch trong **`1.10s`**, `0` lỗi, `0` cảnh báo chunk size. |
+| **Backend Integration, Financial & Security** | `npm --prefix backend test` (`lucid_test` sạch) | **PASS (`105 / 105`)** | **14 suites, 105 passed, 0 failed, 0 skipped** (`50.18s`), gồm `19` test mới trong `audit_remediation_v1.test.js` bao phủ `C-01..C-03`, `H-01..H-12`, `M-01`, `M-02`, `M-04`, `M-05`, `M-07`, `M-08`. |
+| **Frontend Unit Tests** | `npm --prefix frontend test` | **PASS (`22 / 22`)** | **5 suites, 22 passed, 0 failed, 0 skipped** (bổ sung test header CSP/`Permissions-Policy` & cơ chế tự đăng xuất khi khóa tài khoản). |
+| **Playwright Chromium E2E & WCAG 2.1 AA** | `npm run test:e2e` (`lucid_e2e` sạch) | **PASS (`29 / 29`)** | **29 passed, 0 failed, 0 skipped** (`3.8m`), gồm `7` kịch bản mới trong `audit_remediation.spec.js` + `axe-core` `0` vi phạm 4 breakpoint. |
+| **Playwright Firefox `159.0` E2E** | `PLAYWRIGHT_BROWSER=firefox npx playwright test e2e/audit_remediation.spec.js` | **PASS (`7 / 7`)** | **7 passed, 0 failed** (`44.1s`) trên Firefox chính thức. |
+| **Playwright WebKit `27.2` E2E** | `PLAYWRIGHT_BROWSER=webkit npx playwright test e2e/audit_remediation.spec.js` | **PASS (`7 / 7`)** | **7 passed, 0 failed** (`1.1m`) trên WebKit chính thức. |
+| **6-Actor Real-Browser UAT** | `uat_all_actors.mjs` (`Guest`, `Customer`, `Admin`, `Warehouse`, `Order`, `Promotion`) | **PASS (`10 / 10`)** | **10/10 kịch bản PASS** (`2m3s`) đối chiếu trực tiếp PostgreSQL: MAC `160.000,0000`, tổng đơn `720.000,00`, `vw_monthly_profit` (`720k`/`160k`/`560k`), `delivery_attempt_count = 2`, 2 trình duyệt đua đơn `[201, 409]` `0` oversell. |
+| **PostgreSQL Schema, Roles, Invariants & Backup/Restore** | `db_audit.mjs` (fresh DB + `lucid_test` + `pg_dump -Fc`/`pg_restore`) | **PASS** | **13/13 migrations** idempotent; **39 bảng, 10 views (`security_invoker`), 22 functions (`search_path`), 9 procedures, 31 triggers, 108 indexes, 259 constraints**; **`13 / 13` role security checks PASS**; **`16 / 16` bất biến = `0` vi phạm**; `pg_dump` (`347,267 bytes`) → `pg_restore` khớp **`39 / 39` bảng (`0` diff)**. |
+| **Supabase Production Migration & Security Advisors** | `supabase_mcp:apply_migration` (`013a..013e`) + `get_advisors(security)` | **PASS** | Áp dụng đủ `013a..013e` lên `pedlnlxjntiyilhfaium`; `get_advisors(security)` = **`0` lints**; `10/10` views `security_invoker`; `22` functions + `9` procedures có `search_path`; `108` indexes; `31` triggers; `lucid_vercel`, `lucid_report_reader`, `anon`, `authenticated` đạt chuẩn least-privilege; `0` giao dịch lịch sử bị ảnh hưởng hay chỉnh sửa. |
+| **OpenAPI 3.0.3 & Dependency Audit** | `SwaggerParser.validate` + `npm audit --omit=dev` | **PASS** | `97` paths / `122` ops (`121` `/api/v1` Express routes + `GET /uploads/:filename`, `0` lỗi); Backend **`0` vulns** · Frontend **`0` vulns**. |

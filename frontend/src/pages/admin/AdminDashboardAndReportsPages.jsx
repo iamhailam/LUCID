@@ -1,5 +1,5 @@
 import { dateRangeError } from '../../../../shared/dateRange.js';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ResponsiveContainer,
@@ -16,6 +16,7 @@ import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import {
   Button,
+  ButtonLink,
   EmptyState,
   ErrorState,
   Input,
@@ -86,12 +87,10 @@ export function AdminDashboardPage() {
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Bảng điều khiển LUCID</h1>
         </div>
-        <Link to="/admin/reports">
-          <Button variant="secondary" size="sm">
-            Mở Trung tâm Báo cáo
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-        </Link>
+        <ButtonLink to="/admin/reports" variant="secondary" size="sm">
+          Mở Trung tâm Báo cáo
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </ButtonLink>
       </div>
 
       {/* Role-scoped KPI cards */}
@@ -273,20 +272,26 @@ export function AdminDashboardPage() {
 }
 
 // ==================== AD-17: REPORTS CENTER (7 TABS BY RBAC) ====================
+const REPORT_TAB_DEFS = [
+  { key: 'revenue', label: 'Doanh thu', roles: ['ADMIN'] },
+  { key: 'profit', label: 'Lợi nhuận & Giá vốn', roles: ['ADMIN'] },
+  { key: 'best-sellers', label: 'Bán chạy', roles: ['ADMIN'] },
+  { key: 'inventory', label: 'Tồn kho & Định giá', roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
+  { key: 'customers', label: 'Khách hàng', roles: ['ADMIN'] },
+  { key: 'promotions', label: 'Khuyến mãi', roles: ['ADMIN', 'PROMOTION_STAFF'] },
+  { key: 'order-status', label: 'Trạng thái đơn', roles: ['ADMIN', 'ORDER_STAFF'] },
+];
+const DATE_FILTER_TABS = new Set(['revenue', 'profit', 'best-sellers', 'customers', 'promotions', 'order-status']);
+
 export function AdminReportsPage() {
   const { hasRole } = useAuth();
 
-  const availableTabs = [
-    { key: 'revenue', label: 'Doanh thu', roles: ['ADMIN'] },
-    { key: 'profit', label: 'Lợi nhuận & Giá vốn', roles: ['ADMIN'] },
-    { key: 'best-sellers', label: 'Bán chạy', roles: ['ADMIN', 'ORDER_STAFF'] },
-    { key: 'inventory', label: 'Tồn kho & Định giá', roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
-    { key: 'customers', label: 'Khách hàng', roles: ['ADMIN'] },
-    { key: 'promotions', label: 'Khuyến mãi', roles: ['ADMIN', 'PROMOTION_STAFF'] },
-    { key: 'order-status', label: 'Trạng thái đơn', roles: ['ADMIN', 'ORDER_STAFF', 'WAREHOUSE_STAFF'] },
-  ].filter((t) => hasRole(...t.roles));
+  const availableTabs = useMemo(
+    () => REPORT_TAB_DEFS.filter((t) => hasRole(...t.roles)),
+    [hasRole]
+  );
 
-  const [tab, setTab] = useState(availableTabs[0]?.key || 'order-status');
+  const [tab, setTab] = useState(availableTabs[0]?.key || 'inventory');
   const [granularity, setGranularity] = useState('day');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -294,6 +299,7 @@ export function AdminReportsPage() {
   const [reportState, setReportState] = useState({ tab: null, data: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const reqSeqRef = useRef(0);
 
   const reportData = reportState.tab === tab ? reportState.data : null;
 
@@ -312,26 +318,32 @@ export function AdminReportsPage() {
   };
 
   const loadReport = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setReportState({ tab: null, data: null });
     setError(null);
     try {
-      const rangeError = dateRangeError(from, to);
-      if (rangeError) throw new Error(rangeError);
+      const usesDate = DATE_FILTER_TABS.has(tab);
+      if (usesDate) {
+        const rangeError = dateRangeError(from, to);
+        if (rangeError) throw new Error(rangeError);
+      }
       const query = {};
-      if (from) query.from = from;
-      if (to) query.to = to;
+      if (usesDate && from) query.from = from;
+      if (usesDate && to) query.to = to;
       if (tab === 'revenue') query.granularity = granularity;
       if (tab === 'customers') {
         query.page = custPage;
         query.limit = 20;
       }
       const res = await api.get(`/admin/reports/${tab}`, { query });
+      if (seq !== reqSeqRef.current) return;
       setReportState({ tab, data: res });
     } catch (err) {
+      if (seq !== reqSeqRef.current) return;
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) setLoading(false);
     }
   }, [tab, granularity, from, to, custPage]);
 
@@ -365,7 +377,7 @@ export function AdminReportsPage() {
       </div>
 
       {/* Date Filters where applicable */}
-      {['revenue', 'profit', 'order-status'].includes(tab) && (
+      {DATE_FILTER_TABS.has(tab) && (
         <div className="flex flex-wrap items-end gap-3 border border-border bg-canvas p-4">
           {tab === 'revenue' && (
             <div className="w-40">
@@ -377,12 +389,36 @@ export function AdminReportsPage() {
             </div>
           )}
           <div className="w-44">
-            <Input label="Từ ngày" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input
+              label="Từ ngày"
+              type="date"
+              value={from}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                setCustPage(1);
+              }}
+            />
           </div>
           <div className="w-44">
-            <Input label="Đến ngày" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <Input
+              label="Đến ngày"
+              type="date"
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value);
+                setCustPage(1);
+              }}
+            />
           </div>
-          <Button variant="secondary" size="sm" onClick={() => { setFrom(''); setTo(''); }}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setFrom('');
+              setTo('');
+              setCustPage(1);
+            }}
+          >
             Đặt lại
           </Button>
         </div>
@@ -404,32 +440,38 @@ export function AdminReportsPage() {
                 <KpiCard label="Phí vận chuyển ròng" value={formatVnd(reportData.summary.netShippingRevenue)} />
               </div>
               <div className="overflow-x-auto border border-border bg-canvas">
-                <table className="w-full min-w-[700px] text-left text-xs">
-                  <thead className="border-b border-border bg-cream/60 uppercase">
-                    <tr>
-                      <th className="px-4 py-3">Kỳ</th>
-                      <th className="px-4 py-3 text-right">Số đơn</th>
-                      <th className="px-4 py-3 text-right">Hàng gộp</th>
-                      <th className="px-4 py-3 text-right">Hoàn tiền hàng</th>
-                      <th className="px-4 py-3 text-right">Doanh thu thuần</th>
-                      <th className="px-4 py-3 text-right">Ship ròng</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border tabular-nums">
-                    {(reportData.series || []).map((r, i) => (
-                      <tr key={i}>
-                        <td className="px-4 py-3 font-medium">
-                          {r.report_year || r.report_month || formatDate(r.report_date)}
-                        </td>
-                        <td className="px-4 py-3 text-right">{r.order_count}</td>
-                        <td className="px-4 py-3 text-right">{formatVnd(r.gross_merchandise_revenue)}</td>
-                        <td className="px-4 py-3 text-right text-red-700">{formatVnd(r.merchandise_refunded)}</td>
-                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.net_merchandise_revenue)}</td>
-                        <td className="px-4 py-3 text-right">{formatVnd(r.net_shipping_revenue)}</td>
+                {(reportData.series || []).length === 0 ? (
+                  <div className="p-6">
+                    <EmptyState title="Chưa có dữ liệu doanh thu trong kỳ đã chọn" />
+                  </div>
+                ) : (
+                  <table className="w-full min-w-[700px] text-left text-xs">
+                    <thead className="border-b border-border bg-cream/60 uppercase">
+                      <tr>
+                        <th className="px-4 py-3">Kỳ</th>
+                        <th className="px-4 py-3 text-right">Số đơn</th>
+                        <th className="px-4 py-3 text-right">Hàng gộp</th>
+                        <th className="px-4 py-3 text-right">Hoàn tiền hàng</th>
+                        <th className="px-4 py-3 text-right">Doanh thu thuần</th>
+                        <th className="px-4 py-3 text-right">Ship ròng</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-border tabular-nums">
+                      {(reportData.series || []).map((r, i) => (
+                        <tr key={i}>
+                          <td className="px-4 py-3 font-medium">
+                            {r.report_year || r.report_month || formatDate(r.report_date)}
+                          </td>
+                          <td className="px-4 py-3 text-right">{r.order_count}</td>
+                          <td className="px-4 py-3 text-right">{formatVnd(r.gross_merchandise_revenue)}</td>
+                          <td className="px-4 py-3 text-right text-red-700">{formatVnd(r.merchandise_refunded)}</td>
+                          <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.net_merchandise_revenue)}</td>
+                          <td className="px-4 py-3 text-right">{formatVnd(r.net_shipping_revenue)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </>
           )}
@@ -444,30 +486,36 @@ export function AdminReportsPage() {
                 <KpiCard label="Hoàn nhập giá vốn" value={formatVnd(reportData.summary.reversedCogs)} />
               </div>
               <div className="overflow-x-auto border border-border bg-canvas">
-                <table className="w-full min-w-[700px] text-left text-xs">
-                  <thead className="border-b border-border bg-cream/60 uppercase">
-                    <tr>
-                      <th className="px-4 py-3">Tháng</th>
-                      <th className="px-4 py-3 text-right">Doanh thu thuần</th>
-                      <th className="px-4 py-3 text-right">Giá vốn xuất</th>
-                      <th className="px-4 py-3 text-right">Hoàn giá vốn</th>
-                      <th className="px-4 py-3 text-right">Giá vốn ròng</th>
-                      <th className="px-4 py-3 text-right">Lợi nhuận gộp</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border tabular-nums">
-                    {(reportData.series || []).map((r, idx) => (
-                      <tr key={r.report_month || idx}>
-                        <td className="px-4 py-3 font-medium">{r.report_month}</td>
-                        <td className="px-4 py-3 text-right">{formatVnd(r.net_merchandise_revenue)}</td>
-                        <td className="px-4 py-3 text-right">{formatVnd(r.gross_cogs)}</td>
-                        <td className="px-4 py-3 text-right text-emerald-800">{formatVnd(r.reversed_cogs)}</td>
-                        <td className="px-4 py-3 text-right">{formatVnd(r.net_cogs)}</td>
-                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.gross_profit)}</td>
+                {(reportData.series || []).length === 0 ? (
+                  <div className="p-6">
+                    <EmptyState title="Chưa có dữ liệu lợi nhuận & giá vốn trong kỳ đã chọn" />
+                  </div>
+                ) : (
+                  <table className="w-full min-w-[700px] text-left text-xs">
+                    <thead className="border-b border-border bg-cream/60 uppercase">
+                      <tr>
+                        <th className="px-4 py-3">Tháng</th>
+                        <th className="px-4 py-3 text-right">Doanh thu thuần</th>
+                        <th className="px-4 py-3 text-right">Giá vốn xuất</th>
+                        <th className="px-4 py-3 text-right">Hoàn giá vốn</th>
+                        <th className="px-4 py-3 text-right">Giá vốn ròng</th>
+                        <th className="px-4 py-3 text-right">Lợi nhuận gộp</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-border tabular-nums">
+                      {(reportData.series || []).map((r, idx) => (
+                        <tr key={r.report_month || idx}>
+                          <td className="px-4 py-3 font-medium">{r.report_month}</td>
+                          <td className="px-4 py-3 text-right">{formatVnd(r.net_merchandise_revenue)}</td>
+                          <td className="px-4 py-3 text-right">{formatVnd(r.gross_cogs)}</td>
+                          <td className="px-4 py-3 text-right text-emerald-800">{formatVnd(r.reversed_cogs)}</td>
+                          <td className="px-4 py-3 text-right">{formatVnd(r.net_cogs)}</td>
+                          <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.gross_profit)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </>
           )}
@@ -552,30 +600,36 @@ export function AdminReportsPage() {
           {tab === 'customers' && (
             <>
               <div className="overflow-x-auto border border-border bg-canvas">
-                <table className="w-full min-w-[640px] text-left text-xs">
-                  <thead className="border-b border-border bg-cream/60 uppercase">
-                    <tr>
-                      <th className="px-4 py-3">Khách hàng</th>
-                      <th className="px-4 py-3">Email</th>
-                      <th className="px-4 py-3 text-right">Đơn hoàn tất</th>
-                      <th className="px-4 py-3 text-right">Chi tiêu thuần</th>
-                      <th className="px-4 py-3">Trạng thái</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border tabular-nums">
-                    {(reportData.data || []).map((c) => (
-                      <tr key={c.user_id}>
-                        <td className="px-4 py-3 font-medium">{c.full_name}</td>
-                        <td className="px-4 py-3">{c.email}</td>
-                        <td className="px-4 py-3 text-right">{c.completed_order_count}</td>
-                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(c.net_spend)}</td>
-                        <td className="px-4 py-3">
-                          <StatusBadge status={c.status} />
-                        </td>
+                {(reportData.data || []).length === 0 ? (
+                  <div className="p-6">
+                    <EmptyState title="Chưa có dữ liệu thống kê khách hàng trong kỳ đã chọn" />
+                  </div>
+                ) : (
+                  <table className="w-full min-w-[640px] text-left text-xs">
+                    <thead className="border-b border-border bg-cream/60 uppercase">
+                      <tr>
+                        <th className="px-4 py-3">Khách hàng</th>
+                        <th className="px-4 py-3">Email</th>
+                        <th className="px-4 py-3 text-right">Đơn hoàn tất</th>
+                        <th className="px-4 py-3 text-right">Chi tiêu thuần</th>
+                        <th className="px-4 py-3">Trạng thái</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-border tabular-nums">
+                      {(reportData.data || []).map((c) => (
+                        <tr key={c.user_id}>
+                          <td className="px-4 py-3 font-medium">{c.full_name}</td>
+                          <td className="px-4 py-3">{c.email}</td>
+                          <td className="px-4 py-3 text-right">{c.completed_order_count}</td>
+                          <td className="px-4 py-3 text-right font-semibold">{formatVnd(c.net_spend)}</td>
+                          <td className="px-4 py-3">
+                            <StatusBadge status={c.status} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
               <Pagination pagination={reportData.pagination} onPageChange={setCustPage} />
             </>
@@ -584,61 +638,73 @@ export function AdminReportsPage() {
           {/* PROMOTIONS TAB */}
           {tab === 'promotions' && (
             <div className="overflow-x-auto border border-border bg-canvas">
-              <table className="w-full min-w-[740px] text-left text-xs">
-                <thead className="border-b border-border bg-cream/60 uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Chương trình</th>
-                    <th className="px-4 py-3">Loại</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3 text-right">Lượt dùng</th>
-                    <th className="px-4 py-3 text-right">Tổng tiền giảm</th>
-                    <th className="px-4 py-3 text-right">Doanh thu liên quan</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border tabular-nums">
-                  {(reportData.data || []).map((p) => (
-                    <tr key={p.promotion_id}>
-                      <td className="px-4 py-3 font-medium">{p.name}</td>
-                      <td className="px-4 py-3">{PROMO_TYPE_LABELS[p.type] || p.type}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={p.status} />
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {p.active_usage_count}
-                        {p.usage_limit ? ` / ${p.usage_limit}` : ''}
-                      </td>
-                      <td className="px-4 py-3 text-right text-bronze-text">{formatVnd(p.total_discount_amount)}</td>
-                      <td className="px-4 py-3 text-right font-semibold">{formatVnd(p.related_merchandise_revenue)}</td>
+              {(reportData.data || []).length === 0 ? (
+                <div className="p-6">
+                  <EmptyState title="Chưa có dữ liệu hiệu suất khuyến mãi trong kỳ đã chọn" />
+                </div>
+              ) : (
+                <table className="w-full min-w-[740px] text-left text-xs">
+                  <thead className="border-b border-border bg-cream/60 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Chương trình</th>
+                      <th className="px-4 py-3">Loại</th>
+                      <th className="px-4 py-3">Trạng thái</th>
+                      <th className="px-4 py-3 text-right">Lượt dùng</th>
+                      <th className="px-4 py-3 text-right">Tổng tiền giảm</th>
+                      <th className="px-4 py-3 text-right">Doanh thu liên quan</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {(reportData.data || []).map((p) => (
+                      <tr key={p.promotion_id}>
+                        <td className="px-4 py-3 font-medium">{p.name}</td>
+                        <td className="px-4 py-3">{PROMO_TYPE_LABELS[p.type] || p.type}</td>
+                        <td className="px-4 py-3">
+                          <StatusBadge status={p.status} />
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {p.active_usage_count}
+                          {p.usage_limit ? ` / ${p.usage_limit}` : ''}
+                        </td>
+                        <td className="px-4 py-3 text-right text-bronze-text">{formatVnd(p.total_discount_amount)}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(p.related_merchandise_revenue)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           )}
 
           {/* ORDER STATUS TAB */}
           {tab === 'order-status' && (
             <div className="overflow-x-auto border border-border bg-canvas">
-              <table className="w-full min-w-[500px] text-left text-xs">
-                <thead className="border-b border-border bg-cream/60 uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Trạng thái đơn</th>
-                    <th className="px-4 py-3 text-right">Số lượng đơn</th>
-                    <th className="px-4 py-3 text-right">Tổng giá trị COD</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border tabular-nums">
-                  {(reportData.data || []).map((r) => (
-                    <tr key={r.status}>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={r.status} />
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold">{r.order_count}</td>
-                      <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.total_amount)}</td>
+              {(reportData.data || []).length === 0 ? (
+                <div className="p-6">
+                  <EmptyState title="Chưa có đơn hàng nào trong kỳ đã chọn" />
+                </div>
+              ) : (
+                <table className="w-full min-w-[500px] text-left text-xs">
+                  <thead className="border-b border-border bg-cream/60 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Trạng thái đơn</th>
+                      <th className="px-4 py-3 text-right">Số lượng đơn</th>
+                      <th className="px-4 py-3 text-right">Tổng giá trị COD</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {(reportData.data || []).map((r) => (
+                      <tr key={r.status}>
+                        <td className="px-4 py-3">
+                          <StatusBadge status={r.status} />
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold">{r.order_count}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{formatVnd(r.total_amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           )}
         </div>

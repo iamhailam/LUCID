@@ -2,16 +2,31 @@ import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { formatPaginated } from '../../utils/pagination.js';
 import { toVndString } from '../../utils/money.js';
+import { escapeLike } from '../../utils/sql.js';
 
 function validatePromotionBusinessRules(input) {
-  const expectedTypes = input.type === 'BUY_X_GET_Y' ? ['GIFT'] : input.type === 'FREE_SHIPPING' ? ['FREE_SHIP'] : ['PERCENT', 'FIXED_AMOUNT'];
-  if (!expectedTypes.includes(input.discountType)) throw AppError.badRequest('INVALID_DISCOUNT_TYPE', 'Kiểu giảm không phù hợp loại chương trình.');
-  if (input.products && new Set(input.products.map(p => p.variantId)).size !== input.products.length) throw AppError.badRequest('DUPLICATE_VARIANT', 'SKU áp dụng không được trùng.');
+  const expectedTypes =
+    input.type === 'PERCENTAGE'
+      ? ['PERCENT']
+      : input.type === 'BUY_X_GET_Y'
+        ? ['GIFT']
+        : input.type === 'FREE_SHIPPING'
+          ? ['FREE_SHIP']
+          : ['PERCENT', 'FIXED_AMOUNT'];
+  if (!expectedTypes.includes(input.discountType)) {
+    throw AppError.badRequest('INVALID_DISCOUNT_TYPE', 'Kiểu giảm không phù hợp loại chương trình.');
+  }
+  if (input.products && new Set(input.products.map((p) => p.variantId)).size !== input.products.length) {
+    throw AppError.badRequest('DUPLICATE_VARIANT', 'SKU áp dụng không được trùng.');
+  }
   if (new Date(input.startAt) >= new Date(input.endAt)) {
     throw AppError.badRequest('INVALID_TIME_WINDOW', 'Thời gian bắt đầu phải nhỏ hơn thời gian kết thúc.');
   }
   if (input.discountType === 'PERCENT' && (Number(input.discountValue) <= 0 || Number(input.discountValue) > 100)) {
     throw AppError.badRequest('INVALID_DISCOUNT_VALUE', 'Phần trăm giảm giá phải nằm trong khoảng (0, 100].');
+  }
+  if (input.discountType === 'FIXED_AMOUNT' && Number(input.discountValue) <= 0) {
+    throw AppError.badRequest('INVALID_DISCOUNT_VALUE', 'Số tiền giảm giá cố định phải lớn hơn 0.');
   }
   if (input.type === 'BUY_X_GET_Y' && (!input.gifts || input.gifts.length === 0)) {
     throw AppError.badRequest('GIFTS_REQUIRED', 'Chương trình Mua X tặng Y phải cấu hình ít nhất 1 cặp quà tặng.');
@@ -24,7 +39,10 @@ function validatePromotionBusinessRules(input) {
 export async function listPromotions({ type, status, search, page, limit, offset }) {
   const params = [];
   const conds = [];
-  if (search) { params.push('%'+search.trim().toLowerCase()+'%'); conds.push(`LOWER(pr.name) LIKE $${params.length}`); }
+  if (search && search.trim()) {
+    params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
+    conds.push(`LOWER(pr.name) LIKE $${params.length} ESCAPE '\\'`);
+  }
   if (type) {
     params.push(type);
     conds.push(`pr.type = $${params.length}`);
@@ -213,10 +231,15 @@ export async function updatePromotion(promotionId, input) {
       const max = await client.query("SELECT COUNT(*)::int AS n FROM promotion_usages WHERE promotion_id=$1 AND status='APPLIED' GROUP BY user_id ORDER BY n DESC LIMIT 1", [promotionId]);
       if (max.rows[0]?.n > input.perUserLimit) throw AppError.conflict('QUOTA_BELOW_USAGE', 'Hạn mức mỗi khách thấp hơn số lượt đã dùng.');
     }
-    const [products, gifts] = await Promise.all([
-      client.query('SELECT variant_id AS "variantId", quantity_limit AS "quantityLimit" FROM promotion_products WHERE promotion_id=$1', [promotionId]),
-      client.query('SELECT buy_variant_id AS "buyVariantId", gift_variant_id AS "giftVariantId", buy_qty AS "buyQty", gift_qty AS "giftQty" FROM promotion_gifts WHERE promotion_id=$1', [promotionId]),
-    ]);
+    // M-07: Sequential queries on single transaction client (never Promise.all on pg.Client)
+    const products = await client.query(
+      'SELECT variant_id AS "variantId", quantity_limit AS "quantityLimit" FROM promotion_products WHERE promotion_id=$1',
+      [promotionId]
+    );
+    const gifts = await client.query(
+      'SELECT buy_variant_id AS "buyVariantId", gift_variant_id AS "giftVariantId", buy_qty AS "buyQty", gift_qty AS "giftQty" FROM promotion_gifts WHERE promotion_id=$1',
+      [promotionId]
+    );
     const nextType = input.type || cur.type;
     if (input.voucherCode && nextType !== 'VOUCHER') {
       throw AppError.badRequest('VOUCHER_CODE_NOT_ALLOWED', 'Chỉ chương trình loại VOUCHER mới được cấu hình mã voucher.');
@@ -285,6 +308,12 @@ export async function updatePromotion(promotionId, input) {
         'Chương trình đã kích hoạt, tạm dừng hoặc kết thúc không thể chuyển ngược về trạng thái nháp.'
       );
     }
+    if (cur.status === 'ENDED' && input.status && input.status !== 'ENDED') {
+      throw AppError.conflict(
+        'INVALID_PROMOTION_STATUS_TRANSITION',
+        'Chương trình đã kết thúc (ENDED) không thể kích hoạt lại.'
+      );
+    }
 
     const hasDescription = Object.prototype.hasOwnProperty.call(input, 'description');
     await client.query(
@@ -325,20 +354,29 @@ export async function updatePromotion(promotionId, input) {
 }
 
 export async function updatePromotionStatus(promotionId, status) {
-  const res = await pool.query('UPDATE promotions SET status = $1 WHERE promotion_id = $2 RETURNING promotion_id, status', [
-    status,
-    promotionId,
-  ]);
-  if (res.rowCount === 0) throw AppError.notFound('PROMOTION_NOT_FOUND', 'Chương trình không tồn tại.');
-  return { promotionId: res.rows[0].promotion_id, status: res.rows[0].status };
+  return withTransaction(async (client) => {
+    const ex = await client.query('SELECT status FROM promotions WHERE promotion_id = $1 FOR UPDATE', [promotionId]);
+    if (ex.rowCount === 0) throw AppError.notFound('PROMOTION_NOT_FOUND', 'Chương trình không tồn tại.');
+    if (ex.rows[0].status === 'ENDED' && status !== 'ENDED') {
+      throw AppError.conflict(
+        'INVALID_PROMOTION_STATUS_TRANSITION',
+        'Chương trình đã kết thúc (ENDED) không thể kích hoạt hoặc tạm dừng lại.'
+      );
+    }
+    const res = await client.query(
+      'UPDATE promotions SET status = $1 WHERE promotion_id = $2 RETURNING promotion_id, status',
+      [status, promotionId]
+    );
+    return { promotionId: res.rows[0].promotion_id, status: res.rows[0].status };
+  });
 }
 
 export async function listVouchers({ page = 1, limit = 20, offset = 0, search, status, promotionId } = {}) {
   const params = [];
   const conds = [];
   if (search && search.trim()) {
-    params.push(`%${search.trim().toLowerCase()}%`);
-    conds.push(`(LOWER(v.code) LIKE $${params.length} OR LOWER(p.name) LIKE $${params.length})`);
+    params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
+    conds.push(`(LOWER(v.code) LIKE $${params.length} ESCAPE '\\' OR LOWER(p.name) LIKE $${params.length} ESCAPE '\\')`);
   }
   if (status) {
     params.push(status);
@@ -401,16 +439,41 @@ export async function createVoucher({ promotionId, code, usageLimit = null }) {
 }
 
 export async function updateVoucher(voucherId, { status, usageLimit }) {
-  const res = await pool.query(
-    `UPDATE vouchers
-     SET status = COALESCE($1, status),
-         usage_limit = CASE WHEN $2::boolean THEN $3 ELSE usage_limit END
-     WHERE voucher_id = $4 RETURNING *`,
-    [status ?? null, usageLimit !== undefined, usageLimit ?? null, voucherId]
-  );
-  if (res.rowCount === 0) throw AppError.notFound('VOUCHER_NOT_FOUND', 'Voucher không tồn tại.');
-  const v = res.rows[0];
-  return { voucherId: v.voucher_id, promotionId: v.promotion_id, code: v.code, status: v.status, usageLimit: v.usage_limit, usageCount: v.usage_count };
+  return withTransaction(async (client) => {
+    const ex = await client.query('SELECT status, usage_count FROM vouchers WHERE voucher_id = $1 FOR UPDATE', [
+      voucherId,
+    ]);
+    if (ex.rowCount === 0) throw AppError.notFound('VOUCHER_NOT_FOUND', 'Voucher không tồn tại.');
+    const cur = ex.rows[0];
+    if (cur.status === 'EXPIRED' && status && status !== 'EXPIRED') {
+      throw AppError.conflict(
+        'INVALID_VOUCHER_STATUS_TRANSITION',
+        'Voucher đã hết hạn (EXPIRED) không thể kích hoạt lại.'
+      );
+    }
+    if (usageLimit != null && usageLimit < cur.usage_count) {
+      throw AppError.conflict(
+        'QUOTA_BELOW_USAGE',
+        'Hạn mức voucher không được thấp hơn số lượt đã sử dụng.'
+      );
+    }
+    const res = await client.query(
+      `UPDATE vouchers
+       SET status = COALESCE($1, status),
+           usage_limit = CASE WHEN $2::boolean THEN $3 ELSE usage_limit END
+       WHERE voucher_id = $4 RETURNING *`,
+      [status ?? null, usageLimit !== undefined, usageLimit ?? null, voucherId]
+    );
+    const v = res.rows[0];
+    return {
+      voucherId: v.voucher_id,
+      promotionId: v.promotion_id,
+      code: v.code,
+      status: v.status,
+      usageLimit: v.usage_limit,
+      usageCount: v.usage_count,
+    };
+  });
 }
 
 // ==================== CUSTOMER SAVED VOUCHER WALLET ====================
@@ -539,6 +602,9 @@ export async function saveCustomerVoucher(userId, { voucherId, code }) {
     }
     if (found.rows[0].v_status !== 'ACTIVE' || found.rows[0].p_status !== 'ACTIVE') {
       throw AppError.unprocessable('VOUCHER_INACTIVE', 'Voucher này hiện không còn hoạt động.');
+    }
+    if (new Date(found.rows[0].end_at) < new Date()) {
+      throw AppError.unprocessable('VOUCHER_EXPIRED', 'Voucher này đã hết hạn.');
     }
   } else {
     throw AppError.badRequest('VOUCHER_REQUIRED', 'Vui lòng nhập mã hoặc chọn voucher cần lưu.');

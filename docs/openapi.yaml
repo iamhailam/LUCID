@@ -369,51 +369,53 @@ components:
         expectedTotal:
           $ref: '#/components/schemas/MoneyVnd'
           description: Tùy chọn để server đối chiếu; nếu khác tổng thực tính lại trả 409 PRICE_CHANGED.
+        expectedGiftCount:
+          type: integer
+          minimum: 0
+          description: Tùy chọn tổng số lượng quà tặng dự kiến từ preview; nếu quà vừa hết tồn trả 409 GIFT_OUT_OF_STOCK (DEC-12).
     OrderDetailResponse:
       type: object
-      required: [orderId, orderCode, status, subtotal, directDiscountAmount, voucherDiscountAmount, shippingFee, shippingDiscount, totalAmount, paymentStatus, items]
+      required: [order_id, order_code, status, subtotal, discount_amount, shipping_fee, shipping_discount, total_amount, payment_status, items]
       properties:
-        orderId:
+        order_id:
           $ref: '#/components/schemas/BigIntId'
-        orderCode:
+        order_code:
           type: string
         status:
           $ref: '#/components/schemas/OrderStatus'
-        replacementForOrderId:
+        replacement_for_order_id:
           $ref: '#/components/schemas/BigIntId'
           nullable: true
-        recipientName:
+        recipient_name:
           type: string
-        recipientPhone:
+        recipient_phone:
           type: string
-        shippingAddressSnapshot:
+        shipping_address_snapshot:
           type: string
         subtotal:
           $ref: '#/components/schemas/MoneyVnd'
-        directDiscountAmount:
+        discount_amount:
           $ref: '#/components/schemas/MoneyVnd'
-        voucherDiscountAmount:
+        shipping_fee:
           $ref: '#/components/schemas/MoneyVnd'
-        shippingFee:
+        shipping_discount:
           $ref: '#/components/schemas/MoneyVnd'
-        shippingDiscount:
+        exchange_credit_amount:
           $ref: '#/components/schemas/MoneyVnd'
-        exchangeCreditAmount:
+        total_amount:
           $ref: '#/components/schemas/MoneyVnd'
-        totalAmount:
-          $ref: '#/components/schemas/MoneyVnd'
-        paymentMethod:
+        payment_method:
           type: string
           enum: [COD]
-        paymentStatus:
+        payment_status:
           $ref: '#/components/schemas/PaymentStatus'
-        deliveryAttemptCount:
+        delivery_attempt_count:
           type: integer
-        deliveredAt:
+        delivered_at:
           type: string
           format: date-time
           nullable: true
-        returnReconciledAt:
+        return_reconciled_at:
           type: string
           format: date-time
           nullable: true
@@ -422,44 +424,46 @@ components:
           items:
             type: object
             properties:
-              orderItemId:
+              order_item_id:
                 $ref: '#/components/schemas/BigIntId'
-              variantId:
+              variant_id:
                 $ref: '#/components/schemas/BigIntId'
-              productNameSnapshot:
+              product_name_snapshot:
                 type: string
-              skuSnapshot:
+              sku_snapshot:
                 type: string
-              colorNameSnapshot:
+              color_name_snapshot:
                 type: string
-              sizeCodeSnapshot:
+              size_code_snapshot:
                 type: string
               quantity:
                 type: integer
-              unitPrice:
+              unit_price:
                 $ref: '#/components/schemas/MoneyVnd'
-              directDiscountAmount:
+              direct_discount_amount:
                 $ref: '#/components/schemas/MoneyVnd'
-              voucherDiscountAmount:
+              voucher_discount_amount:
                 $ref: '#/components/schemas/MoneyVnd'
-              lineTotal:
+              line_total:
                 $ref: '#/components/schemas/MoneyVnd'
-              isGift:
+              is_gift:
                 type: boolean
-        history:
+        statusHistory:
           type: array
           items:
             type: object
             properties:
-              oldStatus:
+              history_id:
+                $ref: '#/components/schemas/BigIntId'
+              old_status:
                 type: string
                 nullable: true
-              newStatus:
+              new_status:
                 type: string
               reason:
                 type: string
                 nullable: true
-              createdAt:
+              created_at:
                 type: string
                 format: date-time
 
@@ -642,13 +646,13 @@ paths:
   /auth/refresh:
     post:
       tags: [Auth]
-      summary: Cấp lại Access Token từ Refresh Token HttpOnly Cookie (bắt buộc Double-Submit CSRF khi dùng cookie, giới hạn 60 req/15p/IP)
+      summary: Cấp lại Access Token từ Refresh Token HttpOnly Cookie (bắt buộc Double-Submit CSRF khi dùng cookie, giới hạn 60 req/15p/IP; không trả accessToken trong JSON body khi dùng cookie)
       security:
         - csrfHeader: []
         - {}
       responses:
         '200':
-          description: Làm mới phiên thành công, xoay vòng Cookie phiên + CSRF
+          description: Làm mới phiên thành công, xoay vòng Cookie phiên + CSRF (không lộ JWT trong JSON body)
           content:
             application/json:
               schema:
@@ -663,14 +667,26 @@ paths:
   /auth/logout:
     post:
       tags: [Auth]
-      summary: Đăng xuất và xóa Cookie phiên
+      summary: Đăng xuất và xóa Cookie phiên (tùy chọn allDevices để tăng token_version thu hồi mọi thiết bị)
       security:
         - cookieAuth: []
           csrfHeader: []
         - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                allDevices:
+                  type: boolean
+                  default: false
       responses:
         '200':
           description: Đăng xuất thành công
+        '400':
+          $ref: '#/components/responses/BadRequest'
 
   /auth/change-password:
     post:
@@ -2884,21 +2900,22 @@ paths:
           schema:
             $ref: '#/components/schemas/BigIntId'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required: [items]
               properties:
                 note:
                   type: string
+                  nullable: true
                 items:
                   type: array
                   minItems: 1
+                  description: Danh sách đối soát từng dòng (nếu bỏ qua mặc định nhập kho toàn bộ SL đạt chuẩn; không chấp nhận mảng rỗng []).
                   items:
                     type: object
-                    required: [orderItemId, restockQty, damagedQty]
+                    required: [orderItemId, restockQty]
                     properties:
                       orderItemId:
                         $ref: '#/components/schemas/BigIntId'
@@ -3081,7 +3098,7 @@ paths:
           schema:
             $ref: '#/components/schemas/BigIntId'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -3092,6 +3109,11 @@ paths:
                   default: false
                 note:
                   type: string
+                  nullable: true
+                reason:
+                  type: string
+                  nullable: true
+                  description: Alias tương thích ngược của trường note.
       responses:
         '200':
           description: Đã duyệt yêu cầu
@@ -3369,8 +3391,13 @@ paths:
                 status:
                   type: string
                   enum: [VISIBLE, HIDDEN]
+                hiddenReason:
+                  type: string
+                  nullable: true
                 reason:
                   type: string
+                  nullable: true
+                  description: Alias tương thích ngược của trường hiddenReason.
       responses:
         '200':
           description: Đã cập nhật trạng thái kiểm duyệt
@@ -3442,7 +3469,7 @@ paths:
     get:
       tags: [Reports]
       summary: Báo cáo sản phẩm bán chạy (SL bán ròng tách riêng SL quà tặng)
-      x-roles: [ADMIN, ORDER_STAFF]
+      x-roles: [ADMIN]
       security:
         - cookieAuth: []
         - bearerAuth: []
@@ -3519,7 +3546,7 @@ paths:
     get:
       tags: [Reports]
       summary: Báo cáo số lượng đơn hàng theo trạng thái
-      x-roles: [ORDER_STAFF, WAREHOUSE_STAFF, ADMIN]
+      x-roles: [ORDER_STAFF, ADMIN]
       security:
         - cookieAuth: []
         - bearerAuth: []

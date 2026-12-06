@@ -28,32 +28,66 @@ export class AppError extends Error {
 }
 
 const CUSTOM_PG_CODE_STATUS = {
+  // 404 Not Found
+  ORDER_NOT_FOUND: 404,
+  ORDER_ITEM_NOT_FOUND: 404,
+  RECEIPT_NOT_FOUND: 404,
+  ISSUE_NOT_FOUND: 404,
+  STOCK_CHECK_NOT_FOUND: 404,
+  RETURN_NOT_FOUND: 404,
+  INVENTORY_NOT_FOUND: 404,
+  PAYMENT_NOT_FOUND: 404,
+  // 403 Forbidden
+  FORBIDDEN: 403,
+  DIRECT_INVENTORY_MUTATION_FORBIDDEN: 403,
+  // 400 Bad Request
+  INVALID_RETURN_ITEM: 400,
+  INVALID_REFUND_AMOUNT: 400,
+  INVALID_RECONCILE_ITEMS: 400,
+  EMPTY_RECEIPT: 400,
+  EMPTY_ISSUE: 400,
+  EMPTY_STOCK_CHECK: 400,
+  EMPTY_ORDER: 400,
+  EMPTY_RETURN: 400,
+  UNINSPECTED_RETURN_ITEMS: 400,
+  ISSUE_ITEMS_MISMATCH_ORDER: 400,
+  // 422 Unprocessable Entity
+  RETURN_WINDOW_EXPIRED: 422,
+  REVIEW_NOT_ELIGIBLE: 422,
+  GIFT_ITEM_NOT_REVIEWABLE: 422,
+  // 409 Conflict
   INSUFFICIENT_STOCK: 409,
   INSUFFICIENT_AVAILABLE_STOCK: 409,
   GIFT_OUT_OF_STOCK: 409,
+  PRODUCT_INACTIVE: 409,
   VOUCHER_LIMIT_EXCEEDED: 409,
   FLASH_SALE_QUOTA_EXCEEDED: 409,
   ORDER_ALREADY_ISSUED: 409,
   ORDER_ALREADY_CANCELLED: 409,
+  ORDER_ALREADY_INITIALIZED: 409,
+  ORDER_ALREADY_RECONCILED: 409,
   ORDER_CANNOT_BE_CANCELLED: 409,
+  REPLACEMENT_ORDER_CANCEL_STAFF_ONLY: 409,
   STOCK_NOT_ISSUED: 409,
   RETURN_NOT_RECONCILED: 409,
   ALREADY_RECONCILED: 409,
   MAX_DELIVERY_ATTEMPTS_EXCEEDED: 409,
   PAYMENT_ALREADY_COLLECTED: 409,
+  PAYMENT_NOT_COLLECTED: 409,
   RECEIPT_ALREADY_POSTED: 409,
+  RECEIPT_IMMUTABLE: 409,
   ISSUE_ALREADY_POSTED: 409,
+  ISSUE_IMMUTABLE: 409,
+  STOCK_CHECK_IMMUTABLE: 409,
   STALE_STOCK_COUNT: 409,
   ADJUSTMENT_BELOW_RESERVED: 409,
   INVALID_STATUS_TRANSITION: 409,
-  RETURN_WINDOW_EXPIRED: 422,
   RETURN_QUANTITY_EXCEEDED: 409,
   REFUND_EXCEEDS_PAID_AMOUNT: 409,
+  REFUND_EXCEEDS_SHIPPING_FEE: 409,
   ALREADY_REFUNDED: 409,
-  REVIEW_NOT_ELIGIBLE: 422,
   REVIEW_ALREADY_EXISTS: 409,
-  INVALID_RETURN_ITEM: 400,
-  DIRECT_INVENTORY_MUTATION_FORBIDDEN: 403,
+  INVENTORY_INTEGRITY_ERROR: 409,
 };
 
 export function mapPgError(err) {
@@ -91,10 +125,17 @@ export function mapPgError(err) {
     if (constraint.includes('stock_issues_order_posted')) {
       return AppError.conflict('ORDER_ALREADY_ISSUED', 'Đơn hàng này đã được xuất kho trước đó.');
     }
-    if (constraint.includes('refunds_return_id')) {
+    if (constraint.includes('refunds_return') || constraint.includes('refunds_cancelled_replacement')) {
       return AppError.conflict('ALREADY_REFUNDED', 'Yêu cầu trả hàng này đã được hoàn tiền.');
     }
     return AppError.conflict('DUPLICATE_RESOURCE', 'Dữ liệu đã tồn tại (trùng khóa duy nhất).');
+  }
+
+  if (err.code === '40P01') {
+    return AppError.conflict(
+      'CONCURRENT_MODIFICATION',
+      'Hệ thống đang xử lý giao dịch đồng thời trên cùng dữ liệu. Vui lòng thử lại.'
+    );
   }
 
   if (err.code === '23503') {
@@ -110,6 +151,10 @@ export function mapPgError(err) {
       return AppError.conflict('INSUFFICIENT_STOCK', 'Tồn kho không đủ hoặc vi phạm ràng buộc 0 <= reserved <= on_hand.');
     }
     return AppError.unprocessable('CONSTRAINT_VIOLATION', 'Dữ liệu vi phạm ràng buộc nghiệp vụ.');
+  }
+
+  if (err.code === '22001') {
+    return AppError.badRequest('VALUE_TOO_LONG', 'Dữ liệu gửi lên vượt quá độ dài tối đa cho phép.');
   }
 
   if (err.code === '22P02' || err.code === '22007' || err.code === '22008' || err.code === '22003') {

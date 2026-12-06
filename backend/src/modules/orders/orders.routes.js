@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { dateRangeError } from '../../../../shared/dateRange.js';
 import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
 import { bigIntIdSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
+import { AppError } from '../../utils/errors.js';
 import { parsePagination } from '../../utils/pagination.js';
 import * as ordersService from './orders.service.js';
 
@@ -24,10 +25,27 @@ export function createOrdersRouter() {
         addressId: bigIntIdSchema,
         voucherCode: z.string().trim().max(50).nullable().optional(),
         expectedTotal: moneyInputSchema.nullable().optional(),
+        expectedGiftCount: z.number().int().min(0).max(1000).nullable().optional(),
       }),
     }),
     async (req, res) => {
-      const idempotencyKey = req.headers['idempotency-key'];
+      const rawIdem = req.headers['idempotency-key'];
+      let idempotencyKey = null;
+      if (rawIdem !== undefined) {
+        if (typeof rawIdem !== 'string') {
+          throw AppError.badRequest('VALIDATION_ERROR', 'Header Idempotency-Key không hợp lệ.');
+        }
+        const trimmed = rawIdem.trim();
+        if (trimmed.length > 0) {
+          if (trimmed.length < 8 || trimmed.length > 100) {
+            throw AppError.badRequest(
+              'VALIDATION_ERROR',
+              'Header Idempotency-Key phải có độ dài từ 8 đến 100 ký tự.'
+            );
+          }
+          idempotencyKey = trimmed;
+        }
+      }
       const result = await ordersService.createOrder(req.user.userId, {
         ...req.validatedBody,
         idempotencyKey,
@@ -36,15 +54,39 @@ export function createOrdersRouter() {
     }
   );
 
-  router.get('/orders', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
-    const pg = parsePagination(req.query);
-    res.status(200).json(
-      await ordersService.listCustomerOrders(req.user.userId, {
-        status: req.query.status,
-        ...pg,
-      })
-    );
-  });
+  router.get(
+    '/orders',
+    authenticate,
+    requireRoles('CUSTOMER'),
+    validate({
+      query: z.object({
+        status: z
+          .enum([
+            'PENDING',
+            'CONFIRMED',
+            'PACKING',
+            'SHIPPING',
+            'DELIVERY_FAILED',
+            'DELIVERED',
+            'COMPLETED',
+            'CANCELLED',
+            '',
+          ])
+          .optional(),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const pg = parsePagination(req.query);
+      res.status(200).json(
+        await ordersService.listCustomerOrders(req.user.userId, {
+          status: req.validatedQuery.status || undefined,
+          ...pg,
+        })
+      );
+    }
+  );
 
   router.get(
     '/orders/:orderId',
@@ -203,9 +245,11 @@ export function createOrdersRouter() {
             .array(
               z.object({
                 orderItemId: bigIntIdSchema,
-                restockQty: z.number().int().min(0),
+                restockQty: z.number().int().min(0).max(2147483647),
+                damagedQty: z.number().int().min(0).max(2147483647).optional(),
               })
             )
+            .min(1, 'Danh sách kiểm đếm hàng hoàn phải chứa đầy đủ dòng sản phẩm của đơn hàng.')
             .optional(),
         })
         .optional(),

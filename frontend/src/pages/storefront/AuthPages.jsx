@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -7,8 +7,18 @@ import { Button, Input } from '../../components/ui/UIKit.jsx';
 
 const STAFF_ROLES = ['ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
 
+function sanitizeIntendedPath(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^\/(?!\/|\\)/.test(trimmed)) return null;
+  if (trimmed === '/login' || trimmed === '/register' || trimmed.startsWith('/login?') || trimmed.startsWith('/register?')) {
+    return null;
+  }
+  return trimmed;
+}
+
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, isAuthenticated, isStaff, loading: authLoading } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -19,7 +29,11 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const intended = location.state?.from || null;
+  const intended = sanitizeIntendedPath(location.state?.from);
+
+  if (!authLoading && isAuthenticated) {
+    return <Navigate to={isStaff ? '/admin' : '/'} replace />;
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -111,7 +125,7 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
-  const { register } = useAuth();
+  const { register, isAuthenticated, isStaff, loading: authLoading } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
 
@@ -124,6 +138,10 @@ export function RegisterPage() {
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  if (!authLoading && isAuthenticated) {
+    return <Navigate to={isStaff ? '/admin' : '/'} replace />;
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();

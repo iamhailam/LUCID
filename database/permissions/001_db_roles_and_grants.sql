@@ -1,25 +1,102 @@
 -- ==============================================================================
--- LUCID Least-Privilege PostgreSQL Roles & Grants Reference (SRS §9.3, T05)
+-- LUCID Least-Privilege PostgreSQL Roles & Grants Reference (SRS §9.3, T05, Audit H-10/H-11)
 -- Thực thi có kiểm soát qua backend/src/db/setupRoles.js (mật khẩu đọc từ env cục bộ,
 -- tuyệt đối không lưu mật khẩu thật trong Git).
 -- ==============================================================================
 
--- 1. Thu hồi quyền CREATE mặc định của PUBLIC trên schema public
+-- 1. Thu hồi quyền CREATE & EXECUTE mặc định của PUBLIC trên schema public
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
+REVOKE EXECUTE ON ALL PROCEDURES IN SCHEMA public FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
 
--- 2. Vai trò chủ sở hữu schema (dùng chạy migration DDL)
+-- 2. Vai trò chủ sở hữu schema (lucid_owner — dùng chạy migration DDL)
 GRANT USAGE, CREATE ON SCHEMA public TO lucid_owner;
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO lucid_owner;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO lucid_owner;
-GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public TO lucid_owner;
+GRANT ALL PRIVILEGES ON ALL ROUTINES IN SCHEMA public TO lucid_owner;
+
+-- Chuyển quyền sở hữu thực sự các đối tượng schema public sang lucid_owner (nếu caller có quyền)
+-- và thiết lập ALTER DEFAULT PRIVILEGES cho cả current_user lẫn lucid_owner
+DO $$
+DECLARE
+  rec RECORD;
+BEGIN
+  IF pg_has_role(current_user, 'lucid_owner', 'MEMBER') THEN
+    FOR rec IN
+      SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+    LOOP
+      EXECUTE format('ALTER TABLE public.%I OWNER TO lucid_owner;', rec.tablename);
+    END LOOP;
+
+    FOR rec IN
+      SELECT viewname FROM pg_views WHERE schemaname = 'public'
+    LOOP
+      EXECUTE format('ALTER VIEW public.%I OWNER TO lucid_owner;', rec.viewname);
+    END LOOP;
+
+    FOR rec IN
+      SELECT p.proname, p.prokind, pg_get_function_identity_arguments(p.oid) AS args
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+    LOOP
+      IF rec.prokind = 'p' THEN
+        EXECUTE format('ALTER PROCEDURE public.%I(%s) OWNER TO lucid_owner;', rec.proname, rec.args);
+      ELSE
+        EXECUTE format('ALTER FUNCTION public.%I(%s) OWNER TO lucid_owner;', rec.proname, rec.args);
+      END IF;
+    END LOOP;
+
+    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public REVOKE EXECUTE ON ROUTINES FROM PUBLIC';
+    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO lucid_app';
+    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO lucid_app';
+    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public GRANT EXECUTE ON ROUTINES TO lucid_app';
+    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public GRANT SELECT ON TABLES TO lucid_report_reader';
+  END IF;
+END;
+$$;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO lucid_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO lucid_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON ROUTINES TO lucid_app;
 
 -- 3. Vai trò ứng dụng Express (lucid_app): KHÔNG có quyền DDL/owner
 REVOKE ALL ON SCHEMA public FROM lucid_app;
 GRANT USAGE ON SCHEMA public TO lucid_app;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM lucid_app;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM lucid_app;
+REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM lucid_app;
 
--- Quyền đọc/ghi dữ liệu nghiệp vụ
-GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO lucid_app;
+-- Quyền đọc/ghi tối thiểu cho dữ liệu nghiệp vụ
+GRANT SELECT, INSERT, UPDATE ON
+  users, user_roles, addresses,
+  categories, brands, products, colors, sizes, product_variants, product_images, wishlists,
+  suppliers, inventory,
+  stock_receipts, stock_receipt_items, stock_issues, stock_issue_items, stock_checks, stock_check_items,
+  carts, cart_items, orders, order_items, payments,
+  promotions, promotion_products, vouchers, promotion_gifts, promotion_usages, user_saved_vouchers,
+  returns, return_items, reviews
+TO lucid_app;
+
+-- Bảng danh mục tĩnh (roles): chỉ đọc
+GRANT SELECT ON roles TO lucid_app;
+
+-- Bảng sổ cái & lịch sử bất biến: chỉ đọc và thêm mới (cấm UPDATE / DELETE / TRUNCATE)
+GRANT SELECT, INSERT ON
+  stock_movements, order_status_history, return_status_history, refunds
+TO lucid_app;
+
+-- Cấm hoàn toàn truy cập bảng schema_migrations từ tài khoản ứng dụng
+DO $$
+BEGIN
+  IF to_regclass('public.schema_migrations') IS NOT NULL THEN
+    REVOKE ALL ON TABLE public.schema_migrations FROM lucid_app;
+    REVOKE ALL ON TABLE public.schema_migrations FROM lucid_report_reader;
+  END IF;
+END;
+$$;
+
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO lucid_app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO lucid_app;
 GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA public TO lucid_app;
@@ -31,21 +108,15 @@ GRANT DELETE ON
   stock_receipt_items, stock_issue_items, stock_check_items
 TO lucid_app;
 
--- Chặn xóa trên bảng lịch sử / kế toán / kiểm toán (phòng vệ nhiều lớp)
-REVOKE DELETE, TRUNCATE ON
-  roles, users, categories, brands, products, colors, sizes, product_variants,
-  suppliers, inventory, stock_receipts, stock_issues, stock_movements, stock_checks,
-  orders, order_items, order_status_history, payments,
-  promotions, vouchers, promotion_usages,
-  returns, return_items, refunds, reviews, return_status_history, schema_migrations
-FROM lucid_app;
-
--- 4. Vai trò đọc báo cáo (lucid_report_reader): CHỈ ĐỌC, cấm mọi DML & cấm đọc bảng users (password_hash)
+-- 4. Vai trò đọc báo cáo (lucid_report_reader): CHỈ ĐỌC, cấm mọi DML, cấm EXECUTE routine & cấm đọc cột nhạy cảm của users
 REVOKE ALL ON SCHEMA public FROM lucid_report_reader;
 GRANT USAGE ON SCHEMA public TO lucid_report_reader;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM lucid_report_reader;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM lucid_report_reader;
+REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM lucid_report_reader;
 
 GRANT SELECT ON
+  roles, user_roles,
   categories, brands, products, colors, sizes, product_variants, product_images,
   suppliers, inventory, stock_receipts, stock_receipt_items,
   stock_issues, stock_issue_items, stock_movements, stock_checks, stock_check_items,
@@ -54,10 +125,11 @@ GRANT SELECT ON
   returns, return_items, refunds, reviews, return_status_history
 TO lucid_report_reader;
 
--- Đặc biệt cấm đọc users (chứa password_hash & token_version)
-REVOKE SELECT ON users FROM lucid_report_reader;
+-- Đặc biệt cấm đọc toàn bảng users (password_hash, token_version, phone); chỉ cấp cột định danh báo cáo cho security_invoker views
+REVOKE ALL ON TABLE users FROM lucid_report_reader;
+GRANT SELECT (user_id, full_name, email, status) ON TABLE users TO lucid_report_reader;
 
--- Cấp SELECT trên các Views báo cáo (nếu đã tồn tại) cho lucid_app và lucid_report_reader
+-- Cấp SELECT (chỉ đọc) trên các Views báo cáo cho lucid_app và lucid_report_reader
 DO $$
 DECLARE
   v TEXT;
@@ -69,6 +141,7 @@ DECLARE
 BEGIN
   FOREACH v IN ARRAY views_list LOOP
     IF EXISTS (SELECT 1 FROM pg_views WHERE schemaname = 'public' AND viewname = v) THEN
+      EXECUTE format('REVOKE ALL ON %I FROM lucid_app, lucid_report_reader;', v);
       EXECUTE format('GRANT SELECT ON %I TO lucid_app, lucid_report_reader;', v);
     END IF;
   END LOOP;

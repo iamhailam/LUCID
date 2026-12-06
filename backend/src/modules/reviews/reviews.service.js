@@ -51,10 +51,13 @@ export async function updateReview(userId, reviewId, { rating, content }) {
     `UPDATE reviews
      SET rating = COALESCE($1, rating),
          content = CASE WHEN $2::boolean THEN $3 ELSE content END
-     WHERE review_id = $4
+     WHERE review_id = $4 AND user_id = $5 AND status = 'VISIBLE'
      RETURNING review_id, order_item_id, product_id, user_id, rating, content, status, created_at, updated_at`,
-    [rating ?? null, hasContent, normalizedContent, reviewId]
+    [rating ?? null, hasContent, normalizedContent, reviewId, userId]
   );
+  if (res.rowCount === 0) {
+    throw AppError.conflict('REVIEW_HIDDEN', 'Đánh giá đã bị ẩn bởi quản trị viên nên không thể chỉnh sửa.');
+  }
   return res.rows[0];
 }
 

@@ -26,7 +26,7 @@ export function createReturnsRouter() {
           .array(
             z.object({
               orderItemId: bigIntIdSchema,
-              quantity: z.number().int().min(1),
+              quantity: z.number().int().min(1).max(2147483647),
               exchangeVariantId: bigIntIdSchema.nullable().optional(),
             })
           )
@@ -38,9 +38,20 @@ export function createReturnsRouter() {
     }
   );
 
-  router.get('/returns', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
-    res.status(200).json(await returnsService.listCustomerReturns(req.user.userId, parsePagination(req.query)));
-  });
+  router.get(
+    '/returns',
+    authenticate,
+    requireRoles('CUSTOMER'),
+    validate({
+      query: z.object({
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      res.status(200).json(await returnsService.listCustomerReturns(req.user.userId, parsePagination(req.query)));
+    }
+  );
 
   router.get(
     '/returns/:returnId',
@@ -55,16 +66,30 @@ export function createReturnsRouter() {
   );
 
   // Admin / Staff returns
-  router.get('/admin/returns', authenticate, requireRoles(...RETURN_READ_ROLES), async (req, res) => {
-    const pg = parsePagination(req.query);
-    res.status(200).json(
-      await returnsService.listAdminReturns({
-        status: req.query.status,
-        type: req.query.type,
-        ...pg,
-      })
-    );
-  });
+  router.get(
+    '/admin/returns',
+    authenticate,
+    requireRoles(...RETURN_READ_ROLES),
+    validate({
+      query: z.object({
+        status: z.enum(['REQUESTED', 'APPROVED', 'REJECTED', 'RECEIVED', 'INSPECTED', 'RESOLVED', '']).optional(),
+        type: z.enum(['RETURN', 'EXCHANGE', '']).optional(),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const pg = parsePagination(req.query);
+      const q = req.validatedQuery;
+      res.status(200).json(
+        await returnsService.listAdminReturns({
+          status: q.status || undefined,
+          type: q.type || undefined,
+          ...pg,
+        })
+      );
+    }
+  );
 
   router.get(
     '/admin/returns/:returnId',
@@ -88,6 +113,7 @@ export function createReturnsRouter() {
         .object({
           isStoreFault: z.boolean().optional(),
           reason: z.string().trim().max(500).nullable().optional(),
+          note: z.string().trim().max(500).nullable().optional(),
         })
         .optional(),
     }),
@@ -155,8 +181,8 @@ export function createReturnsRouter() {
             z.object({
               returnItemId: bigIntIdSchema,
               condition: z.enum(['GOOD', 'DEFECTIVE_STORE', 'DAMAGED_BY_CUSTOMER']),
-              acceptedQty: z.number().int().min(0),
-              restockQty: z.number().int().min(0),
+              acceptedQty: z.number().int().min(0).max(2147483647),
+              restockQty: z.number().int().min(0).max(2147483647),
               giftDeductionAmount: moneyInputSchema.optional(),
               inspectionNote: z.string().trim().max(500).nullable().optional(),
             })

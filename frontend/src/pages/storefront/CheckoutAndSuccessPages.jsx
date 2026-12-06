@@ -13,7 +13,7 @@ import {
 import { api } from '../../services/apiClient.js';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { Button, ErrorState, Input, LoadingSkeleton, Select, StatusBadge } from '../../components/ui/UIKit.jsx';
+import { Button, ButtonLink, ErrorState, Input, LoadingSkeleton, Select, StatusBadge } from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd } from '../../utils/format.js';
 
 function createIdempotencyKey() {
@@ -114,6 +114,7 @@ const VOUCHER_REASON_LABELS = {
   VOUCHER_EXPIRED: 'Mã voucher đã hết hạn hoặc chưa đến thời gian áp dụng',
   VOUCHER_LIMIT_EXCEEDED: 'Mã voucher đã hết lượt sử dụng',
   VOUCHER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt áp dụng cho mã này',
+  VOUCHER_PER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt áp dụng cho mã này',
   VOUCHER_MIN_ORDER_NOT_MET: 'Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã',
 };
 
@@ -194,12 +195,14 @@ function formatSavedVoucherOption(v) {
     }
     setSubmitting(true);
     try {
+      const expectedGiftCount = (preview.gifts || []).reduce((sum, g) => sum + Number(g.quantity || 0), 0);
       const order = await api.post(
         '/orders',
         {
           addressId: selectedAddressId,
           voucherCode: preview.voucherStatus?.applied ? preview.voucherStatus.code : null,
           expectedTotal: preview.totalAmount,
+          expectedGiftCount,
         },
         {
           headers: { 'Idempotency-Key': idempotencyKeyRef.current },
@@ -209,8 +212,20 @@ function formatSavedVoucherOption(v) {
       toast.success(`Đặt hàng thành công! Mã đơn ${order.order_code}.`);
       navigate(`/order-success/${order.order_id}`);
     } catch (err) {
-      if (['PRICE_CHANGED', 'GIFT_OUT_OF_STOCK', 'FLASH_SALE_QUOTA_EXCEEDED'].includes(err.code)) {
-        toast.error(err.message || 'Giá hoặc ưu đãi vừa thay đổi. Hệ thống đang cập nhật lại bảng tính mới nhất.');
+      const refreshableCodes = [
+        'PRICE_CHANGED',
+        'GIFT_OUT_OF_STOCK',
+        'FLASH_SALE_QUOTA_EXCEEDED',
+        'VOUCHER_LIMIT_EXCEEDED',
+        'VOUCHER_PER_USER_LIMIT_EXCEEDED',
+        'VOUCHER_EXPIRED',
+        'VOUCHER_INACTIVE',
+        'PROMOTION_EXPIRED',
+        'PROMOTION_LIMIT_EXCEEDED',
+        'INSUFFICIENT_STOCK',
+      ];
+      if (refreshableCodes.includes(err.code)) {
+        toast.error(err.message || 'Giá, tồn kho hoặc ưu đãi vừa thay đổi. Hệ thống đang cập nhật lại bảng tính mới nhất.');
         await loadPreview(appliedVoucherCode);
       } else {
         toast.error(err.message);
@@ -233,9 +248,9 @@ function formatSavedVoucherOption(v) {
       <div className="mx-auto max-w-4xl px-4 py-14">
         <ErrorState message={error} onRetry={bootstrap} />
         <div className="mt-6 text-center">
-          <Link to="/cart">
-            <Button variant="secondary">Quay lại giỏ hàng</Button>
-          </Link>
+          <ButtonLink to="/cart" variant="secondary">
+            Quay lại giỏ hàng
+          </ButtonLink>
         </div>
       </div>
     );
@@ -615,12 +630,10 @@ export function OrderSuccessPage() {
         </div>
 
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Link to={`/account/orders/${order.order_id}`}>
-            <Button>Xem chi tiết đơn hàng</Button>
-          </Link>
-          <Link to="/products">
-            <Button variant="secondary">Tiếp tục mua sắm</Button>
-          </Link>
+          <ButtonLink to={`/account/orders/${order.order_id}`}>Xem chi tiết đơn hàng</ButtonLink>
+          <ButtonLink to="/products" variant="secondary">
+            Tiếp tục mua sắm
+          </ButtonLink>
         </div>
       </div>
     </div>

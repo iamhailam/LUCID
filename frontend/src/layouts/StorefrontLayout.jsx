@@ -6,13 +6,13 @@ import {
   ShoppingBag,
   User,
   Menu,
-  X,
   ShieldCheck,
   LogOut,
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useCart } from '../contexts/CartContext.jsx';
+import { Drawer } from '../components/ui/UIKit.jsx';
 
 const NAV_LINKS = [
   { to: '/', label: 'Trang chủ' },
@@ -160,9 +160,10 @@ export function StorefrontLayout() {
             ) : (
               <Link
                 to="/login"
+                aria-label="Đăng nhập"
                 className="flex h-10 items-center gap-1.5 px-2.5 text-xs font-medium tracking-wider text-ink uppercase hover:text-bronze-text"
               >
-                <User className="h-[18px] w-[18px]" />
+                <User className="h-[18px] w-[18px]" aria-hidden="true" />
                 <span className="hidden sm:inline">Đăng nhập</span>
               </Link>
             )}
@@ -197,77 +198,66 @@ export function StorefrontLayout() {
       </header>
 
       {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/45" onClick={() => setMobileMenuOpen(false)} />
-          <div className="relative flex w-80 max-w-[85vw] flex-col bg-canvas p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-border pb-4">
-              <span className="font-serif text-2xl font-semibold tracking-[0.28em]">LUCID</span>
+      <Drawer
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        title="LUCID"
+        className="lg:hidden"
+      >
+        <nav aria-label="Menu di động" className="flex flex-col gap-1 p-6">
+          {NAV_LINKS.map((item) => (
+            <NavLink
+              key={item.label}
+              to={item.to}
+              onClick={() => setMobileMenuOpen(false)}
+              className="py-3 text-sm font-medium tracking-[0.12em] text-ink uppercase hover:text-bronze-text"
+            >
+              {item.label}
+            </NavLink>
+          ))}
+          <div className="my-3 border-t border-border" />
+          {isStaff && (
+            <Link
+              to="/admin"
+              onClick={() => setMobileMenuOpen(false)}
+              className="py-3 text-sm font-medium tracking-wider text-bronze-text uppercase"
+            >
+              Khu vực Quản trị (Admin)
+            </Link>
+          )}
+          {isAuthenticated ? (
+            <>
+              {isCustomer && (
+                <Link
+                  to="/account"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-3 text-sm text-ink"
+                >
+                  Tài khoản &amp; Đơn hàng
+                </Link>
+              )}
               <button
                 type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="Đóng menu"
-                className="flex h-10 w-10 items-center justify-center"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleLogout();
+                }}
+                className="py-3 text-left text-sm text-red-700"
               >
-                <X className="h-5 w-5" />
+                Đăng xuất
               </button>
-            </div>
-            <nav className="mt-6 flex flex-col gap-1">
-              {NAV_LINKS.map((item) => (
-                <NavLink
-                  key={item.label}
-                  to={item.to}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="py-3 text-sm font-medium tracking-[0.12em] text-ink uppercase hover:text-bronze-text"
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-              <div className="my-3 border-t border-border" />
-              {isStaff && (
-                <Link
-                  to="/admin"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="py-3 text-sm font-medium tracking-wider text-bronze-text uppercase"
-                >
-                  Khu vực Quản trị (Admin)
-                </Link>
-              )}
-              {isAuthenticated ? (
-                <>
-                  {isCustomer && (
-                    <Link
-                      to="/account"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="py-3 text-sm text-ink"
-                    >
-                      Tài khoản &amp; Đơn hàng
-                    </Link>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      handleLogout();
-                    }}
-                    className="py-3 text-left text-sm text-red-700"
-                  >
-                    Đăng xuất
-                  </button>
-                </>
-              ) : (
-                <Link
-                  to="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="py-3 text-sm font-medium text-ink"
-                >
-                  Đăng nhập / Đăng ký
-                </Link>
-              )}
-            </nav>
-          </div>
-        </div>
-      )}
+            </>
+          ) : (
+            <Link
+              to="/login"
+              onClick={() => setMobileMenuOpen(false)}
+              className="py-3 text-sm font-medium text-ink"
+            >
+              Đăng nhập / Đăng ký
+            </Link>
+          )}
+        </nav>
+      </Drawer>
 
       {/* Page Content */}
       <main className="flex-1">

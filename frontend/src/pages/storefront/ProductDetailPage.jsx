@@ -28,6 +28,7 @@ export function ProductDetailPage() {
   const loadProduct = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setQty(1);
     try {
       const data = await api.get(`/products/${slug}`);
       setProduct(data);
@@ -75,7 +76,11 @@ export function ProductDetailPage() {
 
   const activePromo = useMemo(() => {
     if (!selectedVariant || !product?.activePromotions) return null;
-    return product.activePromotions.find((p) => String(p.variantId) === String(selectedVariant.variantId)) || null;
+    const found = product.activePromotions.find((p) => String(p.variantId) === String(selectedVariant.variantId)) || null;
+    if (found && found.type === 'FLASH_SALE' && found.quotaRemaining != null && Number(found.quotaRemaining) <= 0) {
+      return null;
+    }
+    return found;
   }, [product, selectedVariant]);
 
   const displayPrices = useMemo(() => {

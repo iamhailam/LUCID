@@ -38,6 +38,9 @@ describe('Active Full-Stack Vercel Deployment Config (root vercel.json + api/ind
     expect(headerMap['X-Content-Type-Options']).toBe('nosniff');
     expect(headerMap['X-Frame-Options']).toBe('DENY');
     expect(headerMap['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
+    expect(headerMap['Content-Security-Policy']).toContain("default-src 'self'");
+    expect(headerMap['Content-Security-Policy']).toContain("frame-ancestors 'none'");
+    expect(headerMap['Permissions-Policy']).toContain('camera=()');
 
     const assetHeaders = vercelConfig.headers.find((h) => h.source === '/assets/(.*)')?.headers || [];
     expect(assetHeaders).toContainEqual({ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' });

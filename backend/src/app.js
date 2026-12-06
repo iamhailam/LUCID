@@ -33,8 +33,10 @@ export function createApp({ dbHealthCheck = checkDatabaseHealth } = {}) {
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
 
-  // Phục vụ ảnh upload cục bộ ở môi trường dev
-  app.use('/uploads', express.static(env.storage.uploadDir));
+  // Chỉ phục vụ thư mục upload cục bộ khi chạy driver local (M-06)
+  if (env.storage.driver === 'local') {
+    app.use('/uploads', express.static(env.storage.uploadDir));
+  }
 
   // Phục vụ ảnh sản phẩm lưu trên Netlify Blobs / Local storage qua /api/v1/uploads/:key
   app.get('/api/v1/uploads/:key', async (req, res, next) => {

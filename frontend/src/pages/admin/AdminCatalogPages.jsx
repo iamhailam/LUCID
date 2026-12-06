@@ -1,11 +1,13 @@
 import { ReferenceManager } from '../../components/admin/ReferenceManager.jsx';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Plus, Upload, Trash2, Layers, Eye, EyeOff, Edit3 } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
   Button,
+  ButtonLink,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   Input,
@@ -40,6 +42,7 @@ export function AdminProductsPage() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -53,24 +56,28 @@ export function AdminProductsPage() {
     description: '',
   });
 
+  useEffect(() => {
+    Promise.all([api.get('/admin/categories'), api.get('/admin/brands')])
+      .then(([cRes, bRes]) => {
+        setCategories(cRes?.data || []);
+        setBrands(bRes?.data || []);
+      })
+      .catch(() => {});
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const [pRes, cRes, bRes] = await Promise.all([
-        api.get('/admin/products', { query: { search, status, page, limit: 15 } }),
-        api.get('/admin/categories'),
-        api.get('/admin/brands'),
-      ]);
+      const pRes = await api.get('/admin/products', { query: { search, status, page, limit: 15 } });
       setProducts(pRes?.data || []);
       setPagination(pRes?.pagination || null);
-      setCategories(cRes?.data || []);
-      setBrands(bRes?.data || []);
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message || 'Không thể tải danh sách sản phẩm.');
     } finally {
       setLoading(false);
     }
-  }, [search, status, page, toast]);
+  }, [search, status, page]);
 
   useEffect(() => {
     load();
@@ -167,6 +174,10 @@ export function AdminProductsPage() {
 
       {loading ? (
         <LoadingSkeleton rows={5} />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : products.length === 0 ? (
+        <EmptyState title="Không tìm thấy sản phẩm phù hợp" />
       ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
           <table className="w-full min-w-[780px] text-left text-xs">
@@ -197,14 +208,12 @@ export function AdminProductsPage() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex gap-1.5">
-                      <Link to={`/admin/variants?productId=${p.productId}`}>
-                        <Button variant="subtle" size="xs">
-                          <Layers className="h-3.5 w-3.5" />
-                          SKU &amp; Ảnh
-                        </Button>
-                      </Link>
+                      <ButtonLink to={`/admin/variants?productId=${p.productId}`} variant="subtle" size="xs">
+                        <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                        SKU &amp; Ảnh
+                      </ButtonLink>
                       <Button variant="secondary" size="xs" onClick={() => openEdit(p)}>
-                        <Edit3 className="h-3.5 w-3.5" />
+                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         Sửa
                       </Button>
                     </div>
@@ -320,6 +329,8 @@ export function AdminVariantsPage() {
   const [sizeForm, setSizeForm] = useState({ sizeCode: '', sizeType: 'CLOTHING', sortOrder: '0' });
   const [savingSize, setSavingSize] = useState(false);
   const [prodSearch, setProdSearch] = useState('');
+  const [deleteImageId, setDeleteImageId] = useState(null);
+  const [deletingImage, setDeletingImage] = useState(false);
 
   const searchAdminProducts = async (keyword) => {
     setProdSearch(keyword);
@@ -344,6 +355,8 @@ export function AdminVariantsPage() {
         setSizes(sRes?.data || []);
         if (!selectedProductId && list[0]) {
           setSelectedProductId(String(list[0].productId));
+        } else if (!selectedProductId && list.length === 0) {
+          setLoading(false);
         }
         setNewVar((prev) => ({
           ...prev,
@@ -351,12 +364,18 @@ export function AdminVariantsPage() {
           sizeId: prev.sizeId || String(sRes?.data?.[0]?.sizeId || ''),
         }));
       })
-      .catch((err) => toast.error(err.message));
+      .catch((err) => {
+        toast.error(err.message);
+        setLoading(false);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadDetail = useCallback(async () => {
-    if (!selectedProductId) return;
+    if (!selectedProductId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await api.get(`/admin/products/${selectedProductId}`);
@@ -487,13 +506,18 @@ export function AdminVariantsPage() {
     }
   };
 
-  const handleDeleteImage = async (imageId) => {
+  const confirmDeleteImage = async () => {
+    if (!deleteImageId) return;
+    setDeletingImage(true);
     try {
-      await api.delete(`/admin/images/${imageId}`);
+      await api.delete(`/admin/images/${deleteImageId}`);
       toast.success('Đã xóa ảnh sản phẩm.');
+      setDeleteImageId(null);
       await loadDetail();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setDeletingImage(false);
     }
   };
 
@@ -655,7 +679,7 @@ export function AdminVariantsPage() {
                     <Button size="xs" variant="subtle" disabled={gallerySaving || img.isPrimary} onClick={()=>saveGallery(detail.images,img.imageId)}>{img.isPrimary?'Ảnh chính':'Đặt ảnh chính'}</Button>
                     <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} lên`} disabled={gallerySaving || index===0} onClick={()=>moveImage(index,-1)}>↑</Button>
                     <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} xuống`} disabled={gallerySaving || index===detail.images.length-1} onClick={()=>moveImage(index,1)}>↓</Button>
-                    <Button size="xs" variant="ghost" aria-label={`Xóa ảnh ${index+1}`} disabled={gallerySaving} onClick={()=>handleDeleteImage(img.imageId)}><Trash2 className="h-4 w-4" /></Button>
+                    <Button size="xs" variant="ghost" aria-label={`Xóa ảnh ${index+1}`} disabled={gallerySaving} onClick={()=>setDeleteImageId(img.imageId)}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
                   </div>
                 </div>
               ))}
@@ -735,6 +759,17 @@ export function AdminVariantsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteImageId)}
+        onClose={() => setDeleteImageId(null)}
+        onConfirm={confirmDeleteImage}
+        title="Xác nhận xóa ảnh sản phẩm"
+        description="Hình ảnh sẽ bị gỡ khỏi thư viện sản phẩm và không thể khôi phục."
+        confirmLabel="Xóa ảnh"
+        danger
+        loading={deletingImage}
+      />
     </div>
   );
 }
@@ -773,6 +808,8 @@ export function AdminReviewsPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [moderateTarget, setModerateTarget] = useState(null);
+  const [moderating, setModerating] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -792,17 +829,22 @@ export function AdminReviewsPage() {
     load();
   }, [load]);
 
-  const toggleVisibility = async (rv) => {
-    const nextStatus = rv.status === 'VISIBLE' ? 'HIDDEN' : 'VISIBLE';
+  const confirmModerate = async (reason = '') => {
+    if (!moderateTarget) return;
+    const nextStatus = moderateTarget.status === 'VISIBLE' ? 'HIDDEN' : 'VISIBLE';
+    setModerating(true);
     try {
-      await api.patch(`/admin/reviews/${rv.review_id}/status`, {
+      await api.patch(`/admin/reviews/${moderateTarget.review_id}/status`, {
         status: nextStatus,
-        hiddenReason: nextStatus === 'HIDDEN' ? 'Ẩn do vi phạm chuẩn mực nội dung' : null,
+        hiddenReason: nextStatus === 'HIDDEN' ? reason || 'Ẩn do vi phạm chuẩn mực nội dung' : null,
       });
       toast.success(nextStatus === 'HIDDEN' ? 'Đã ẩn đánh giá.' : 'Đã hiển thị lại đánh giá.');
+      setModerateTarget(null);
       await load();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setModerating(false);
     }
   };
 
@@ -811,7 +853,14 @@ export function AdminReviewsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
         <h1 className="font-serif text-3xl font-semibold text-ink">Kiểm duyệt Đánh giá Khách hàng</h1>
         <div className="w-44">
-          <Select aria-label="Lọc trạng thái đánh giá" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select
+            aria-label="Lọc trạng thái đánh giá"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
             <option value="">Tất cả</option>
             <option value="VISIBLE">Đang hiển thị</option>
             <option value="HIDDEN">Đã ẩn</option>
@@ -852,8 +901,8 @@ export function AdminReviewsPage() {
                     <StatusBadge status={rv.status} />
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <Button variant="subtle" size="xs" onClick={() => toggleVisibility(rv)}>
-                      {rv.status === 'VISIBLE' ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    <Button variant="subtle" size="xs" onClick={() => setModerateTarget(rv)}>
+                      {rv.status === 'VISIBLE' ? <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
                       {rv.status === 'VISIBLE' ? 'Ẩn' : 'Hiện lại'}
                     </Button>
                   </td>
@@ -864,6 +913,23 @@ export function AdminReviewsPage() {
         </div>
       )}
       <Pagination pagination={pagination} onPageChange={setPage} />
+
+      <ConfirmDialog
+        open={Boolean(moderateTarget)}
+        onClose={() => setModerateTarget(null)}
+        onConfirm={confirmModerate}
+        title={moderateTarget?.status === 'VISIBLE' ? 'Xác nhận ẩn đánh giá khách hàng' : 'Xác nhận hiển thị lại đánh giá'}
+        description={
+          moderateTarget?.status === 'VISIBLE'
+            ? 'Đánh giá này sẽ không còn hiển thị trên trang chi tiết sản phẩm.'
+            : 'Đánh giá sẽ được hiển thị lại công khai trên trang chi tiết sản phẩm.'
+        }
+        confirmLabel={moderateTarget?.status === 'VISIBLE' ? 'Ẩn đánh giá' : 'Hiển thị lại'}
+        danger={moderateTarget?.status === 'VISIBLE'}
+        requireReason={moderateTarget?.status === 'VISIBLE'}
+        reasonLabel="Lý do ẩn đánh giá"
+        loading={moderating}
+      />
     </div>
   );
 }

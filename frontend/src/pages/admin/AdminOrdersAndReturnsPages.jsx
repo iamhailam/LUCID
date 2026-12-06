@@ -7,6 +7,7 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
+  ErrorState,
   Input,
   LoadingSkeleton,
   Modal,
@@ -35,23 +36,28 @@ export function AdminOrdersPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
 
   const [detail, setDetail] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
+  const [reconcileOpen, setReconcileOpen] = useState(false);
+  const [reconcileItems, setReconcileItems] = useState({});
+  const [reconcileNote, setReconcileNote] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await api.get('/admin/orders', { query: { status, search, page, limit: 15 } });
       setOrders(res?.data || []);
       setPagination(res?.pagination || null);
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message || 'Không thể tải danh sách đơn hàng.');
     } finally {
       setLoading(false);
     }
-  }, [status, search, page, toast]);
+  }, [status, search, page]);
 
   useEffect(() => {
     load();
@@ -89,6 +95,48 @@ export function AdminOrdersPage() {
       }
       setDetail(updated);
       setConfirmAction(null);
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const openReconcileModal = () => {
+    if (!detail) return;
+    const init = {};
+    for (const it of detail.items || []) {
+      init[it.order_item_id] = {
+        restockQty: Number(it.quantity),
+        damagedQty: 0,
+      };
+    }
+    setReconcileItems(init);
+    setReconcileNote('');
+    setReconcileOpen(true);
+  };
+
+  const submitReconcileReturn = async (e) => {
+    e.preventDefault();
+    if (!detail || actionBusy) return;
+    setActionBusy(true);
+    try {
+      const items = (detail.items || []).map((it) => {
+        const draft = reconcileItems[it.order_item_id] || { restockQty: Number(it.quantity), damagedQty: 0 };
+        return {
+          orderItemId: it.order_item_id,
+          restockQty: Number(draft.restockQty),
+          damagedQty: Number(draft.damagedQty),
+        };
+      });
+      const updated = await api.post(`/admin/orders/${detail.order_id}/reconcile-return`, {
+        note: reconcileNote.trim() || null,
+        items,
+      });
+      toast.success('Kho đã xác nhận nhận và đối soát hàng hoàn từ đơn giao thất bại.');
+      setDetail(updated);
+      setReconcileOpen(false);
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -142,6 +190,8 @@ export function AdminOrdersPage() {
 
       {loading ? (
         <LoadingSkeleton rows={5} />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={load} />
       ) : orders.length === 0 ? (
         <EmptyState title="Không có đơn hàng nào khớp bộ lọc" />
       ) : (
@@ -283,14 +333,7 @@ export function AdminOrdersPage() {
                   <Button
                     size="xs"
                     variant="bronze"
-                    onClick={() =>
-                      setConfirmAction({
-                        type: 'RECONCILE_RETURN',
-                        title: 'Nhận & Đối soát hàng hoàn về kho',
-                        desc: 'Xác nhận kho đã nhận lại kiện hàng giao thất bại và nhập lại tồn theo giá vốn gốc.',
-                        requireReason: false,
-                      })
-                    }
+                    onClick={openReconcileModal}
                   >
                     Nhận &amp; đối soát hàng hoàn
                   </Button>
@@ -395,6 +438,12 @@ export function AdminOrdersPage() {
                   <span>Ship ròng:</span>
                   <span>{formatVnd(Number(detail.shipping_fee) - Number(detail.shipping_discount))}</span>
                 </div>
+                {Number(detail.exchange_credit_amount || 0) > 0 && (
+                  <div className="flex justify-between text-emerald-800">
+                    <span>Khấu trừ đổi hàng:</span>
+                    <span>−{formatVnd(detail.exchange_credit_amount)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between border-t border-border pt-1.5 font-semibold text-sm">
                   <span>Tổng COD:</span>
                   <span>{formatVnd(detail.total_amount)}</span>
@@ -417,6 +466,79 @@ export function AdminOrdersPage() {
               </ul>
             </div>
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={reconcileOpen && Boolean(detail)}
+        onClose={() => !actionBusy && setReconcileOpen(false)}
+        title="Nhận & Đối soát hàng hoàn về kho"
+        subtitle="Kiểm đếm số lượng nhập lại kho đạt chuẩn và số lượng hư hỏng không nhập kho."
+        size="lg"
+      >
+        {detail && (
+          <form onSubmit={submitReconcileReturn} className="space-y-4">
+            <div className="space-y-3">
+              {(detail.items || []).map((it) => {
+                const totalQty = Number(it.quantity);
+                const draft = reconcileItems[it.order_item_id] || { restockQty: totalQty, damagedQty: 0 };
+                return (
+                  <div key={it.order_item_id} className="grid grid-cols-1 gap-3 border border-border bg-cream/30 p-3 sm:grid-cols-4">
+                    <div className="sm:col-span-2">
+                      <p className="text-sm font-medium text-ink">{it.product_name_snapshot}</p>
+                      <p className="font-mono text-xs text-muted-strong">
+                        {it.sku_snapshot} • Đã xuất: {totalQty}
+                      </p>
+                    </div>
+                    <Input
+                      label="SL nhập kho đạt chuẩn"
+                      type="number"
+                      min={0}
+                      max={totalQty}
+                      required
+                      value={draft.restockQty}
+                      onChange={(e) => {
+                        const restock = Math.max(0, Math.min(totalQty, Number(e.target.value) || 0));
+                        setReconcileItems((prev) => ({
+                          ...prev,
+                          [it.order_item_id]: { restockQty: restock, damagedQty: totalQty - restock },
+                        }));
+                      }}
+                    />
+                    <Input
+                      label="SL hư hỏng (không nhập)"
+                      type="number"
+                      min={0}
+                      max={totalQty}
+                      required
+                      value={draft.damagedQty}
+                      onChange={(e) => {
+                        const damaged = Math.max(0, Math.min(totalQty, Number(e.target.value) || 0));
+                        setReconcileItems((prev) => ({
+                          ...prev,
+                          [it.order_item_id]: { restockQty: totalQty - damaged, damagedQty: damaged },
+                        }));
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <Input
+              label="Ghi chú đối soát kho"
+              placeholder="Ví dụ: Hàng nguyên seal / rách bao bì khi vận chuyển hoàn..."
+              value={reconcileNote}
+              onChange={(e) => setReconcileNote(e.target.value)}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" disabled={actionBusy} onClick={() => setReconcileOpen(false)}>
+                Hủy bỏ
+              </Button>
+              <Button type="submit" loading={actionBusy}>
+                Xác nhận
+              </Button>
+            </div>
+          </form>
         )}
       </Modal>
 
@@ -446,6 +568,7 @@ export function AdminReturnsPage() {
   const [pagination,setPagination]=useState(null);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [detail, setDetail] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -456,16 +579,17 @@ export function AdminReturnsPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await api.get('/admin/returns', { query: { status, page, limit: 20 } });
       setReturns(res?.data || []);
       setPagination(res?.pagination || null);
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message || 'Không thể tải danh sách yêu cầu đổi trả.');
     } finally {
       setLoading(false);
     }
-  }, [status, page, toast]);
+  }, [status, page]);
 
   useEffect(() => {
     load();
@@ -493,16 +617,19 @@ export function AdminReturnsPage() {
   };
 
   const handleStep = async (endpoint, payload = {}, successMsg = 'Cập nhật thành công.') => {
-    if (!detail) return;
+    if (!detail) return false;
     setBusy(true);
     try {
       const updated = await api.post(`/admin/returns/${detail.return_id}/${endpoint}`, payload);
       setDetail(updated);
       setRejectOpen(false);
+      setResolveOpen(false);
       toast.success(successMsg);
       await load();
+      return true;
     } catch (err) {
       toast.error(err.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -543,6 +670,8 @@ export function AdminReturnsPage() {
 
       {loading ? (
         <LoadingSkeleton rows={4} />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={load} />
       ) : returns.length === 0 ? (
         <EmptyState title="Chưa có phiếu đổi trả nào" />
       ) : (
@@ -705,12 +834,18 @@ export function AdminReturnsPage() {
                         max={it.quantity}
                         disabled={d.condition === 'DAMAGED_BY_CUSTOMER'}
                         value={d.acceptedQty}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nextAccepted = Math.max(0, Math.min(Number(it.quantity), Number(e.target.value) || 0));
                           setInspectDrafts({
                             ...inspectDrafts,
-                            [it.return_item_id]: { ...d, acceptedQty: Number(e.target.value) },
-                          })
-                        }
+                            [it.return_item_id]: {
+                              ...d,
+                              acceptedQty: nextAccepted,
+                              restockQty:
+                                d.condition === 'GOOD' ? Math.min(Number(d.restockQty || 0), nextAccepted) : 0,
+                            },
+                          });
+                        }}
                       />
                       <Input
                         label="SL nhập lại kho"
@@ -797,21 +932,38 @@ export function AdminReturnsPage() {
             )}
 
             {/* Refund Preview / Completed Refund / Replacement Order */}
-            {detail.refundPreview && (
-              <div className="grid grid-cols-1 gap-3 border border-border bg-cream/40 p-4 text-xs sm:grid-cols-3 tabular-nums">
+            {detail.refund ? (
+              <div className="grid grid-cols-1 gap-3 border border-emerald-300 bg-emerald-50 p-4 text-xs sm:grid-cols-3 tabular-nums">
                 <div>
-                  <span className="text-muted-strong">Hoàn tiền hàng:</span>
-                  <p className="font-semibold text-ink">{formatVnd(detail.refundPreview.merchandise_refund)}</p>
+                  <span className="text-emerald-900">Đã hoàn tiền hàng:</span>
+                  <p className="font-semibold text-emerald-950">{formatVnd(detail.refund.merchandise_amount)}</p>
                 </div>
                 <div>
-                  <span className="text-muted-strong">Hoàn phí ship:</span>
-                  <p className="font-semibold text-ink">{formatVnd(detail.refundPreview.shipping_refund)}</p>
+                  <span className="text-emerald-900">Đã hoàn phí ship:</span>
+                  <p className="font-semibold text-emerald-950">{formatVnd(detail.refund.shipping_amount)}</p>
                 </div>
                 <div>
-                  <span className="text-muted-strong">Tổng hoàn dự kiến:</span>
-                  <p className="text-sm font-semibold text-emerald-800">{formatVnd(detail.refundPreview.total_refund)}</p>
+                  <span className="text-emerald-900">Tổng đã hoàn:</span>
+                  <p className="text-sm font-semibold text-emerald-950">{formatVnd(detail.refund.amount)}</p>
                 </div>
               </div>
+            ) : (
+              detail.refundPreview && (
+                <div className="grid grid-cols-1 gap-3 border border-border bg-cream/40 p-4 text-xs sm:grid-cols-3 tabular-nums">
+                  <div>
+                    <span className="text-muted-strong">Hoàn tiền hàng:</span>
+                    <p className="font-semibold text-ink">{formatVnd(detail.refundPreview.merchandise_refund)}</p>
+                  </div>
+                  <div>
+                    <span className="text-muted-strong">Hoàn phí ship:</span>
+                    <p className="font-semibold text-ink">{formatVnd(detail.refundPreview.shipping_refund)}</p>
+                  </div>
+                  <div>
+                    <span className="text-muted-strong">Tổng hoàn dự kiến:</span>
+                    <p className="text-sm font-semibold text-emerald-800">{formatVnd(detail.refundPreview.total_refund)}</p>
+                  </div>
+                </div>
+              )
             )}
 
             {detail.replacementOrder && (
@@ -842,9 +994,8 @@ export function AdminReturnsPage() {
 
       <ConfirmDialog
         open={resolveOpen}
-        onClose={() => setResolveOpen(false)}
+        onClose={() => !busy && setResolveOpen(false)}
         onConfirm={async () => {
-          setResolveOpen(false);
           await handleStep(
             'resolve',
             {},

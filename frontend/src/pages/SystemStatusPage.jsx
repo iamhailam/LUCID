@@ -20,7 +20,7 @@ export function SystemStatusPage() {
   }, []);
 
   return (
-    <main className="min-h-screen bg-cream px-4 py-16 text-ink">
+    <div className="min-h-screen bg-cream px-4 py-16 text-ink">
       <section className="mx-auto max-w-2xl border border-border bg-canvas p-8 sm:p-12">
         <p className="text-xs tracking-[0.25em] text-bronze-text uppercase">
           Luxury &amp; Minimalism · Trạng thái hệ thống
@@ -58,6 +58,6 @@ export function SystemStatusPage() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

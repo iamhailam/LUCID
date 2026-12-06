@@ -9,6 +9,10 @@ import {
 
 
 
+// Valid 60-char cost-12 bcrypt dummy hash for constant-time missing-user login verification (M-04)
+const DUMMY_PASSWORD_HASH =
+  'lucid-sha256-bcrypt-v1:$2b$12$C6UzMDM.H6dfI/f/IKxGhu67.L5X1N7Q9Y3E5K7W9U1B3D5F7H9J2';
+
 export function formatUserProfile(row) {
   return {
     userId: row.user_id,
@@ -100,6 +104,8 @@ export async function loginUser({ email, password }) {
 
   const userRow = res.rows[0];
   if (!userRow) {
+    // M-04: Equalize bcrypt timing when email does not exist to prevent account enumeration
+    await verifyPassword(password, DUMMY_PASSWORD_HASH).catch(() => false);
     throw AppError.unauthorized('INVALID_CREDENTIALS', 'Email hoặc mật khẩu không chính xác.');
   }
   const ok = await verifyPassword(password, userRow.password_hash);

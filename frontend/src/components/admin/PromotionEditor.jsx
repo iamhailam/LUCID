@@ -15,9 +15,19 @@ export function PromotionEditor({ promotionId, onClose, onSaved }) {
   const [initialStatus, setInitialStatus] = useState('DRAFT');
   const [locked, setLocked] = useState(false);
   const [skus, setSkus] = useState([]);
+  const [skuCache, setSkuCache] = useState(() => new Map());
   const [search, setSearch] = useState('');
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
+
+  const mergeSkuCache = (list) => {
+    setSkuCache((prev) => {
+      const next = new Map(prev);
+      for (const s of list || []) next.set(String(s.variantId), s);
+      return next;
+    });
+  };
+
   useEffect(() => {
     let active=true;
     Promise.all([promotionId ? api.get(`/admin/promotions/${promotionId}`) : Promise.resolve(null),api.get('/admin/variants/search',{query:{limit:80}})])
@@ -26,7 +36,9 @@ export function PromotionEditor({ promotionId, onClose, onSaved }) {
         setLocked(Boolean(p?.hasHistory));
         setInitialStatus(p?.status || 'DRAFT');
         setForm(p ? {...p,description:p.description || '',maxDiscount:p.maxDiscount ?? '',usageLimit:p.usageLimit ?? '',perUserLimit:p.perUserLimit ?? '',startAt:localDate(p.startAt),endAt:localDate(p.endAt),voucherCode:p.vouchers?.[0]?.code || ''} : initial());
-        setSkus(s.data || []);
+        const list = s.data || [];
+        setSkus(list);
+        mergeSkuCache(list);
       }).catch(err => {if(active)setError(err.message);});
     return () => {active=false;};
   }, [promotionId]);
@@ -34,14 +46,22 @@ export function PromotionEditor({ promotionId, onClose, onSaved }) {
   const changeType = type => setForm(prev=>({...prev,type,discountType:type==='BUY_X_GET_Y'?'GIFT':type==='FREE_SHIPPING'?'FREE_SHIP':'PERCENT',discountValue:type==='BUY_X_GET_Y'?'0':type==='FREE_SHIPPING'?'30000':'15'}));
   const searchSkus = async value => {
     setSearch(value);
-    try {setSkus((await api.get('/admin/variants/search',{query:{q:value,limit:80}})).data || []);}
+    try {
+      const list = (await api.get('/admin/variants/search',{query:{q:value,limit:80}})).data || [];
+      setSkus(list);
+      mergeSkuCache(list);
+    }
     catch(err){toast.error(err.message);}
   };
-  const skuSelect = (label,value,onChange) => <Select label={label} required value={value} onChange={e=>onChange(e.target.value)}>
-    <option value="">Chọn SKU</option>
-    {value && !skus.some(s=>s.variantId===value) && <option value={value}>{value}</option>}
-    {skus.map(s=><option key={s.variantId} value={s.variantId}>{s.sku} — {s.productName}</option>)}
-  </Select>;
+  const skuSelect = (label,value,onChange) => {
+    const cached = value ? skuCache.get(String(value)) : null;
+    const missing = value && !skus.some(s=>String(s.variantId)===String(value));
+    return <Select label={label} required value={value} onChange={e=>onChange(e.target.value)}>
+      <option value="">Chọn SKU</option>
+      {missing && <option value={value}>{cached ? `${cached.sku} — ${cached.productName}` : `SKU #${value}`}</option>}
+      {skus.map(s=><option key={s.variantId} value={s.variantId}>{s.sku} — {s.productName}</option>)}
+    </Select>;
+  };
   const updateRow=(kind,index,key,value)=>change(kind,form[kind].map((r,i)=>i===index?{...r,[key]:value}:r));
   const submit=async e=>{
     e.preventDefault(); if(saving)return;setSaving(true);setError(null);
@@ -65,7 +85,12 @@ export function PromotionEditor({ promotionId, onClose, onSaved }) {
       {locked && <p className="text-sm text-muted-strong">Đã có lịch sử sử dụng. Các điều kiện giảm giá và SKU được khóa để bảo toàn giao dịch cũ.</p>}
       <fieldset disabled={locked} className="space-y-4 disabled:opacity-70">
         <Select label="Loại khuyến mãi" value={form.type} onChange={e=>changeType(e.target.value)}>{Object.entries(PROMO_TYPE_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select>
-        {!['BUY_X_GET_Y','FREE_SHIPPING'].includes(form.type) && <Select label="Kiểu giảm" value={form.discountType} onChange={e=>change('discountType',e.target.value)}><option value="PERCENT">Phần trăm</option><option value="FIXED_AMOUNT">Số tiền cố định</option></Select>}
+        {!['BUY_X_GET_Y','FREE_SHIPPING'].includes(form.type) && (
+          <Select label="Kiểu giảm" value={form.discountType} onChange={e=>change('discountType',e.target.value)}>
+            <option value="PERCENT">Phần trăm</option>
+            {form.type !== 'PERCENTAGE' && <option value="FIXED_AMOUNT">Số tiền cố định</option>}
+          </Select>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Giá trị giảm" type="number" min="0" step="0.01" required value={form.discountValue} onChange={e=>change('discountValue',e.target.value)} />
           <Input label="Đơn tối thiểu (VND)" type="number" min="0" required value={form.minOrderValue} onChange={e=>change('minOrderValue',e.target.value)} />
@@ -98,7 +123,7 @@ export function PromotionEditor({ promotionId, onClose, onSaved }) {
         <Input label="Giới hạn mỗi khách" type="number" min="1" value={form.perUserLimit} onChange={e=>change('perUserLimit',e.target.value)} />
         <Input label="Độ ưu tiên" type="number" min="0" required value={form.priority} onChange={e=>change('priority',e.target.value)} />
       </div>
-      <Select label="Trạng thái" value={form.status} onChange={e=>change('status',e.target.value)}>{(!promotionId || initialStatus==='DRAFT' ? ['DRAFT','ACTIVE','PAUSED','ENDED'] : ['ACTIVE','PAUSED','ENDED']).map(s=><option key={s} value={s}>{s}</option>)}</Select>
+      <Select label="Trạng thái" value={form.status} onChange={e=>change('status',e.target.value)}>{(initialStatus === 'ENDED' ? ['ENDED'] : (!promotionId || initialStatus==='DRAFT' ? ['DRAFT','ACTIVE','PAUSED','ENDED'] : ['ACTIVE','PAUSED','ENDED'])).map(s=><option key={s} value={s}>{s}</option>)}</Select>
       <Button type="submit" loading={saving}>Lưu chương trình</Button>
     </form>}
   </Modal>;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   User,
   MapPin,
@@ -19,6 +19,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
   Button,
+  ButtonLink,
   ConfirmDialog,
   EmptyState,
   ErrorState,
@@ -30,7 +31,13 @@ import {
   StatusBadge,
   Textarea,
 } from '../../components/ui/UIKit.jsx';
-import { formatDateTime, formatVnd } from '../../utils/format.js';
+import { formatDateTime, formatVnd, getStatusMeta } from '../../utils/format.js';
+
+const RETURN_CONDITION_LABELS = {
+  RESTOCKABLE: 'Đạt yêu cầu (nhập lại kho)',
+  DAMAGED: 'Hư hỏng (không nhập lại kho)',
+  REJECTED: 'Không đạt điều kiện đổi trả',
+};
 
 const ACCOUNT_LINKS = [
   { to: '/account', label: 'Hồ sơ & Mật khẩu', icon: User, end: true },
@@ -54,7 +61,7 @@ export function AccountLayout() {
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <aside className="lg:col-span-3">
-          <nav className="flex flex-row gap-1 overflow-x-auto border border-border bg-cream/40 p-2 lg:flex-col">
+          <nav aria-label="Menu tài khoản" className="flex flex-row gap-1 overflow-x-auto border border-border bg-cream/40 p-2 lg:flex-col">
             {ACCOUNT_LINKS.map((item) => {
               const Icon = item.icon;
               return (
@@ -87,6 +94,8 @@ export function AccountLayout() {
 // ==================== SF-12: PROFILE & CHANGE PASSWORD ====================
 export function AccountProfilePage() {
   const { user, refreshUser } = useAuth();
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith('/admin');
   const toast = useToast();
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -141,6 +150,12 @@ export function AccountProfilePage() {
 
   return (
     <div className="space-y-8">
+      {isAdminRoute && (
+        <div className="border-b border-border pb-4">
+          <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Tài khoản nội bộ</p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Hồ sơ &amp; Đổi mật khẩu</h1>
+        </div>
+      )}
       <section className="border border-border bg-canvas p-6">
         <h2 className="font-serif text-2xl font-semibold text-ink">Thông tin cá nhân</h2>
         <form onSubmit={handleSaveProfile} className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -195,9 +210,12 @@ export function AccountAddressesPage() {
   const toast = useToast();
   const [addresses, setAddresses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState({
     recipientName: '',
     phone: '',
@@ -210,11 +228,12 @@ export function AccountAddressesPage() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await api.get('/addresses');
       setAddresses(res?.data || []);
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message || 'Không thể tải danh sách địa chỉ.');
     } finally {
       setLoading(false);
     }
@@ -222,7 +241,6 @@ export function AccountAddressesPage() {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const openCreate = () => {
@@ -273,13 +291,18 @@ export function AccountAddressesPage() {
     }
   };
 
-  const handleDelete = async (addressId) => {
+  const confirmDelete = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
     try {
-      await api.delete(`/addresses/${addressId}`);
+      await api.delete(`/addresses/${deleteTargetId}`);
       toast.success('Đã xóa địa chỉ.');
+      setDeleteTargetId(null);
       await load();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -288,7 +311,7 @@ export function AccountAddressesPage() {
       <div className="flex items-center justify-between border-b border-border pb-4">
         <h2 className="font-serif text-2xl font-semibold text-ink">Sổ địa chỉ giao hàng</h2>
         <Button size="sm" onClick={openCreate}>
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Thêm địa chỉ
         </Button>
       </div>
@@ -296,6 +319,8 @@ export function AccountAddressesPage() {
       <div className="mt-6">
         {loading ? (
           <LoadingSkeleton rows={3} />
+        ) : loadError ? (
+          <ErrorState message={loadError} onRetry={load} />
         ) : addresses.length === 0 ? (
           <EmptyState
             title="Chưa có địa chỉ giao hàng"
@@ -322,11 +347,11 @@ export function AccountAddressesPage() {
                 </div>
                 <div className="mt-4 flex gap-2 border-t border-border pt-3">
                   <Button variant="subtle" size="xs" onClick={() => openEdit(a)}>
-                    <Edit3 className="h-3.5 w-3.5" />
+                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Sửa
                   </Button>
-                  <Button variant="ghost" size="xs" onClick={() => handleDelete(a.addressId)}>
-                    <Trash2 className="h-3.5 w-3.5 text-red-700" />
+                  <Button variant="ghost" size="xs" onClick={() => setDeleteTargetId(a.addressId)}>
+                    <Trash2 className="h-3.5 w-3.5 text-red-700" aria-hidden="true" />
                     Xóa
                   </Button>
                 </div>
@@ -335,6 +360,17 @@ export function AccountAddressesPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTargetId)}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={confirmDelete}
+        title="Xác nhận xóa địa chỉ"
+        description="Địa chỉ giao hàng này sẽ bị xóa khỏi sổ địa chỉ của bạn. Các đơn hàng đã đặt trước đó không bị ảnh hưởng."
+        confirmLabel="Xóa địa chỉ"
+        danger
+        loading={deleting}
+      />
 
       <Modal
         open={modalOpen}
@@ -472,11 +508,7 @@ export function AccountOrdersPage() {
           <EmptyState
             title="Chưa có đơn hàng nào"
             description="Đơn hàng của bạn sẽ hiển thị tại đây ngay sau khi đặt hàng COD."
-            action={
-              <Link to="/products">
-                <Button>Mua sắm ngay</Button>
-              </Link>
-            }
+            action={<ButtonLink to="/products">Mua sắm ngay</ButtonLink>}
           />
         ) : (
           <div className="space-y-4">
@@ -558,7 +590,8 @@ export function AccountOrderDetailPage() {
   if (loading) return <LoadingSkeleton rows={5} />;
   if (error || !order) return <ErrorState message={error || 'Không tìm thấy đơn hàng.'} onRetry={load} />;
 
-  const canCustomerCancel = ['PENDING', 'CONFIRMED'].includes(order.status);
+  const isReplacementOrder = Boolean(order.replacement_for_order_id);
+  const canCustomerCancel = ['PENDING', 'CONFIRMED'].includes(order.status) && !isReplacementOrder;
   const deliveredTime = order.delivered_at ? new Date(order.delivered_at).getTime() : null;
   const withinSevenDays = deliveredTime ? nowTs - deliveredTime <= 7 * 24 * 60 * 60 * 1000 : true;
   const canReviewOrder = ['DELIVERED', 'COMPLETED'].includes(order.status);
@@ -593,6 +626,12 @@ export function AccountOrderDetailPage() {
           )}
         </div>
       </div>
+
+      {isReplacementOrder && ['PENDING', 'CONFIRMED'].includes(order.status) && (
+        <p className="border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          Đây là đơn đổi hàng thay thế có khấu trừ tín dụng từ đơn gốc. Nếu cần hủy đơn này, vui lòng liên hệ bộ phận Đơn hàng để được hủy và hoàn lại tiền tín dụng đổi hàng đầy đủ.
+        </p>
+      )}
 
       {/* Shipping & Summary */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -652,11 +691,9 @@ export function AccountOrderDetailPage() {
                   {it.is_gift ? 'Quà tặng (0 ₫)' : formatVnd(it.line_total)}
                 </span>
                 {canReviewOrder && !it.is_gift && !it.has_review && (
-                  <Link to="/account/reviews">
-                    <Button variant="subtle" size="xs">
-                      Đánh giá
-                    </Button>
-                  </Link>
+                  <ButtonLink to="/account/reviews" variant="subtle" size="xs">
+                    Đánh giá
+                  </ButtonLink>
                 )}
               </div>
             </div>
@@ -727,7 +764,9 @@ export function AccountReturnsPage() {
   const [pagination,setPagination]=useState(null);
   const [deliveredOrders, setDeliveredOrders] = useState([]);
   const [catalogVariants, setCatalogVariants] = useState([]);
+  const [exchangeSearch, setExchangeSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
 
   const [selectedOrderId, setSelectedOrderId] = useState(searchParams.get('orderId') || '');
@@ -753,9 +792,10 @@ export function AccountReturnsPage() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [retRes, delRes, compRes] = await Promise.all([
-        api.get('/returns', { query: { page,limit:20 } }),
+        api.get('/returns', { query: { page, limit: 20 } }),
         api.get('/orders', { query: { status: 'DELIVERED', limit: 20 } }),
         api.get('/orders', { query: { status: 'COMPLETED', limit: 20 } }),
       ]);
@@ -763,7 +803,7 @@ export function AccountReturnsPage() {
       setPagination(retRes?.pagination || null);
       setDeliveredOrders([...(delRes?.data || []), ...(compRes?.data || [])]);
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message || 'Không thể tải danh sách yêu cầu đổi trả.');
     } finally {
       setLoading(false);
     }
@@ -796,42 +836,68 @@ export function AccountReturnsPage() {
       .catch(() => setOrderDetail(null));
   }, [selectedOrderId]);
 
-  // Load candidate variants for EXCHANGE dropdown: include variants of bought products + catalog items
+  // Load candidate variants for EXCHANGE dropdown: include bought products' variants + searchable catalog items
   useEffect(() => {
-    if (!createOpen || reqType !== 'EXCHANGE') return;
+    if (!createOpen || reqType !== 'EXCHANGE') return undefined;
     let active = true;
-    (async () => {
+    const timer = window.setTimeout(async () => {
       try {
-        const res = await api.get('/products', { query: { limit: 30 } });
-        const list = res?.data || [];
+        const q = exchangeSearch.trim();
+        const searchQueries = [api.get('/products', { query: { search: q || undefined, limit: 30 } })];
+        if (!q && orderDetail?.items?.length) {
+          const uniqueBoughtNames = [...new Set(orderDetail.items.map((it) => it.product_name_snapshot).filter(Boolean))].slice(0, 4);
+          for (const name of uniqueBoughtNames) {
+            searchQueries.push(api.get('/products', { query: { search: name, limit: 5 } }).catch(() => ({ data: [] })));
+          }
+        }
+        const results = await Promise.all(searchQueries);
+        if (!active) return;
+        const bySlug = new Map();
+        for (const r of results) {
+          for (const p of r?.data || []) {
+            if (p?.slug && !bySlug.has(p.slug)) bySlug.set(p.slug, p);
+          }
+        }
+        const list = [...bySlug.values()];
         const boughtIds = new Set((orderDetail?.items || []).map((it) => String(it.product_id)));
         const prioritized = [
           ...list.filter((p) => boughtIds.has(String(p.productId))),
           ...list.filter((p) => !boughtIds.has(String(p.productId))),
-        ].slice(0, 12);
+        ].slice(0, 15);
         const details = await Promise.all(prioritized.map((p) => api.get(`/products/${p.slug}`).catch(() => null)));
         if (!active) return;
-        const flat = [];
+        const map = new Map();
         for (const d of details) {
           if (!d) continue;
           for (const v of d.variants || []) {
-            if ((v.availableQuantity ?? v.quantityAvailable ?? 0) > 0) {
-              flat.push({
+            if ((v.availableQuantity ?? v.quantityAvailable ?? 0) > 0 && !map.has(String(v.variantId))) {
+              map.set(String(v.variantId), {
                 variantId: v.variantId,
                 label: `${d.name} (${v.colorName}/${v.sizeCode}) — ${formatVnd(v.sellingPrice)}`,
               });
             }
           }
         }
-        setCatalogVariants(flat);
+        setCatalogVariants((prev) => {
+          // Preserve currently selected variants even when user narrows search for another item
+          const merged = new Map(map);
+          for (const v of prev) {
+            if (Object.values(selectedItems).some((s) => String(s.exchangeVariantId) === String(v.variantId)) && !merged.has(String(v.variantId))) {
+              merged.set(String(v.variantId), v);
+            }
+          }
+          return [...merged.values()];
+        });
       } catch {
         // ignore transient error
       }
-    })();
+    }, exchangeSearch.trim() ? 250 : 0);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, [createOpen, reqType, orderDetail]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createOpen, reqType, orderDetail, exchangeSearch]);
 
   const handleSubmitReturn = async (e) => {
     e.preventDefault();
@@ -883,6 +949,8 @@ export function AccountReturnsPage() {
       <div className="mt-6">
         {loading ? (
           <LoadingSkeleton rows={3} />
+        ) : loadError ? (
+          <ErrorState message={loadError} onRetry={load} />
         ) : returns.length === 0 ? (
           <EmptyState
             title="Chưa có yêu cầu đổi trả nào"
@@ -950,7 +1018,7 @@ export function AccountReturnsPage() {
                     <p className="font-medium text-ink">{it.product_name_snapshot}</p>
                     <p className="text-muted-strong">
                       SKU {it.sku_snapshot} • Yêu cầu: {it.quantity}
-                      {it.condition ? ` • Kết quả: ${it.condition}` : ''}
+                      {it.condition ? ` • Kết quả: ${RETURN_CONDITION_LABELS[it.condition] || it.condition}` : ''}
                     </p>
                   </div>
                   <div className="text-right tabular-nums">
@@ -962,6 +1030,13 @@ export function AccountReturnsPage() {
                 </div>
               ))}
             </div>
+
+            {returnDetail.refund && (
+              <div className="border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
+                Tổng tiền hoàn đã xác nhận:{' '}
+                <strong className="tabular-nums">{formatVnd(returnDetail.refund.amount)}</strong>
+              </div>
+            )}
 
             {returnDetail.replacementOrder && (
               <div className="border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
@@ -979,7 +1054,7 @@ export function AccountReturnsPage() {
                 {returnDetail.statusHistory.map((h) => (
                   <div key={h.history_id} className="flex items-center justify-between text-xs text-muted-strong">
                     <span>
-                      <strong className="text-ink">{h.new_status}</strong>
+                      <strong className="text-ink">{getStatusMeta(h.new_status, 'return').label}</strong>
                       {h.reason ? ` — ${h.reason}` : ''}
                     </span>
                     <span>{formatDateTime(h.created_at)}</span>
@@ -1017,6 +1092,14 @@ export function AccountReturnsPage() {
           {orderDetail && (
             <div className="space-y-3 border border-border bg-cream/40 p-4">
               <p className="text-xs font-semibold tracking-wider text-ink uppercase">Chọn sản phẩm đổi / trả</p>
+              {reqType === 'EXCHANGE' && (
+                <Input
+                  label="Tìm sản phẩm muốn đổi sang"
+                  placeholder="Nhập tên sản phẩm để tìm trong toàn bộ danh mục..."
+                  value={exchangeSearch}
+                  onChange={(e) => setExchangeSearch(e.target.value)}
+                />
+              )}
               {(orderDetail.items || []).map((oi) => {
                 const remain = oi.quantity - Number(oi.requested_return_qty || 0);
                 if (remain <= 0) return null;
@@ -1049,6 +1132,7 @@ export function AccountReturnsPage() {
                         <span className="text-xs text-muted-strong">SL tối đa {remain}:</span>
                         <input
                           type="number"
+                          aria-label={`Số lượng đổi trả cho ${oi.product_name_snapshot}`}
                           min={1}
                           max={remain}
                           disabled={!state.checked}
@@ -1118,16 +1202,18 @@ export function AccountReviewsPage() {
   const toast = useToast();
   const [data, setData] = useState({ reviews: [], pendingItems: [] });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [drafts, setDrafts] = useState({});
   const [submittingId, setSubmittingId] = useState(null);
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await api.get('/reviews/mine');
       setData(res || { reviews: [], pendingItems: [] });
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message || 'Không thể tải danh sách đánh giá.');
     } finally {
       setLoading(false);
     }
@@ -1135,7 +1221,6 @@ export function AccountReviewsPage() {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const submitReview = async (orderItemId) => {
@@ -1177,6 +1262,7 @@ export function AccountReviewsPage() {
   };
 
   if (loading) return <LoadingSkeleton rows={4} />;
+  if (loadError) return <ErrorState message={loadError} onRetry={load} />;
 
   return (
     <div className="space-y-8">
@@ -1205,6 +1291,7 @@ export function AccountReviewsPage() {
                           key={star}
                           type="button"
                           aria-label={`Chọn ${star} sao`}
+                          aria-pressed={star === draft.rating}
                           onClick={() =>
                             setDrafts({ ...drafts, [item.order_item_id]: { ...draft, rating: star } })
                           }
@@ -1281,6 +1368,7 @@ export function AccountReviewsPage() {
                           key={star}
                           type="button"
                           aria-label={`Sửa ${star} sao`}
+                          aria-pressed={star === editDraft.rating}
                           onClick={() => setEditDraft({ ...editDraft, rating: star })}
                           className="p-1"
                         >
@@ -1333,6 +1421,7 @@ const SAVED_VOUCHER_REASON_LABELS = {
   VOUCHER_EXPIRED: 'Đã hết hạn / chưa mở',
   VOUCHER_LIMIT_EXCEEDED: 'Đã hết lượt toàn hệ thống',
   VOUCHER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt',
+  VOUCHER_PER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt',
 };
 
 function formatVoucherBenefit(v) {
@@ -1438,11 +1527,9 @@ export function AccountVouchersPage() {
               Lưu các mã ưu đãi để chọn nhanh từ danh sách khi thanh toán đơn hàng COD.
             </p>
           </div>
-          <Link to="/checkout">
-            <Button variant="secondary" size="sm">
-              Đi tới thanh toán
-            </Button>
-          </Link>
+          <ButtonLink to="/checkout" variant="secondary" size="sm">
+            Đi tới thanh toán
+          </ButtonLink>
         </div>
 
         <form onSubmit={handleSaveByCode} className="mt-5 flex flex-wrap gap-2.5">

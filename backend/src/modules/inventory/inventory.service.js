@@ -2,12 +2,10 @@ import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { formatPaginated } from '../../utils/pagination.js';
 import { toCostString } from '../../utils/money.js';
+import { escapeLike, generateDocCode } from '../../utils/sql.js';
 
 function genDocCode(prefix) {
-  const d = new Date();
-  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  const rnd = String(Math.floor(100000 + Math.random() * 900000));
-  return `${prefix}-${ymd}-${rnd}`;
+  return generateDocCode(prefix);
 }
 
 // ==================== SUPPLIERS ====================
@@ -91,9 +89,9 @@ function formatInventoryRow(r) {
 export async function listInventory({ search, lowStockOnly, page, limit, offset }) {
   const params = [];
   const conds = [];
-  if (search) {
-    params.push(`%${search.trim().toLowerCase()}%`);
-    conds.push(`(LOWER(sku) LIKE $${params.length} OR LOWER(product_name) LIKE $${params.length})`);
+  if (search && search.trim()) {
+    params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
+    conds.push(`(LOWER(sku) LIKE $${params.length} ESCAPE '\\' OR LOWER(product_name) LIKE $${params.length} ESCAPE '\\')`);
   }
   if (lowStockOnly) {
     conds.push(`is_low_stock = TRUE`);
@@ -118,8 +116,8 @@ export async function searchVariants({ search = '', limit = 50, includeCost = fa
   const params = [];
   let where = '';
   if (search && search.trim()) {
-    params.push(`%${search.trim().toLowerCase()}%`);
-    where = 'WHERE LOWER(sku) LIKE $1 OR LOWER(product_name) LIKE $1 OR LOWER(brand_name) LIKE $1';
+    params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
+    where = "WHERE LOWER(sku) LIKE $1 ESCAPE '\\' OR LOWER(product_name) LIKE $1 ESCAPE '\\' OR LOWER(brand_name) LIKE $1 ESCAPE '\\'";
   }
   params.push(safeLimit);
   const res = await pool.query(
@@ -209,7 +207,10 @@ export async function listMovements({ variantId, movementType, page, limit, offs
 // ==================== STOCK RECEIPTS (T09) ====================
 export async function listStockReceipts({ page, limit, offset, search, status }) {
   const params=[];const conditions=[];
-  if(search){params.push('%'+search.trim().toLowerCase()+'%');conditions.push(`LOWER(sr.receipt_code) LIKE $${params.length}`);}
+  if (search && search.trim()) {
+    params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
+    conditions.push(`LOWER(sr.receipt_code) LIKE $${params.length} ESCAPE '\\'`);
+  }
   if(status){params.push(status);conditions.push(`sr.status = $${params.length}`);}
   const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
   const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_receipts sr ${where}`,params);
@@ -291,6 +292,15 @@ export async function getStockReceiptDetail(receiptId) {
 
 export async function createStockReceipt(actorId, { supplierId, note = null, items }) {
   const receiptId = await withTransaction(async (client) => {
+    // M-07: Ensure supplier exists and is ACTIVE
+    const supRes = await client.query('SELECT status FROM suppliers WHERE supplier_id = $1', [supplierId]);
+    if (supRes.rowCount === 0) {
+      throw AppError.notFound('SUPPLIER_NOT_FOUND', 'Nhà cung cấp không tồn tại.');
+    }
+    if (supRes.rows[0].status !== 'ACTIVE') {
+      throw AppError.conflict('SUPPLIER_INACTIVE', 'Nhà cung cấp đã ngừng hoạt động, không thể tạo phiếu nhập.');
+    }
+
     const code = genDocCode('PN');
     const hRes = await client.query(
       `INSERT INTO stock_receipts (supplier_id, created_by, receipt_code, status, note)
@@ -319,6 +329,15 @@ export async function updateStockReceipt(receiptId, input) {
     if (cur.rows[0].status !== 'DRAFT') {
       throw AppError.conflict('RECEIPT_IMMUTABLE', 'Phiếu nhập kho đã chốt hoặc đã hủy không thể chỉnh sửa.');
     }
+    if (supplierId !== undefined) {
+      const supRes = await client.query('SELECT status FROM suppliers WHERE supplier_id = $1', [supplierId]);
+      if (supRes.rowCount === 0) {
+        throw AppError.notFound('SUPPLIER_NOT_FOUND', 'Nhà cung cấp không tồn tại.');
+      }
+      if (supRes.rows[0].status !== 'ACTIVE') {
+        throw AppError.conflict('SUPPLIER_INACTIVE', 'Nhà cung cấp đã ngừng hoạt động.');
+      }
+    }
     await client.query(
       `UPDATE stock_receipts
        SET supplier_id = COALESCE($1, supplier_id),
@@ -344,15 +363,19 @@ export async function postStockReceipt(receiptId, actorId) {
     async (client) => {
       await client.query('CALL sp_receive_stock($1, $2)', [receiptId, actorId]);
     },
-    { actorId, allowInventoryMutation: true }
+    { actorId }
   );
   return getStockReceiptDetail(receiptId);
 }
 
 // ==================== STOCK ISSUES (T10 — MANUAL_OUT) ====================
 export async function listStockIssues({ page, limit, offset, search, status }) {
-  const params=[];const conditions=[];
-  if(search){params.push('%'+search.trim().toLowerCase()+'%');conditions.push(`LOWER(si.issue_code) LIKE $${params.length}`);}
+  const params = [];
+  const conditions = [];
+  if (search && search.trim()) {
+    params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
+    conditions.push(`LOWER(si.issue_code) LIKE $${params.length} ESCAPE '\\'`);
+  }
   if(status){params.push(status);conditions.push(`si.status = $${params.length}`);}
   const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
   const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_issues si ${where}`,params);
@@ -446,15 +469,19 @@ export async function postStockIssue(issueId, actorId) {
     async (client) => {
       await client.query('CALL sp_issue_stock($1, $2)', [issueId, actorId]);
     },
-    { actorId, allowInventoryMutation: true }
+    { actorId }
   );
   return getStockIssueDetail(issueId);
 }
 
 // ==================== STOCK CHECKS (T10) ====================
 export async function listStockChecks({ page, limit, offset, search, status }) {
-  const params=[];const conditions=[];
-  if(search){params.push('%'+search.trim().toLowerCase()+'%');conditions.push(`LOWER(sc.check_code) LIKE $${params.length}`);}
+  const params = [];
+  const conditions = [];
+  if (search && search.trim()) {
+    params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
+    conditions.push(`LOWER(sc.check_code) LIKE $${params.length} ESCAPE '\\'`);
+  }
   if(status){params.push(status);conditions.push(`sc.status = $${params.length}`);}
   const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
   const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_checks sc ${where}`,params);
@@ -551,7 +578,7 @@ export async function approveStockCheck(checkId, actorId) {
     async (client) => {
       await client.query('CALL sp_adjust_inventory($1, $2)', [checkId, actorId]);
     },
-    { actorId, allowInventoryMutation: true }
+    { actorId }
   );
   return getStockCheckDetail(checkId);
 }

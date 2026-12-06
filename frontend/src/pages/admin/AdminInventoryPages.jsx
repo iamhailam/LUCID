@@ -49,10 +49,12 @@ export function AdminInventoryPage() {
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [thresholdDrafts, setThresholdDrafts] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       if (tab === 'stock') {
         const res = await api.get('/admin/inventory', {
@@ -66,11 +68,11 @@ export function AdminInventoryPage() {
         setPagination(res?.pagination || null);
       }
     } catch (err) {
-      toast.error(err.message);
+      setLoadError(err.message || 'Không thể tải dữ liệu tồn kho.');
     } finally {
       setLoading(false);
     }
-  }, [tab, search, lowStockOnly, page, toast]);
+  }, [tab, search, lowStockOnly, page]);
 
   useEffect(() => {
     load();
@@ -136,7 +138,12 @@ export function AdminInventoryPage() {
 
       {loading ? (
         <LoadingSkeleton rows={6} />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={load} />
       ) : tab === 'stock' ? (
+        items.length === 0 ? (
+          <EmptyState title="Không tìm thấy SKU phù hợp" />
+        ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
           <table className="w-full min-w-[840px] text-left text-xs">
             <thead className="border-b border-border bg-cream/60 uppercase">
@@ -188,6 +195,9 @@ export function AdminInventoryPage() {
             </tbody>
           </table>
         </div>
+        )
+      ) : movements.length === 0 ? (
+        <EmptyState title="Chưa có lịch sử biến động tồn kho" />
       ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
           <table className="w-full min-w-[820px] text-left text-xs">
@@ -216,7 +226,7 @@ export function AdminInventoryPage() {
                   <td className="px-4 py-3 text-right">
                     {m.balanceOnHandAfter} / {m.balanceReservedAfter}
                   </td>
-                  <td className="px-4 py-3 text-right">{formatVnd(m.unitCost)}</td>
+                  <td className="px-4 py-3 text-right">{m.unitCost != null ? formatVnd(m.unitCost) : '—'}</td>
                   <td className="px-4 py-3 text-muted-strong">{m.note || '—'}</td>
                 </tr>
               ))}
@@ -240,6 +250,7 @@ export function AdminStockReceiptsPage() {
   const [receipts, setReceipts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [skus, setSkus] = useState([]);
+  const [skuCache, setSkuCache] = useState(() => new Map());
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [postingId, setPostingId] = useState(null);
@@ -251,38 +262,72 @@ export function AdminStockReceiptsPage() {
   const [lines, setLines] = useState([{ variantId: '', quantity: 10, unitCost: '250000.0000' }]);
   const [saving, setSaving] = useState(false);
 
+  const mergeSkuCache = (list) => {
+    setSkuCache((prev) => {
+      const next = new Map(prev);
+      for (const s of list || []) next.set(String(s.variantId), s);
+      return next;
+    });
+  };
+
   const searchSkus = async (keyword) => {
     setSkuSearch(keyword);
     try {
       const res = await api.get('/admin/variants/search', { query: { q: keyword, limit: 80 } });
-      setSkus(res?.data || []);
+      const list = res?.data || [];
+      setSkus(list);
+      mergeSkuCache(list);
     } catch {
       // ignore transient search error
     }
   };
 
+  useEffect(() => {
+    Promise.all([
+      api.get('/admin/suppliers'),
+      api.get('/admin/variants/search', { query: { limit: 80 } }),
+    ])
+      .then(([sRes, invRes]) => {
+        const supList = (sRes?.data || []).filter((s) => s.status === 'ACTIVE');
+        const skuList = invRes?.data || [];
+        setSuppliers(supList);
+        setSkus(skuList);
+        mergeSkuCache(skuList);
+        if (supList[0]) setSupplierId((prev) => prev || String(supList[0].supplierId));
+        if (skuList[0]) {
+          setLines((prev) =>
+            prev.length === 1 && !prev[0].variantId
+              ? [{ variantId: String(skuList[0].variantId), quantity: 10, unitCost: '250000.0000' }]
+              : prev
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const load = async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [rRes, sRes, invRes] = await Promise.all([
-        api.get('/admin/stock-receipts', { query: { page,limit:20,status:statusFilter,search } }),
-        api.get('/admin/suppliers'),
-        api.get('/admin/variants/search', { query: { limit: 80 } }),
-      ]);
+      const rRes = await api.get('/admin/stock-receipts', { query: { page, limit: 20, status: statusFilter, search } });
       setReceipts(rRes?.data || []);
       setPagination(rRes?.pagination || null);
-      setSuppliers(sRes?.data || []);
-      setSkus(invRes?.data || []);
-      if (!supplierId && sRes?.data?.[0]) setSupplierId(String(sRes.data[0].supplierId));
-      if (!lines[0].variantId && invRes?.data?.[0]) {
-        setLines([{ variantId: String(invRes.data[0].variantId), quantity: 10, unitCost: '250000.0000' }]);
-      }
     } catch (err) {
       setLoadError(err.message);
     } finally {
       setLoading(false);
     }
+  };
+
+  const openCreateModal = () => {
+    setCreateOpen(true);
+    if (skuSearch) searchSkus('');
+  };
+
+  const closeCreateModal = () => {
+    if (saving) return;
+    setCreateOpen(false);
+    if (skuSearch) searchSkus('');
   };
 
   useEffect(() => {
@@ -306,6 +351,7 @@ export function AdminStockReceiptsPage() {
       toast.success('Đã tạo phiếu nhập kho ở trạng thái nháp.');
       setCreateOpen(false);
       setNote('');
+      if (skuSearch) searchSkus('');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -333,8 +379,8 @@ export function AdminStockReceiptsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <h1 className="font-serif text-3xl font-semibold text-ink">Phiếu nhập kho</h1>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
+        <Button size="sm" onClick={openCreateModal}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Tạo phiếu nhập kho
         </Button>
       </div>
@@ -374,11 +420,13 @@ export function AdminStockReceiptsPage() {
                   <td className="px-4 py-3 text-right">
                     {r.status === 'DRAFT' ? (
                       <Button size="xs" onClick={() => setConfirmPostId(r.receiptId)}>
-                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Chốt phiếu
                       </Button>
                     ) : (
-                      <span className="text-[11px] text-muted">Đã chốt</span>
+                      <span className="text-[11px] text-muted">
+                        {r.status === 'CANCELLED' ? 'Đã hủy' : 'Đã chốt'}
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -390,7 +438,7 @@ export function AdminStockReceiptsPage() {
 
       <Pagination pagination={pagination} onPageChange={setPage} />
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu nhập kho" size="lg">
+      <Modal open={createOpen} onClose={closeCreateModal} title="Tạo phiếu nhập kho" size="lg">
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Select label="Nhà cung cấp" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
@@ -417,74 +465,86 @@ export function AdminStockReceiptsPage() {
                   variant="subtle"
                   size="xs"
                   onClick={() =>
-                    setLines([...lines, { variantId: String(skus[0]?.variantId || ''), quantity: 5, unitCost: '200000.0000' }])
+                    setLines((prev) => [
+                      ...prev,
+                      { variantId: String(skus[0]?.variantId || ''), quantity: 5, unitCost: '200000.0000' },
+                    ])
                   }
                 >
                   + Thêm dòng
                 </Button>
               </div>
             </div>
-            {lines.map((line, idx) => (
-              <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-                <div className="sm:col-span-6">
-                  <Select
-                    aria-label="SKU"
-                    value={line.variantId}
-                    onChange={(e) => {
-                      const next = [...lines];
-                      next[idx].variantId = e.target.value;
-                      setLines(next);
-                    }}
-                  >
-                    {skus.map((s) => (
-                      <option key={s.variantId} value={s.variantId}>
-                        {s.sku} — {s.productName} ({s.colorName}/{s.sizeCode})
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="sm:col-span-2">
-                  <Input
-                    aria-label="Số lượng"
-                    type="number"
-                    min={1}
-                    value={line.quantity}
-                    onChange={(e) => {
-                      const next = [...lines];
-                      next[idx].quantity = e.target.value;
-                      setLines(next);
-                    }}
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <Input
-                    aria-label="Đơn giá nhập"
-                    value={line.unitCost}
-                    onChange={(e) => {
-                      const next = [...lines];
-                      next[idx].unitCost = e.target.value;
-                      setLines(next);
-                    }}
-                  />
-                </div>
-                <div className="sm:col-span-1 flex items-center justify-end">
-                  {lines.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setLines(lines.filter((_, i) => i !== idx))}
-                      aria-label="Xóa dòng"
-                      className="text-red-700"
+            {lines.map((line, idx) => {
+              const selectedCached = line.variantId ? skuCache.get(String(line.variantId)) : null;
+              const missingInCurrent =
+                line.variantId && !skus.some((s) => String(s.variantId) === String(line.variantId));
+              return (
+                <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                  <div className="sm:col-span-6">
+                    <Select
+                      aria-label={`SKU dòng ${idx + 1}`}
+                      value={line.variantId}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setLines((prev) => prev.map((row, i) => (i === idx ? { ...row, variantId: val } : row)));
+                      }}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
+                      {missingInCurrent && (
+                        <option value={line.variantId}>
+                          {selectedCached
+                            ? `${selectedCached.sku} — ${selectedCached.productName} (${selectedCached.colorName}/${selectedCached.sizeCode})`
+                            : `SKU #${line.variantId}`}
+                        </option>
+                      )}
+                      {skus.map((s) => (
+                        <option key={s.variantId} value={s.variantId}>
+                          {s.sku} — {s.productName} ({s.colorName}/{s.sizeCode})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Input
+                      aria-label={`Số lượng dòng ${idx + 1}`}
+                      type="number"
+                      min={1}
+                      value={line.quantity}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setLines((prev) => prev.map((row, i) => (i === idx ? { ...row, quantity: val } : row)));
+                      }}
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Input
+                      aria-label={`Đơn giá nhập dòng ${idx + 1}`}
+                      value={line.unitCost}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setLines((prev) => prev.map((row, i) => (i === idx ? { ...row, unitCost: val } : row)));
+                      }}
+                    />
+                  </div>
+                  <div className="sm:col-span-1 flex items-center justify-end">
+                    {lines.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label="Xóa dòng"
+                        className="text-red-700"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+            <Button variant="secondary" disabled={saving} onClick={closeCreateModal}>
               Hủy
             </Button>
             <Button type="submit" loading={saving}>
@@ -524,6 +584,7 @@ export function AdminStockIssuesPage() {
   const [variantId, setVariantId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [saving, setSaving] = useState(false);
+  const [postingId, setPostingId] = useState(null);
   const [confirmPostId, setConfirmPostId] = useState(null);
 
   const searchSkus = async (keyword) => {
@@ -538,23 +599,40 @@ export function AdminStockIssuesPage() {
     }
   };
 
+  useEffect(() => {
+    api
+      .get('/admin/variants/search', { query: { limit: 80 } })
+      .then((invRes) => {
+        const list = invRes?.data || [];
+        setSkus(list);
+        if (list[0]) setVariantId((prev) => prev || String(list[0].variantId));
+      })
+      .catch(() => {});
+  }, []);
+
   const load = async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [iRes, invRes] = await Promise.all([
-        api.get('/admin/stock-issues', { query: { page,limit:20,status:statusFilter,search } }),
-        api.get('/admin/variants/search', { query: { limit: 80 } }),
-      ]);
+      const iRes = await api.get('/admin/stock-issues', { query: { page, limit: 20, status: statusFilter, search } });
       setIssues(iRes?.data || []);
       setPagination(iRes?.pagination || null);
-      setSkus(invRes?.data || []);
-      if (!variantId && invRes?.data?.[0]) setVariantId(String(invRes.data[0].variantId));
     } catch (err) {
       setLoadError(err.message);
     } finally {
       setLoading(false);
     }
+  };
+
+  const openIssueModal = () => {
+    setCreateOpen(true);
+    if (skuSearch) searchSkus('');
+  };
+
+  const closeIssueModal = () => {
+    if (saving) return;
+    setCreateOpen(false);
+    if (skuSearch) searchSkus('');
   };
 
   useEffect(() => {
@@ -573,6 +651,7 @@ export function AdminStockIssuesPage() {
       toast.success('Đã tạo phiếu xuất kho ở trạng thái nháp.');
       setCreateOpen(false);
       setReason('');
+      if (skuSearch) searchSkus('');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -582,6 +661,8 @@ export function AdminStockIssuesPage() {
   };
 
   const handlePost = async () => {
+    if (!confirmPostId) return;
+    setPostingId(confirmPostId);
     try {
       await api.post(`/admin/stock-issues/${confirmPostId}/post`, {});
       toast.success('Đã chốt phiếu xuất kho.');
@@ -589,6 +670,8 @@ export function AdminStockIssuesPage() {
       await load();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setPostingId(null);
     }
   };
 
@@ -596,8 +679,8 @@ export function AdminStockIssuesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <h1 className="font-serif text-3xl font-semibold text-ink">Phiếu xuất kho</h1>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
+        <Button size="sm" onClick={openIssueModal}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Tạo phiếu xuất ngoài đơn
         </Button>
       </div>
@@ -609,6 +692,8 @@ export function AdminStockIssuesPage() {
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
         <LoadingSkeleton rows={4} />
+      ) : issues.length === 0 ? (
+        <EmptyState title="Chưa có phiếu xuất kho nào" />
       ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
           <table className="w-full min-w-[700px] text-left text-xs">
@@ -648,7 +733,7 @@ export function AdminStockIssuesPage() {
 
       <Pagination pagination={pagination} onPageChange={setPage} />
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu xuất kho ngoài đơn">
+      <Modal open={createOpen} onClose={closeIssueModal} title="Tạo phiếu xuất kho ngoài đơn">
         <form onSubmit={handleCreate} className="space-y-4">
           <Input
             label="Tìm nhanh SKU / Sản phẩm (765 SKU)"
@@ -672,7 +757,7 @@ export function AdminStockIssuesPage() {
             onChange={(e) => setReason(e.target.value)}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+            <Button variant="secondary" disabled={saving} onClick={closeIssueModal}>
               Hủy
             </Button>
             <Button type="submit" loading={saving}>
@@ -689,6 +774,7 @@ export function AdminStockIssuesPage() {
         title="Xác nhận chốt phiếu xuất kho"
         description="Xuất kho ngoài đơn chỉ trừ tồn khả dụng và không ảnh hưởng số lượng đang giữ cho đơn hàng."
         confirmLabel="Chốt xuất kho"
+        loading={Boolean(postingId)}
       />
     </div>
   );
@@ -711,6 +797,7 @@ export function AdminStockChecksPage() {
   const [variantId, setVariantId] = useState('');
   const [countedQty, setCountedQty] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [approvingId, setApprovingId] = useState(null);
   const [confirmApproveId, setConfirmApproveId] = useState(null);
 
   const searchSkus = async (keyword) => {
@@ -728,26 +815,46 @@ export function AdminStockChecksPage() {
     }
   };
 
+  useEffect(() => {
+    api
+      .get('/admin/variants/search', { query: { limit: 80 } })
+      .then((invRes) => {
+        const list = invRes?.data || [];
+        setSkus(list);
+        if (list[0]) {
+          setVariantId((prev) => {
+            if (prev) return prev;
+            setCountedQty(list[0].quantityOnHand);
+            return String(list[0].variantId);
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const load = async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [cRes, invRes] = await Promise.all([
-        api.get('/admin/stock-checks', { query: { page,limit:20,status:statusFilter,search } }),
-        api.get('/admin/variants/search', { query: { limit: 80 } }),
-      ]);
+      const cRes = await api.get('/admin/stock-checks', { query: { page, limit: 20, status: statusFilter, search } });
       setChecks(cRes?.data || []);
       setPagination(cRes?.pagination || null);
-      setSkus(invRes?.data || []);
-      if (!variantId && invRes?.data?.[0]) {
-        setVariantId(String(invRes.data[0].variantId));
-        setCountedQty(invRes.data[0].quantityOnHand);
-      }
     } catch (err) {
       setLoadError(err.message);
     } finally {
       setLoading(false);
     }
+  };
+
+  const openCheckModal = () => {
+    setCreateOpen(true);
+    if (skuSearch) searchSkus('');
+  };
+
+  const closeCheckModal = () => {
+    if (saving) return;
+    setCreateOpen(false);
+    if (skuSearch) searchSkus('');
   };
 
   useEffect(() => {
@@ -766,6 +873,7 @@ export function AdminStockChecksPage() {
       toast.success('Đã tạo phiếu kiểm kê ở trạng thái nháp.');
       setCreateOpen(false);
       setReason('');
+      if (skuSearch) searchSkus('');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -775,6 +883,8 @@ export function AdminStockChecksPage() {
   };
 
   const handleApprove = async () => {
+    if (!confirmApproveId) return;
+    setApprovingId(confirmApproveId);
     try {
       await api.post(`/admin/stock-checks/${confirmApproveId}/approve`, {});
       toast.success('Đã duyệt phiếu kiểm kê và điều chỉnh tồn kho an toàn.');
@@ -782,6 +892,8 @@ export function AdminStockChecksPage() {
       await load();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setApprovingId(null);
     }
   };
 
@@ -789,8 +901,8 @@ export function AdminStockChecksPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <h1 className="font-serif text-3xl font-semibold text-ink">Kiểm kê &amp; Điều chỉnh tồn kho</h1>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
+        <Button size="sm" onClick={openCheckModal}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Tạo phiếu kiểm kê
         </Button>
       </div>
@@ -802,6 +914,8 @@ export function AdminStockChecksPage() {
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
         <LoadingSkeleton rows={4} />
+      ) : checks.length === 0 ? (
+        <EmptyState title="Chưa có phiếu kiểm kê kho nào" />
       ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
           <table className="w-full min-w-[680px] text-left text-xs">
@@ -839,7 +953,7 @@ export function AdminStockChecksPage() {
 
       <Pagination pagination={pagination} onPageChange={setPage} />
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo phiếu kiểm kê kho">
+      <Modal open={createOpen} onClose={closeCheckModal} title="Tạo phiếu kiểm kê kho">
         <form onSubmit={handleCreate} className="space-y-4">
           <Input
             label="Tìm nhanh SKU / Sản phẩm (765 SKU)"
@@ -878,7 +992,7 @@ export function AdminStockChecksPage() {
             onChange={(e) => setReason(e.target.value)}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+            <Button variant="secondary" disabled={saving} onClick={closeCheckModal}>
               Hủy
             </Button>
             <Button type="submit" loading={saving}>
@@ -895,6 +1009,7 @@ export function AdminStockChecksPage() {
         title="Xác nhận duyệt kiểm kê tồn kho"
         description="Hệ thống tự động đối chiếu tồn kho mới nhất và không cho phép điều chỉnh thấp hơn số lượng đang giữ cho đơn hàng."
         confirmLabel="Duyệt kiểm kê"
+        loading={Boolean(approvingId)}
       />
     </div>
   );

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { ROLE_LABELS } from '../utils/format.js';
+import { Drawer } from '../components/ui/UIKit.jsx';
 
 const ADMIN_NAV_GROUPS = [
   {
@@ -188,22 +189,23 @@ export function AdminLayout() {
       </aside>
 
       {/* Mobile Sidebar Drawer */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
-          <div className="relative flex w-64 max-w-[85vw] flex-col">
-            <SidebarContent groups={visibleGroups} onNavigate={() => setSidebarOpen(false)} />
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(false)}
-              aria-label="Đóng menu quản trị"
-              className="absolute top-3.5 right-3 flex h-9 w-9 items-center justify-center text-cream"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
+      <Drawer
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        className="w-64 max-w-[85vw] bg-ink text-cream lg:hidden"
+      >
+        <div className="relative h-full">
+          <SidebarContent groups={visibleGroups} onNavigate={() => setSidebarOpen(false)} />
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Đóng menu quản trị"
+            className="absolute top-3.5 right-3 flex h-9 w-9 items-center justify-center text-cream"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
-      )}
+      </Drawer>
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -237,9 +239,10 @@ export function AdminLayout() {
             <button
               type="button"
               onClick={handleLogout}
+              aria-label="Đăng xuất"
               className="inline-flex min-h-[38px] items-center gap-1.5 border border-border px-3 text-xs font-medium text-ink hover:border-ink"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Đăng xuất</span>
             </button>
           </div>

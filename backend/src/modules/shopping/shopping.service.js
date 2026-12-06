@@ -10,8 +10,9 @@ export async function listWishlist(userId) {
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS primary_image_url
      FROM wishlists w
      JOIN products p ON p.product_id = w.product_id
+     JOIN categories c ON c.category_id = p.category_id
      JOIN brands b ON b.brand_id = p.brand_id
-     WHERE w.user_id = $1 AND p.status = 'ACTIVE'
+     WHERE w.user_id = $1 AND p.status = 'ACTIVE' AND c.status = 'ACTIVE' AND b.status = 'ACTIVE'
      ORDER BY w.created_at DESC`,
     [userId]
   );
@@ -28,7 +29,14 @@ export async function listWishlist(userId) {
 }
 
 export async function addWishlist(userId, productId) {
-  const pRes = await pool.query(`SELECT 1 FROM products WHERE product_id = $1 AND status = 'ACTIVE'`, [productId]);
+  const pRes = await pool.query(
+    `SELECT 1
+     FROM products p
+     JOIN categories c ON c.category_id = p.category_id
+     JOIN brands b ON b.brand_id = p.brand_id
+     WHERE p.product_id = $1 AND p.status = 'ACTIVE' AND c.status = 'ACTIVE' AND b.status = 'ACTIVE'`,
+    [productId]
+  );
   if (pRes.rowCount === 0) throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
   await pool.query(
     `INSERT INTO wishlists (user_id, product_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
@@ -44,17 +52,18 @@ export async function removeWishlist(userId, productId) {
 // ==================== ACTIVE CART ====================
 async function ensureActiveCartId(client, userId) {
   const lockActiveCart = "SELECT cart_id FROM carts WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE";
-  const ex = await client.query(lockActiveCart, [userId]);
-  if (ex.rowCount > 0) return ex.rows[0].cart_id;
-  const ins = await client.query(
-    `INSERT INTO carts (user_id, status) VALUES ($1, 'ACTIVE')
-     ON CONFLICT (user_id) WHERE status = 'ACTIVE' DO NOTHING
-     RETURNING cart_id`,
-    [userId]
-  );
-  if (ins.rowCount > 0) return ins.rows[0].cart_id;
-  const concurrent = await client.query(lockActiveCart, [userId]);
-  return concurrent.rows[0].cart_id;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const ex = await client.query(lockActiveCart, [userId]);
+    if (ex.rowCount > 0) return ex.rows[0].cart_id;
+    const ins = await client.query(
+      `INSERT INTO carts (user_id, status) VALUES ($1, 'ACTIVE')
+       ON CONFLICT (user_id) WHERE status = 'ACTIVE' DO NOTHING
+       RETURNING cart_id`,
+      [userId]
+    );
+    if (ins.rowCount > 0) return ins.rows[0].cart_id;
+  }
+  throw AppError.conflict('CART_CONCURRENT_UPDATE', 'Giỏ hàng đang được cập nhật đồng thời. Vui lòng thử lại.');
 }
 
 export async function getCart(userId) {
@@ -62,6 +71,7 @@ export async function getCart(userId) {
     `SELECT ci.cart_item_id, ci.variant_id, ci.quantity,
             pv.sku, pv.selling_price, pv.status AS variant_status,
             p.product_id, p.name AS product_name, p.slug, p.status AS product_status,
+            cat.status AS category_status, b.status AS brand_status,
             co.name AS color_name, sz.size_code,
             inv.quantity_available,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS image_url
@@ -69,6 +79,8 @@ export async function getCart(userId) {
      JOIN cart_items ci ON ci.cart_id = c.cart_id
      JOIN product_variants pv ON pv.variant_id = ci.variant_id
      JOIN products p ON p.product_id = pv.product_id
+     JOIN categories cat ON cat.category_id = p.category_id
+     JOIN brands b ON b.brand_id = p.brand_id
      JOIN colors co ON co.color_id = pv.color_id
      JOIN sizes sz ON sz.size_id = pv.size_id
      JOIN inventory inv ON inv.variant_id = pv.variant_id
@@ -90,7 +102,11 @@ export async function getCart(userId) {
       quantity: r.quantity,
       availableQuantity: r.quantity_available,
       imageUrl: r.image_url,
-      isActive: r.product_status === 'ACTIVE' && r.variant_status === 'ACTIVE',
+      isActive:
+        r.product_status === 'ACTIVE' &&
+        r.variant_status === 'ACTIVE' &&
+        r.category_status === 'ACTIVE' &&
+        r.brand_status === 'ACTIVE',
     })),
   };
 }
@@ -98,14 +114,24 @@ export async function getCart(userId) {
 export async function addCartItem(userId, { variantId, quantity }) {
   await withTransaction(async (client) => {
     const vRes = await client.query(
-      `SELECT pv.variant_id, pv.status AS v_status, p.status AS p_status, inv.quantity_available
+      `SELECT pv.variant_id, pv.status AS v_status, p.status AS p_status,
+              cat.status AS c_status, b.status AS b_status, inv.quantity_available
        FROM product_variants pv
        JOIN products p ON p.product_id = pv.product_id
+       JOIN categories cat ON cat.category_id = p.category_id
+       JOIN brands b ON b.brand_id = p.brand_id
        JOIN inventory inv ON inv.variant_id = pv.variant_id
        WHERE pv.variant_id = $1`,
       [variantId]
     );
-    if (vRes.rowCount === 0 || vRes.rows[0].v_status !== 'ACTIVE' || vRes.rows[0].p_status !== 'ACTIVE') {
+    const v = vRes.rows[0];
+    if (
+      !v ||
+      v.v_status !== 'ACTIVE' ||
+      v.p_status !== 'ACTIVE' ||
+      v.c_status !== 'ACTIVE' ||
+      v.b_status !== 'ACTIVE'
+    ) {
       throw AppError.notFound('VARIANT_NOT_AVAILABLE', 'Biến thể sản phẩm không tồn tại hoặc đã ngừng bán.');
     }
 
@@ -115,10 +141,10 @@ export async function addCartItem(userId, { variantId, quantity }) {
       [cartId, variantId]
     );
     const newQty = (existing.rows[0]?.quantity || 0) + quantity;
-    if (newQty > vRes.rows[0].quantity_available) {
+    if (newQty > v.quantity_available) {
       throw AppError.conflict(
         'INSUFFICIENT_STOCK',
-        `Số lượng yêu cầu (${newQty}) vượt quá tồn khả dụng (${vRes.rows[0].quantity_available}).`
+        `Số lượng yêu cầu (${newQty}) vượt quá tồn khả dụng (${v.quantity_available}).`
       );
     }
 
@@ -141,19 +167,36 @@ export async function addCartItem(userId, { variantId, quantity }) {
 export async function updateCartItem(userId, cartItemId, { quantity }) {
   await withTransaction(async (client) => {
     const ciRes = await client.query(
-      `SELECT ci.cart_item_id, c.user_id, inv.quantity_available
+      `SELECT ci.cart_item_id, c.user_id, c.status AS cart_status,
+              pv.status AS v_status, p.status AS p_status, cat.status AS c_status, b.status AS b_status,
+              inv.quantity_available
        FROM cart_items ci
        JOIN carts c ON c.cart_id = ci.cart_id
+       JOIN product_variants pv ON pv.variant_id = ci.variant_id
+       JOIN products p ON p.product_id = pv.product_id
+       JOIN categories cat ON cat.category_id = p.category_id
+       JOIN brands b ON b.brand_id = p.brand_id
        JOIN inventory inv ON inv.variant_id = ci.variant_id
        WHERE ci.cart_item_id = $1 FOR UPDATE OF ci`,
       [cartItemId]
     );
-    if (ciRes.rowCount === 0) throw AppError.notFound('CART_ITEM_NOT_FOUND', 'Dòng giỏ hàng không tồn tại.');
-    if (ciRes.rows[0].user_id !== userId) throw AppError.forbidden();
-    if (quantity > ciRes.rows[0].quantity_available) {
+    if (ciRes.rowCount === 0 || ciRes.rows[0].cart_status !== 'ACTIVE') {
+      throw AppError.notFound('CART_ITEM_NOT_FOUND', 'Dòng giỏ hàng không tồn tại.');
+    }
+    const row = ciRes.rows[0];
+    if (row.user_id !== userId) throw AppError.forbidden();
+    if (
+      row.v_status !== 'ACTIVE' ||
+      row.p_status !== 'ACTIVE' ||
+      row.c_status !== 'ACTIVE' ||
+      row.b_status !== 'ACTIVE'
+    ) {
+      throw AppError.conflict('PRODUCT_INACTIVE', 'Sản phẩm trong giỏ hàng hiện đã ngừng kinh doanh.');
+    }
+    if (quantity > row.quantity_available) {
       throw AppError.conflict(
         'INSUFFICIENT_STOCK',
-        `Chỉ còn ${ciRes.rows[0].quantity_available} sản phẩm khả dụng.`
+        `Chỉ còn ${row.quantity_available} sản phẩm khả dụng.`
       );
     }
     await client.query('UPDATE cart_items SET quantity = $1 WHERE cart_item_id = $2', [quantity, cartItemId]);
@@ -164,7 +207,7 @@ export async function updateCartItem(userId, cartItemId, { quantity }) {
 export async function deleteCartItem(userId, cartItemId) {
   const res = await pool.query(
     `DELETE FROM cart_items ci USING carts c
-     WHERE ci.cart_id = c.cart_id AND ci.cart_item_id = $1 AND c.user_id = $2
+     WHERE ci.cart_id = c.cart_id AND ci.cart_item_id = $1 AND c.user_id = $2 AND c.status = 'ACTIVE'
      RETURNING ci.cart_item_id`,
     [cartItemId, userId]
   );
@@ -184,7 +227,16 @@ export async function clearCart(userId) {
 }
 
 // ==================== CHECKOUT PREVIEW (READ-ONLY) ====================
-export async function previewCheckout(userId, { voucherCode = null }) {
+export async function previewCheckout(userId, { addressId = null, voucherCode = null }) {
+  if (addressId) {
+    const addrRes = await pool.query(
+      'SELECT address_id FROM addresses WHERE address_id = $1 AND user_id = $2',
+      [addressId, userId]
+    );
+    if (addrRes.rowCount === 0) {
+      throw AppError.notFound('ADDRESS_NOT_FOUND', 'Địa chỉ giao hàng không tồn tại.');
+    }
+  }
   const result = await calculateCartPricing(pool, { userId, voucherCode });
   const publicPreview = { ...result };
   delete publicPreview._meta;

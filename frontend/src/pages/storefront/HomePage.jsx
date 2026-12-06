@@ -5,7 +5,7 @@ import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { Button, ErrorState, ProductCard, ProductGridSkeleton } from '../../components/ui/UIKit.jsx';
+import { ButtonLink, ErrorState, ProductCard, ProductGridSkeleton } from '../../components/ui/UIKit.jsx';
 import { formatVnd } from '../../utils/format.js';
 import { handleOptimizedImageError, optimizeImageUrl } from '../../utils/imageUrl.js';
 
@@ -126,6 +126,9 @@ function BrandBannerSlider() {
 
   useEffect(() => {
     if (paused) return undefined;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      return undefined;
+    }
     const timer = window.setInterval(() => {
       setActiveIndex((idx) => (idx + 1) % total);
     }, 5500);
@@ -197,20 +200,17 @@ function BrandBannerSlider() {
         </p>
 
         <div className="mt-7 flex flex-wrap justify-center gap-3">
-          <Link to={current.primaryCta.to}>
-            <Button variant="bronze" size="lg">
-              {current.primaryCta.label}
-            </Button>
-          </Link>
-          <Link to={current.secondaryCta.to}>
-            <Button
-              variant="secondary"
-              size="lg"
-              className="border-canvas/70 bg-black/30 text-canvas hover:bg-canvas hover:text-ink"
-            >
-              {current.secondaryCta.label}
-            </Button>
-          </Link>
+          <ButtonLink to={current.primaryCta.to} variant="bronze" size="lg">
+            {current.primaryCta.label}
+          </ButtonLink>
+          <ButtonLink
+            to={current.secondaryCta.to}
+            variant="secondary"
+            size="lg"
+            className="border-canvas/70 bg-black/30 text-canvas hover:bg-canvas hover:text-ink"
+          >
+            {current.secondaryCta.label}
+          </ButtonLink>
         </div>
 
         {/* Brand Pills & Counter */}
@@ -279,7 +279,7 @@ export function HomePage() {
         'tui-xach',
         'giay-dep',
         'ao-khoac',
-        'vay-dam',
+        'vay-va-dam',
         'ao-thun',
         'ao-so-mi',
         'phu-kien',
@@ -462,20 +462,20 @@ export function HomePage() {
                 </p>
                 <h2 className="mt-1 font-serif text-3xl font-semibold text-canvas">Flash Sale Giới Hạn</h2>
               </div>
-              <Link to="/flash-sale">
-                <Button variant="bronze" size="sm">
-                  Xem tất cả suất ưu đãi
-                </Button>
-              </Link>
+              <ButtonLink to="/flash-sale" variant="bronze" size="sm">
+                Xem tất cả suất ưu đãi
+              </ButtonLink>
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {flashSales.slice(0, 4).map((fs) => {
                 const orig = Number(fs.sellingPrice || fs.selling_price || 0);
-                const disc =
-                  (fs.discountType || fs.discount_type) === 'PERCENT'
-                    ? Math.round(orig * (1 - Number(fs.discountValue || fs.discount_value) / 100))
-                    : Math.max(0, orig - Number(fs.discountValue || fs.discount_value));
+                const dType = fs.discountType || fs.discount_type;
+                const dVal = Number(fs.discountValue || fs.discount_value || 0);
+                const maxCap = fs.maxDiscount ?? fs.max_discount;
+                let discountAmt = dType === 'PERCENT' ? Math.round((orig * dVal) / 100) : Math.round(dVal);
+                if (maxCap != null) discountAmt = Math.min(discountAmt, Math.round(Number(maxCap)));
+                const disc = Math.max(0, orig - Math.max(0, discountAmt));
                 return (
                   <Link
                     key={`${fs.promotionId}-${fs.productId || fs.variantId}`}

@@ -63,6 +63,7 @@ async function uploadToCloudinary(buffer, detected) {
   const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
     method: 'POST',
     body: form,
+    signal: AbortSignal.timeout(15000),
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload?.secure_url) {
@@ -134,6 +135,7 @@ async function uploadToSupabaseStorage(buffer, detected) {
       'x-upsert': 'true',
     },
     body: buffer,
+    signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) {
     throw new AppError(502, 'STORAGE_UPLOAD_FAILED', 'Tải ảnh lên Supabase Storage thất bại.');
@@ -155,29 +157,35 @@ export async function readUploadedImage(key) {
         Authorization: `Bearer ${serviceKey}`,
         apikey: serviceKey,
       },
+      signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) return null;
     const buffer = Buffer.from(await response.arrayBuffer());
     const detected = detectImageType(buffer);
+    if (!detected) return null;
     return {
       buffer,
-      mime: response.headers.get('content-type') || detected?.mime || 'application/octet-stream',
+      mime: detected.mime,
     };
   }
   if (env.storage.driver === 'netlify-blobs') {
     const store = await getNetlifyBlobStore();
     const entry = await store.getWithMetadata(key, { type: 'arrayBuffer' });
     if (entry === null) return null;
+    const buffer = Buffer.from(entry.data);
+    const detected = detectImageType(buffer);
+    if (!detected) return null;
     return {
-      buffer: Buffer.from(entry.data),
-      mime: entry.metadata?.contentType || 'application/octet-stream',
+      buffer,
+      mime: detected.mime,
     };
   }
   const fullPath = path.join(env.storage.uploadDir, path.basename(key));
   try {
     const buffer = await fs.readFile(fullPath);
     const detected = detectImageType(buffer);
-    return { buffer, mime: detected?.mime || 'application/octet-stream' };
+    if (!detected) return null;
+    return { buffer, mime: detected.mime };
   } catch {
     return null;
   }
@@ -247,9 +255,55 @@ export async function saveProductImage(file) {
 
 export async function removeLocalImageIfOwned(imageUrl) {
   if (!imageUrl) return;
-  if (env.storage.driver === 'vercel-blob' && imageUrl.includes('.blob.vercel-storage.com/')) {
-    const { del } = await import('@vercel/blob');
-    await del(imageUrl).catch(() => {});
+  if (env.storage.driver === 'vercel-blob') {
+    try {
+      const parsed = new URL(imageUrl);
+      if (parsed.protocol === 'https:' && parsed.hostname.endsWith('.blob.vercel-storage.com')) {
+        const { del } = await import('@vercel/blob');
+        await del(imageUrl).catch(() => {});
+      }
+    } catch {
+      // Ignore non-URL local/relative references
+    }
+    return;
+  }
+  if (env.storage.driver === 'cloudinary') {
+    try {
+      const parsed = new URL(imageUrl);
+      const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+      const apiKey = process.env.CLOUDINARY_API_KEY;
+      const apiSecret = process.env.CLOUDINARY_API_SECRET;
+      if (
+        cloudName &&
+        apiKey &&
+        apiSecret &&
+        parsed.protocol === 'https:' &&
+        parsed.hostname === 'res.cloudinary.com' &&
+        parsed.pathname.startsWith(`/${cloudName}/image/upload/`)
+      ) {
+        const match = parsed.pathname.match(/\/image\/upload\/(?:v\d+\/)?(.+)\.[a-z0-9]+$/i);
+        if (match && match[1]) {
+          const publicId = match[1];
+          const timestamp = Math.floor(Date.now() / 1000);
+          const signature = crypto
+            .createHash('sha1')
+            .update(`public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
+            .digest('hex');
+          const form = new FormData();
+          form.append('public_id', publicId);
+          form.append('timestamp', String(timestamp));
+          form.append('api_key', apiKey);
+          form.append('signature', signature);
+          await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/destroy`, {
+            method: 'POST',
+            body: form,
+            signal: AbortSignal.timeout(15000),
+          }).catch(() => {});
+        }
+      }
+    } catch {
+      // Ignore malformed URLs during cleanup
+    }
     return;
   }
   if (env.storage.driver === 'supabase' && imageUrl.startsWith('/api/v1/uploads/')) {
@@ -262,6 +316,7 @@ export async function removeLocalImageIfOwned(imageUrl) {
           Authorization: `Bearer ${serviceKey}`,
           apikey: serviceKey,
         },
+        signal: AbortSignal.timeout(15000),
       }).catch(() => {});
     }
     return;

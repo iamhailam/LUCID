@@ -1,7 +1,7 @@
 # ERD.md — LUCID | Thiết Kế ERD Vật Lý (39 Bảng), Index, Locking & Ma Trận SQL
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Đồng bộ `T40` theo schema PostgreSQL thực tế: **39 bảng**, **11 migrations `001–011`**, **10 views**, **15 functions** [8 hàm nghiệp vụ + 7 trigger functions], **8 procedures**, **25 triggers**, **98 indexes**, **258 constraints**).
-> **Nguồn sự thật**: [SRS.md](SRS.md) §6–§8, [DECISIONS.md](DECISIONS.md) (`DEC-01..DEC-26`), [state-machines.md](state-machines.md), [ACCESS_MATRIX.md](ACCESS_MATRIX.md).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (Đồng bộ sau `013_audit_remediation.sql` theo schema PostgreSQL thực tế: **39 bảng**, **13 migrations `001–013`**, **10 views** [`security_invoker = true`], **22 functions** [9 hàm nghiệp vụ + 13 trigger functions, đều gắn `SET search_path = public, pg_temp`], **9 procedures**, **31 triggers**, **108 indexes**, **259 constraints**).
+> **Nguồn sự thật**: [SRS.md](SRS.md) §6–§8, [DECISIONS.md](DECISIONS.md) (`DEC-01..DEC-28`), [state-machines.md](state-machines.md), [ACCESS_MATRIX.md](ACCESS_MATRIX.md).
 > **Tài liệu đi kèm**: [DATA_DICTIONARY.md](DATA_DICTIONARY.md) · [NORMALIZATION.md](NORMALIZATION.md) · [openapi.yaml](openapi.yaml) · [database/README.md](../database/README.md).
 
 ---
@@ -15,7 +15,7 @@
     1. `#37 schema_migrations` *(Bảng kỹ thuật — quản lý bởi `backend/src/db/migrate.js`)*: Theo dõi phiên bản & checksum SHA-256 để chạy migration idempotent.
     2. `#38 return_status_history` *(Bảng lịch sử đổi trả — `004_returns_refunds_reviews_and_stock_docs.sql`, duyệt tại Gate 2)*: Lưu lịch sử mọi bước chuyển trạng thái đổi trả (`REQUESTED → APPROVED/REJECTED → RECEIVED → INSPECTED → RESOLVED`), tương xứng `order_status_history` theo gợi ý SRS §7.3.
     3. `#39 user_saved_vouchers` *(Ví voucher đã lưu của khách hàng — `010_user_saved_vouchers.sql`)*: Lưu danh sách voucher khách hàng đã lưu (`PRIMARY KEY (user_id, voucher_id)`, `saved_at`) để chọn trực tiếp từ combobox khi thanh toán.
-- **Số liệu kiểm chứng thực tế trên PostgreSQL (`T38`)**: **39 bảng**, **10 views**, **15 functions** (`8` domain + `7` trigger functions), **8 procedures**, **25 triggers** (`6` nhóm nghiệp vụ/audit + `19` timestamp `trg_update_timestamp`), **98 indexes** (bao gồm `uq_product_images_one_primary` từ `011_product_image_primary.sql`), **258 constraints** (`39 PK / 80 FK / 27 UNIQUE / 112 CHECK`), **11 migration files (`001–011`)**.
+- **Số liệu kiểm chứng thực tế trên PostgreSQL (`013_audit_remediation.sql` — `2026-12-06`)**: **39 bảng**, **10 views** (`security_invoker = true`), **22 functions** (`9` domain + `13` trigger functions, tất cả có `SET search_path = public, pg_temp`), **9 procedures** (bổ sung `sp_reconcile_failed_delivery`), **31 triggers** (`6` nhóm nghiệp vụ/audit + `6` trigger bất biến chứng từ kho đã chốt + `19` timestamp `trg_update_timestamp`), **108 indexes** (gồm `uq_product_images_one_primary`, `uq_stock_issue_items_issue_order_item`, `uq_refunds_return_payment_normal`, `uq_refunds_cancelled_replacement_payment` và 8 FK hot-path indexes), **259 constraints** (`39 PK / 81 FK / 26 UNIQUE / 113 CHECK`), **13 migration files (`001–013`)**.
 - **Bổ sung cột thiết yếu trong 36 bảng nền** (chi tiết từng cột tại [DATA_DICTIONARY.md](DATA_DICTIONARY.md)):
   - `users.token_version` (`DEC-20`: thu hồi JWT tức thì khi khóa/đổi mật khẩu/đổi vai trò).
   - `stock_movements` bổ sung 5 FK nguồn cụ thể nullable (`receipt_id`, `issue_id`, `check_id`, `order_id`, `return_id`) + `CHECK` khớp `source_type` (SRS §7.3).
@@ -598,7 +598,8 @@ erDiagram
 
   refunds {
     BIGINT refund_id PK
-    BIGINT return_id UK,FK
+    BIGINT return_id FK
+    BIGINT cancelled_replacement_order_id FK
     BIGINT payment_id FK
     NUMERIC merchandise_amount
     NUMERIC shipping_amount
@@ -639,7 +640,7 @@ erDiagram
   returns ||--|{ return_items : "contains"
   order_items ||--o{ return_items : "returned_line"
   product_variants |o--o{ return_items : "exchange_target"
-  returns |o--o| refunds : "refunded_by"
+  returns |o--o{ refunds : "refunded_by_chain"
   payments ||--o{ refunds : "refunded_from"
   users ||--o{ refunds : "processed_by"
   order_items |o--o| reviews : "reviewed_once"
@@ -752,7 +753,8 @@ Mọi Service/Procedure có khóa từ 2 bản ghi trở lên **bắt buộc** t
 | `sp_cancel_order` | `orderService.cancelOrder` (`T14`) | Kiểm trạng thái cho phép (`PENDING`/`CONFIRMED`/`PACKING` chưa xuất hoặc `DELIVERY_FAILED` đã `return_reconciled_at`), giải phóng `reserved` (nếu chưa xuất), giải phóng `promotion_usages` (`APPLIED → RELEASED`) & hoàn quota, hủy `payments`, chuyển `CANCELLED` | `orders`, `inventory`, `promotions`, `promotion_products`, `vouchers`, `promotion_usages`, `payments`, `stock_movements` | Chỉ xử lý khi `status <> 'CANCELLED'`; chỉ hoàn quota cho các dòng đổi `APPLIED → RELEASED` (`TC-06`, `TC-20`) |
 | `sp_confirm_delivery` | `orderService.confirmCodCollection` (`T14`) | Khóa `orders` (`DELIVERED`) & `payments` (`PENDING`), cập nhật `payments = COLLECTED` (`collected_at`, `confirmed_by`) và `orders = COMPLETED` | `payments`, `orders` | Idempotent nếu đã `COLLECTED`/`COMPLETED` |
 | `sp_process_return` | `returnService.inspectReturn` (`T15`) | Khóa `returns` (`RECEIVED`), lưu `condition`/`accepted_qty`/`restock_qty`; với hàng `GOOD` nhập lại `on_hand += restock_qty` theo `order_items.unit_cost` gốc, gọi `fn_calculate_average_cost`, ghi `stock_movements`, chuyển `INSPECTED` | `returns`, `return_items`, `inventory`, `stock_movements` | Chỉ xử lý khi `returns.status = 'RECEIVED'`; `restock_qty = 0` nếu không phải `GOOD` (`TC-13`) |
-| `sp_process_refund` | `returnService.resolveRefund` (`T15`) | Khóa `returns` (`INSPECTED`) & `payments`, kiểm tổng hoàn `<= payments.amount`, tạo `refunds (COMPLETED)` tách `merchandise_amount`/`shipping_amount`, cập nhật `payments.status`, chuyển `returns = RESOLVED` | `refunds`, `payments`, `returns` | `UNIQUE(refunds.return_id)` + kiểm `status = 'INSPECTED'` (`TC-18`, `TC-21`) |
+| `sp_process_refund` | `returnService.resolveRefund` (`T15`, `013`) | Khóa `returns` (`INSPECTED`) & chuỗi `payments` (đơn thay thế + đơn gốc), kiểm tổng hoàn `<=` tổng đã thu còn lại, phân bổ tạo 1 hoặc nhiều dòng `refunds (COMPLETED)` tách `merchandise_amount`/`shipping_amount`, cập nhật `payments.status`, chuyển `returns = RESOLVED` | `refunds`, `payments`, `returns` | Partial unique `uq_refunds_return_payment_normal` + kiểm `status = 'INSPECTED'` (`TC-18`, `TC-21`, `C-03`) |
+| `sp_reconcile_failed_delivery` | `orderService.reconcileFailedDeliveryReturn` (`013`) | Khóa `orders` (`DELIVERY_FAILED`, `return_reconciled_at IS NULL`) & `inventory ASC`, xác thực đủ `order_items` (`restockQty + damagedQty = quantity`), chỉ nhập kho `restockQty` theo `unit_cost` gốc qua `fn_calculate_average_cost`, ghi `stock_movements` và đánh dấu `return_reconciled_at` | `orders`, `inventory`, `stock_movements` | Chỉ chạy 1 lần khi `return_reconciled_at IS NULL` (`H-05`, `H-12`) |
 | `sp_adjust_inventory` | `stockCheckService.approveCheck` (`T10`) | Khóa `stock_checks` (`DRAFT`) & `inventory ASC`, kiểm stale count (`on_hand = expected_qty`) & `counted_qty >= reserved`, cập nhật `on_hand = counted_qty`, ghi `stock_movements`, chuyển `APPROVED` | `stock_checks`, `inventory`, `stock_movements` | Kiểm `status = 'DRAFT'` + stale count guard |
 
 ### 6.2. Ma trận 8 Functions (Thuần tính toán / kiểm tra — Read-Only, không thay đổi bảng)

@@ -1,20 +1,16 @@
-import crypto from 'node:crypto';
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
-import { Decimal, roundVnd, toVndString } from '../../utils/money.js';
+import { Decimal, toVndString } from '../../utils/money.js';
 import { formatPaginated } from '../../utils/pagination.js';
+import { generateDocCode } from '../../utils/sql.js';
 import { DEFAULT_SHIPPING_FEE } from '../shopping/pricing.service.js';
 
 function generateReturnCode() {
-  const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
-  return `RET-${ymd}-${rand}`;
+  return generateDocCode('RET');
 }
 
 function generateReplacementOrderCode() {
-  const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
-  return `EXC-${ymd}-${rand}`;
+  return generateDocCode('EXC');
 }
 
 async function fetchHydratedReturn(client, returnId, { includeUnitCost = false } = {}) {
@@ -69,7 +65,8 @@ async function fetchHydratedReturn(client, returnId, { includeUnitCost = false }
     client.query(
       `SELECT refund_id, payment_id, merchandise_amount, shipping_amount, amount, status, processed_by, note, refunded_at
        FROM refunds
-       WHERE return_id = $1`,
+       WHERE return_id = $1 AND cancelled_replacement_order_id IS NULL
+       ORDER BY refund_id ASC`,
       [returnId]
     ),
     client.query(
@@ -81,11 +78,28 @@ async function fetchHydratedReturn(client, returnId, { includeUnitCost = false }
     client.query('SELECT * FROM fn_calculate_refund($1)', [returnId]),
   ]);
 
+  let aggregatedRefund = null;
+  if (refundRes.rows.length === 1) {
+    aggregatedRefund = refundRes.rows[0];
+  } else if (refundRes.rows.length > 1) {
+    const first = refundRes.rows[0];
+    const merchSum = refundRes.rows.reduce((acc, r) => acc.plus(r.merchandise_amount), new Decimal(0));
+    const shipSum = refundRes.rows.reduce((acc, r) => acc.plus(r.shipping_amount), new Decimal(0));
+    const totalSum = refundRes.rows.reduce((acc, r) => acc.plus(r.amount), new Decimal(0));
+    aggregatedRefund = {
+      ...first,
+      merchandise_amount: toVndString(merchSum),
+      shipping_amount: toVndString(shipSum),
+      amount: toVndString(totalSum),
+    };
+  }
+
   return {
     ...ret,
     items: itemsRes.rows,
     statusHistory: historyRes.rows,
-    refund: refundRes.rows[0] || null,
+    refund: aggregatedRefund,
+    refunds: refundRes.rows,
     replacementOrder: replRes.rows[0] || null,
     refundPreview: calcRes.rows[0] || null,
   };
@@ -102,6 +116,12 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
       if (code === 'ORDER_NOT_FOUND') throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại.');
       if (code === 'RETURN_WINDOW_EXPIRED') {
         throw AppError.unprocessable('RETURN_WINDOW_EXPIRED', 'Đơn hàng đã quá thời hạn 7 ngày kể từ ngày nhận hàng.');
+      }
+      if (code === 'PAYMENT_NOT_COLLECTED') {
+        throw AppError.conflict(
+          'PAYMENT_NOT_COLLECTED',
+          'Đơn hàng chưa được xác nhận thu tiền COD nên chưa đủ điều kiện gửi yêu cầu đổi/trả.'
+        );
       }
       throw AppError.conflict(code, 'Đơn hàng chưa ở trạng thái đã giao hàng (DELIVERED/COMPLETED) để đổi trả.');
     }
@@ -161,13 +181,23 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
           throw AppError.badRequest('EXCHANGE_VARIANT_REQUIRED', 'Yêu cầu đổi hàng phải chọn SKU biến thể muốn đổi sang.');
         }
         const evRes = await client.query(
-          `SELECT pv.variant_id, pv.status AS v_status, p.status AS p_status
+          `SELECT pv.variant_id, pv.status AS v_status, p.status AS p_status,
+                  cat.status AS c_status, b.status AS b_status
            FROM product_variants pv
            JOIN products p ON p.product_id = pv.product_id
+           JOIN categories cat ON cat.category_id = p.category_id
+           JOIN brands b ON b.brand_id = p.brand_id
            WHERE pv.variant_id = $1`,
           [item.exchangeVariantId]
         );
-        if (evRes.rowCount === 0 || evRes.rows[0].v_status !== 'ACTIVE' || evRes.rows[0].p_status !== 'ACTIVE') {
+        const ev = evRes.rows[0];
+        if (
+          !ev ||
+          ev.v_status !== 'ACTIVE' ||
+          ev.p_status !== 'ACTIVE' ||
+          ev.c_status !== 'ACTIVE' ||
+          ev.b_status !== 'ACTIVE'
+        ) {
           throw AppError.conflict('EXCHANGE_VARIANT_INACTIVE', 'Biến thể muốn đổi sang không tồn tại hoặc đã ngừng bán.');
         }
       }
@@ -225,10 +255,11 @@ export async function listCustomerReturns(userId, { page, limit, offset }) {
     pool.query(
       `SELECT r.return_id, r.return_code, r.order_id, o.order_code, r.type, r.status,
               r.reason, r.rejection_reason, r.requested_at, r.resolved_at,
-              rf.amount AS refunded_amount
+              (SELECT SUM(rf.amount)::numeric(15,2)
+               FROM refunds rf
+               WHERE rf.return_id = r.return_id AND rf.cancelled_replacement_order_id IS NULL) AS refunded_amount
        FROM returns r
        JOIN orders o ON o.order_id = r.order_id
-       LEFT JOIN refunds rf ON rf.return_id = r.return_id
        WHERE o.user_id = $1
        ORDER BY r.return_id DESC
        LIMIT $2 OFFSET $3`,
@@ -270,11 +301,12 @@ export async function listAdminReturns({ status, type, page, limit, offset }) {
               u.full_name AS customer_name, u.email AS customer_email,
               r.type, r.status, r.is_store_fault, r.reason,
               r.requested_at, r.approved_at, r.received_at, r.inspected_at, r.resolved_at,
-              rf.amount AS refunded_amount
+              (SELECT SUM(rf.amount)::numeric(15,2)
+               FROM refunds rf
+               WHERE rf.return_id = r.return_id AND rf.cancelled_replacement_order_id IS NULL) AS refunded_amount
        FROM returns r
        JOIN orders o ON o.order_id = r.order_id
        JOIN users u ON u.user_id = o.user_id
-       LEFT JOIN refunds rf ON rf.return_id = r.return_id
        ${where}
        ORDER BY r.return_id DESC
        LIMIT $${idx} OFFSET $${idx + 1}`,
@@ -290,7 +322,8 @@ export async function getAdminReturnDetail(returnId, actorRoles = []) {
   return fetchHydratedReturn(pool, returnId, { includeUnitCost });
 }
 
-export async function approveReturn(returnId, actorId, actorRoles, { isStoreFault = false, reason = null } = {}) {
+export async function approveReturn(returnId, actorId, actorRoles, { isStoreFault = false, reason = null, note = null } = {}) {
+  const effectiveReason = reason ?? note ?? null;
   await withTransaction(async (client) => {
     const res = await client.query('SELECT status FROM returns WHERE return_id = $1 FOR UPDATE', [returnId]);
     if (res.rowCount === 0) throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
@@ -307,7 +340,7 @@ export async function approveReturn(returnId, actorId, actorRoles, { isStoreFaul
     await client.query(
       `INSERT INTO return_status_history (return_id, old_status, new_status, actor_id, reason)
        VALUES ($1, 'REQUESTED', 'APPROVED', $2, $3)`,
-      [returnId, actorId, reason || (isStoreFault ? 'Duyệt yêu cầu đổi trả (lỗi từ cửa hàng)' : 'Duyệt yêu cầu đổi trả')]
+      [returnId, actorId, effectiveReason || (isStoreFault ? 'Duyệt yêu cầu đổi trả (lỗi từ cửa hàng)' : 'Duyệt yêu cầu đổi trả')]
     );
   });
   return getAdminReturnDetail(returnId, actorRoles);
@@ -411,14 +444,6 @@ export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
       }
 
       const giftDeduction = new Decimal(it.giftDeductionAmount ?? '0.00');
-      let itemRefund = new Decimal(0);
-      if (!row.is_gift && acceptedQty > 0) {
-        const grossPart =
-          acceptedQty === row.ordered_qty
-            ? new Decimal(row.line_total)
-            : roundVnd(new Decimal(row.line_total).times(acceptedQty).div(row.ordered_qty));
-        itemRefund = Decimal.max(0, grossPart.minus(giftDeduction));
-      }
 
       await client.query(
         `UPDATE return_items
@@ -426,23 +451,106 @@ export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
              accepted_qty = $2,
              restock_qty = $3,
              gift_deduction_amount = $4,
-             refund_amount = $5,
-             inspection_note = $6
-         WHERE return_item_id = $7`,
+             refund_amount = 0.00,
+             inspection_note = $5
+         WHERE return_item_id = $6`,
         [
           it.condition,
           acceptedQty,
           restockQty,
           toVndString(giftDeduction),
-          toVndString(itemRefund),
           it.inspectionNote ?? null,
           it.returnItemId,
         ]
       );
     }
 
+    // Lock parent order before finalizing inspection so cumulative refund calculations are serialized per order
+    await client.query('SELECT order_id FROM orders WHERE order_id = $1 FOR UPDATE', [retRes.rows[0].order_id]);
+
     // Gọi sp_process_return: chỉ nhập lại hàng GOOD theo giá vốn gốc, ghi stock_movements & đổi trạng thái INSPECTED
     await client.query('CALL sp_process_return($1, $2)', [returnId, actorId]);
+
+    // C-01 & C-02: Single source of truth — compute cumulative gross per line & auto gift clawback from SQL
+    const calcRes = await client.query('SELECT * FROM fn_calculate_refund($1)', [returnId]);
+    const calc = calcRes.rows[0];
+    const totalGiftDeduction = new Decimal(calc?.gift_deduction || 0);
+
+    const lineGrossRes = await client.query(
+      `WITH cur_ret AS (
+         SELECT order_id, inspected_at FROM returns WHERE return_id = $1
+       ),
+       prior_qty_by_oi AS (
+         SELECT ri2.order_item_id, COALESCE(SUM(ri2.accepted_qty), 0)::int AS prior_qty
+         FROM return_items ri2
+         JOIN returns r2 ON r2.return_id = ri2.return_id
+         CROSS JOIN cur_ret cr
+         WHERE r2.order_id = cr.order_id
+           AND r2.return_id <> $1
+           AND r2.status IN ('INSPECTED', 'RESOLVED')
+           AND r2.inspected_at IS NOT NULL
+           AND (
+             r2.inspected_at < cr.inspected_at
+             OR (r2.inspected_at = cr.inspected_at AND r2.return_id < $1)
+           )
+         GROUP BY ri2.order_item_id
+       )
+       SELECT ri.return_item_id,
+              oi.is_gift,
+              CASE
+                WHEN ri.accepted_qty <= 0 OR oi.is_gift THEN 0::numeric(15,2)
+                ELSE GREATEST(
+                  0::numeric,
+                  (
+                    CASE
+                      WHEN (COALESCE(pq.prior_qty, 0) + ri.accepted_qty) >= oi.quantity THEN oi.line_total
+                      ELSE ROUND((oi.line_total * (COALESCE(pq.prior_qty, 0) + ri.accepted_qty)::numeric) / oi.quantity::numeric, 0)
+                    END
+                  ) - (
+                    CASE
+                      WHEN COALESCE(pq.prior_qty, 0) <= 0 THEN 0::numeric
+                      WHEN COALESCE(pq.prior_qty, 0) >= oi.quantity THEN oi.line_total
+                      ELSE ROUND((oi.line_total * COALESCE(pq.prior_qty, 0)::numeric) / oi.quantity::numeric, 0)
+                    END
+                  )
+                )::numeric(15,2)
+              END AS gross_line_refund
+       FROM return_items ri
+       JOIN order_items oi ON oi.order_item_id = ri.order_item_id
+       LEFT JOIN prior_qty_by_oi pq ON pq.order_item_id = ri.order_item_id
+       WHERE ri.return_id = $1
+       ORDER BY oi.is_gift ASC, ri.return_item_id ASC`,
+      [returnId]
+    );
+
+    // Deterministically allocate totalGiftDeduction across paid items so
+    // SUM(return_items.refund_amount) === fn_calculate_refund.merchandise_refund and
+    // SUM(return_items.gift_deduction_amount) === fn_calculate_refund.gift_deduction.
+    let remainingDeduct = totalGiftDeduction;
+    const paidRows = lineGrossRes.rows.filter((r) => !r.is_gift);
+    for (let idx = 0; idx < lineGrossRes.rows.length; idx += 1) {
+      const row = lineGrossRes.rows[idx];
+      if (row.is_gift) {
+        await client.query(
+          'UPDATE return_items SET gift_deduction_amount = 0.00, refund_amount = 0.00 WHERE return_item_id = $1',
+          [row.return_item_id]
+        );
+        continue;
+      }
+      const gross = new Decimal(row.gross_line_refund || 0);
+      const isLastPaid = paidRows.length > 0 && paidRows[paidRows.length - 1].return_item_id === row.return_item_id;
+      const lineDeduct = isLastPaid ? remainingDeduct : Decimal.min(gross, remainingDeduct);
+      remainingDeduct = Decimal.max(0, remainingDeduct.minus(lineDeduct));
+      const lineRefund = Decimal.max(0, gross.minus(lineDeduct));
+
+      await client.query(
+        `UPDATE return_items
+         SET gift_deduction_amount = $1,
+             refund_amount = $2
+         WHERE return_item_id = $3`,
+        [toVndString(lineDeduct), toVndString(lineRefund), row.return_item_id]
+      );
+    }
   });
 
   return getAdminReturnDetail(returnId, actorRoles);
@@ -457,6 +565,27 @@ export async function resolveReturn(returnId, actorId, actorRoles, { note = null
       if (ret.status !== 'INSPECTED') {
         throw AppError.conflict('INVALID_STATUS_TRANSITION', 'Chỉ được hoàn tất xử lý khi phiếu đang ở trạng thái INSPECTED.');
       }
+
+      // C-03: Lock parent order & chain payments (payment_id ASC) BEFORE computing refund/shipping/exchange credit
+      await client.query('SELECT order_id FROM orders WHERE order_id = $1 FOR UPDATE', [ret.order_id]);
+      await client.query(
+        `SELECT pay.payment_id
+         FROM payments pay
+         WHERE pay.order_id IN (
+           WITH RECURSIVE chain AS (
+             SELECT order_id, replacement_for_order_id, 0 AS depth
+             FROM orders WHERE order_id = $1
+             UNION ALL
+             SELECT o.order_id, o.replacement_for_order_id, c.depth + 1
+             FROM orders o JOIN chain c ON o.order_id = c.replacement_for_order_id
+             WHERE c.depth < 20
+           )
+           SELECT order_id FROM chain
+         )
+         ORDER BY pay.payment_id ASC
+         FOR UPDATE`,
+        [ret.order_id]
+      );
 
       const calcRes = await client.query('SELECT * FROM fn_calculate_refund($1)', [returnId]);
       const calc = calcRes.rows[0];
@@ -493,11 +622,14 @@ export async function resolveReturn(returnId, actorId, actorRoles, { note = null
                 oi.is_gift,
                 pv.sku, pv.selling_price, pv.status AS v_status,
                 p.name AS product_name, p.status AS p_status,
+                cat.status AS c_status, b.status AS b_status,
                 co.name AS color_name, sz.size_code
          FROM return_items ri
          JOIN order_items oi ON oi.order_item_id = ri.order_item_id
          LEFT JOIN product_variants pv ON pv.variant_id = ri.exchange_variant_id
          LEFT JOIN products p ON p.product_id = pv.product_id
+         LEFT JOIN categories cat ON cat.category_id = p.category_id
+         LEFT JOIN brands b ON b.brand_id = p.brand_id
          LEFT JOIN colors co ON co.color_id = pv.color_id
          LEFT JOIN sizes sz ON sz.size_id = pv.size_id
          WHERE ri.return_id = $1 AND oi.is_gift = FALSE AND ri.accepted_qty > 0
@@ -521,9 +653,34 @@ export async function resolveReturn(returnId, actorId, actorRoles, { note = null
       const origOrdRes = await client.query('SELECT * FROM orders WHERE order_id = $1', [ret.order_id]);
       const origOrder = origOrdRes.rows[0];
 
+      // C-03: Verify original order COD was collected before granting exchange credit
+      const origPayRes = await client.query('SELECT status, collected_at FROM payments WHERE order_id = $1', [
+        ret.order_id,
+      ]);
+      const origPay = origPayRes.rows[0];
+      if (
+        !origPay ||
+        !origPay.collected_at ||
+        !(
+          ['COLLECTED', 'PARTIALLY_REFUNDED'].includes(origPay.status) ||
+          (origOrder.replacement_for_order_id && origPay.status === 'REFUNDED')
+        )
+      ) {
+        throw AppError.conflict(
+          'PAYMENT_NOT_COLLECTED',
+          'Đơn hàng gốc chưa xác nhận thu tiền COD, không thể cấp tín dụng đổi hàng.'
+        );
+      }
+
       let replacementSubtotal = new Decimal(0);
       for (const row of riRes.rows) {
-        if (!row.exchange_variant_id || row.v_status !== 'ACTIVE' || row.p_status !== 'ACTIVE') {
+        if (
+          !row.exchange_variant_id ||
+          row.v_status !== 'ACTIVE' ||
+          row.p_status !== 'ACTIVE' ||
+          row.c_status !== 'ACTIVE' ||
+          row.b_status !== 'ACTIVE'
+        ) {
           throw AppError.conflict('EXCHANGE_VARIANT_INACTIVE', 'Biến thể đổi sang không còn hoạt động.');
         }
         replacementSubtotal = replacementSubtotal.plus(new Decimal(row.selling_price).times(row.accepted_qty));

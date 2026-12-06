@@ -88,15 +88,29 @@ export function createUsersRouter() {
   );
 
   // Admin Users & Customers
-  router.get('/admin/users', authenticate, requireRoles('ADMIN'), async (req, res) => {
-    const pg = parsePagination(req.query);
-    const result = await usersService.listAdminUsers({
-      role: req.query.role,
-      search: req.query.search,
-      ...pg,
-    });
-    res.status(200).json(result);
-  });
+  router.get(
+    '/admin/users',
+    authenticate,
+    requireRoles('ADMIN'),
+    validate({
+      query: z.object({
+        role: z.union([roleEnum, z.literal('')]).optional(),
+        search: z.string().max(120).optional(),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const pg = parsePagination(req.query);
+      const q = req.validatedQuery;
+      const result = await usersService.listAdminUsers({
+        role: q.role || undefined,
+        search: q.search || undefined,
+        ...pg,
+      });
+      res.status(200).json(result);
+    }
+  );
 
   router.post(
     '/admin/users',
@@ -145,15 +159,27 @@ export function createUsersRouter() {
     }
   );
 
-  router.get('/admin/customers', authenticate, requireRoles('ADMIN'), async (req, res) => {
-    const pg = parsePagination(req.query);
-    const result = await usersService.listAdminUsers({
-      search: req.query.search,
-      customersOnly: true,
-      ...pg,
-    });
-    res.status(200).json(result);
-  });
+  router.get(
+    '/admin/customers',
+    authenticate,
+    requireRoles('ADMIN'),
+    validate({
+      query: z.object({
+        search: z.string().max(120).optional(),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const pg = parsePagination(req.query);
+      const result = await usersService.listAdminUsers({
+        search: req.validatedQuery.search || undefined,
+        customersOnly: true,
+        ...pg,
+      });
+      res.status(200).json(result);
+    }
+  );
 
   return router;
 }

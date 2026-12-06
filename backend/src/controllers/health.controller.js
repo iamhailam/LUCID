@@ -1,3 +1,5 @@
+import { env } from '../config/env.js';
+
 export function createHealthController({ dbHealthCheck }) {
   return {
     getHealth(_req, res) {
@@ -17,14 +19,17 @@ export function createHealthController({ dbHealthCheck }) {
             message: 'Không thể xác nhận kết nối PostgreSQL.',
           });
         }
+        const database = {
+          status: 'connected',
+          latencyMs: dbStatus.latencyMs,
+        };
+        if (!env.isProduction) {
+          database.name = dbStatus.database;
+        }
         return res.status(200).json({
           status: 'ready',
           service: 'lucid-api',
-          database: {
-            status: 'connected',
-            name: dbStatus.database,
-            latencyMs: dbStatus.latencyMs,
-          },
+          database,
           timestamp: new Date().toISOString(),
         });
       } catch {

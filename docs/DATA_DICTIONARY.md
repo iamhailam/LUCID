@@ -493,7 +493,8 @@
 | Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
 | --- | --- | :---: | --- | --- |
 | `refund_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
-| `return_id` | `BIGINT` | `NOT NULL` | — | `UNIQUE`, `FK → returns(return_id) ON DELETE RESTRICT` (chống hoàn tiền đúp `TC-21`) |
+| `return_id` | `BIGINT` | `NULL` | — | `FK → returns(return_id) ON DELETE RESTRICT`; unique theo `(return_id, payment_id)` qua `uq_refunds_return_payment_normal` (hỗ trợ phân bổ chuỗi thanh toán đổi hàng `C-03`, chống hoàn đúp `TC-21`) |
+| `cancelled_replacement_order_id` | `BIGINT` | `NULL` | — | *(Bổ sung `013` / `C-03`)* `FK → orders(order_id) ON DELETE RESTRICT`; lưu hoàn tiền tín dụng đổi hàng tự động khi hủy đơn thay thế (`CHECK` bắt buộc có `return_id` hoặc `cancelled_replacement_order_id`) |
 | `payment_id` | `BIGINT` | `NOT NULL` | — | `FK → payments(payment_id) ON DELETE RESTRICT` |
 | `merchandise_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-14`)* Tiền hoàn hàng hóa (`CHECK (>= 0)`) |
 | `shipping_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-14`)* Tiền hoàn phí vận chuyển (chỉ > 0 khi lỗi cửa hàng trả toàn đơn; `CHECK (>= 0)`) |
@@ -526,7 +527,7 @@
 ### `#37` `schema_migrations` *(Bảng kỹ thuật — `migrate.js`)*
 | Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
 | --- | --- | :---: | --- | --- |
-| `version` | `VARCHAR(50)` | `NOT NULL` | — | `PK` (vd `001_init_users_catalog`) |
+| `version` | `VARCHAR(120)` | `NOT NULL` | — | `PK` (vd `013_audit_remediation`, mở rộng tại `013`) |
 | `filename` | `VARCHAR(255)` | `NOT NULL` | — | `UNIQUE` |
 | `checksum` | `VARCHAR(64)` | `NOT NULL` | — | SHA-256 kiểm tra file migration không bị sửa ngầm sau khi đã áp dụng |
 | `applied_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm chạy migration thành công |

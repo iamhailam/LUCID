@@ -2,6 +2,7 @@ import { hashPassword } from '../../utils/password.js';
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { formatPaginated } from '../../utils/pagination.js';
+import { escapeLike } from '../../utils/sql.js';
 import { formatUserProfile, getUserWithRolesById } from '../auth/auth.service.js';
 
 export async function updateMyProfile(userId, input) {
@@ -45,6 +46,9 @@ export async function listAddresses(userId) {
 
 export async function createAddress(userId, input) {
   return withTransaction(async (client) => {
+    // M-02: Serialize concurrent address default mutations per user
+    await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
+
     const existingCount = await client.query('SELECT COUNT(*)::int AS cnt FROM addresses WHERE user_id = $1', [
       userId,
     ]);
@@ -75,6 +79,7 @@ export async function createAddress(userId, input) {
 
 export async function updateAddress(userId, addressId, input) {
   return withTransaction(async (client) => {
+    await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
     const ex = await client.query('SELECT address_id, user_id FROM addresses WHERE address_id = $1 FOR UPDATE', [
       addressId,
     ]);
@@ -116,6 +121,7 @@ export async function updateAddress(userId, addressId, input) {
 
 export async function deleteAddress(userId, addressId) {
   return withTransaction(async (client) => {
+    await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
     const ex = await client.query(
       'SELECT address_id, user_id, is_default FROM addresses WHERE address_id = $1 FOR UPDATE',
       [addressId]
@@ -149,9 +155,11 @@ export async function listAdminUsers({ role, search, page, limit, offset, custom
     conds.push(`EXISTS (SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.role_id = ur2.role_id WHERE ur2.user_id = u.user_id AND r2.role_code = $${params.length})`);
   }
 
-  if (search) {
-    params.push(`%${search.trim().toLowerCase()}%`);
-    conds.push(`(LOWER(u.email) LIKE $${params.length} OR LOWER(u.full_name) LIKE $${params.length} OR COALESCE(u.phone, '') LIKE $${params.length})`);
+  if (search && search.trim()) {
+    params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
+    conds.push(
+      `(LOWER(u.email) LIKE $${params.length} ESCAPE '\\' OR LOWER(u.full_name) LIKE $${params.length} ESCAPE '\\' OR COALESCE(u.phone, '') LIKE $${params.length} ESCAPE '\\')`
+    );
   }
 
   const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
@@ -211,18 +219,26 @@ export async function createAdminUser(actorId, { email, password, fullName, phon
 
 export async function updateUserRoles(actorId, targetUserId, roles) {
   return withTransaction(async (client) => {
+    // M-02: Lock all active ADMIN users in user_id ASC order to prevent concurrent last-admin demotion
+    const lockedAdminsRes = await client.query(
+      `SELECT u.user_id
+       FROM users u
+       JOIN user_roles ur ON ur.user_id = u.user_id
+       JOIN roles r ON r.role_id = ur.role_id
+       WHERE r.role_code = 'ADMIN' AND u.status = 'ACTIVE'
+       ORDER BY u.user_id ASC
+       FOR UPDATE OF u`
+    );
+    await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE', [targetUserId]);
+
     const target = await getUserWithRolesById(client, targetUserId);
     if (!target) throw AppError.notFound('USER_NOT_FOUND', 'Người dùng không tồn tại.');
 
     const uniqueRoles = [...new Set(roles)];
-    // Không cho gỡ vai trò ADMIN cuối cùng của hệ thống
-    if (target.roles.includes('ADMIN') && !uniqueRoles.includes('ADMIN')) {
-      const adminCnt = await client.query(
-        `SELECT COUNT(DISTINCT ur.user_id)::int AS cnt
-         FROM user_roles ur JOIN roles r ON r.role_id = ur.role_id JOIN users u ON u.user_id = ur.user_id
-         WHERE r.role_code = 'ADMIN' AND u.status = 'ACTIVE'`
-      );
-      if (adminCnt.rows[0].cnt <= 1) {
+    // Không cho gỡ vai trò ADMIN đang hoạt động cuối cùng (cho phép gỡ ADMIN khỏi tài khoản đã LOCKED)
+    if (target.status === 'ACTIVE' && target.roles.includes('ADMIN') && !uniqueRoles.includes('ADMIN')) {
+      const activeAdminIds = new Set(lockedAdminsRes.rows.map((r) => r.user_id));
+      if (activeAdminIds.size <= 1 && activeAdminIds.has(targetUserId)) {
         throw AppError.conflict('LAST_ADMIN_PROTECTED', 'Không thể gỡ vai trò ADMIN cuối cùng của hệ thống.');
       }
     }
@@ -252,16 +268,24 @@ export async function updateUserStatus(actorId, targetUserId, status) {
     throw AppError.conflict('CANNOT_LOCK_SELF', 'Quản trị viên không thể tự khóa tài khoản của chính mình.');
   }
   return withTransaction(async (client) => {
+    // M-02: Lock all active ADMIN users in user_id ASC order to prevent concurrent last-admin lockout
+    const lockedAdminsRes = await client.query(
+      `SELECT u.user_id
+       FROM users u
+       JOIN user_roles ur ON ur.user_id = u.user_id
+       JOIN roles r ON r.role_id = ur.role_id
+       WHERE r.role_code = 'ADMIN' AND u.status = 'ACTIVE'
+       ORDER BY u.user_id ASC
+       FOR UPDATE OF u`
+    );
+    await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE', [targetUserId]);
+
     const target = await getUserWithRolesById(client, targetUserId);
     if (!target) throw AppError.notFound('USER_NOT_FOUND', 'Người dùng không tồn tại.');
 
-    if (status === 'LOCKED' && target.roles.includes('ADMIN')) {
-      const adminCnt = await client.query(
-        `SELECT COUNT(DISTINCT ur.user_id)::int AS cnt
-         FROM user_roles ur JOIN roles r ON r.role_id = ur.role_id JOIN users u ON u.user_id = ur.user_id
-         WHERE r.role_code = 'ADMIN' AND u.status = 'ACTIVE'`
-      );
-      if (adminCnt.rows[0].cnt <= 1) {
+    if (status === 'LOCKED' && target.status === 'ACTIVE' && target.roles.includes('ADMIN')) {
+      const activeAdminIds = new Set(lockedAdminsRes.rows.map((r) => r.user_id));
+      if (activeAdminIds.size <= 1 && activeAdminIds.has(targetUserId)) {
         throw AppError.conflict('LAST_ADMIN_PROTECTED', 'Không thể khóa tài khoản ADMIN đang hoạt động cuối cùng.');
       }
     }

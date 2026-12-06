@@ -5,6 +5,28 @@ import { Heart, AlertTriangle, RefreshCw, X, ChevronLeft, ChevronRight, PackageO
 import { formatVnd, getStatusMeta } from '../../utils/format.js';
 import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
+const BUTTON_BASE =
+  'inline-flex items-center justify-center gap-2 font-sans font-medium tracking-[0.06em] uppercase transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
+const BUTTON_VARIANTS = {
+  primary: 'bg-ink text-canvas hover:bg-neutral-800 border border-ink',
+  secondary: 'bg-canvas text-ink border border-ink hover:bg-cream',
+  ghost: 'bg-transparent text-ink border border-transparent hover:bg-cream',
+  bronze: 'bg-bronze text-ink border border-bronze hover:bg-bronze-text hover:text-canvas',
+  danger: 'bg-red-700 text-canvas border border-red-700 hover:bg-red-800',
+  subtle: 'bg-cream text-ink border border-border hover:border-ink',
+};
+const BUTTON_SIZES = {
+  xs: 'min-h-[32px] px-2.5 py-1 text-[11px]',
+  sm: 'min-h-[38px] px-3.5 py-2 text-xs',
+  md: 'min-h-[42px] px-5 py-2.5 text-xs',
+  lg: 'min-h-[48px] px-7 py-3 text-xs',
+};
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function buttonClasses({ variant = 'primary', size = 'md', className = '' } = {}) {
+  return `${BUTTON_BASE} ${BUTTON_VARIANTS[variant] || BUTTON_VARIANTS.primary} ${BUTTON_SIZES[size] || BUTTON_SIZES.md} ${className}`;
+}
+
 export function Button({
   children,
   variant = 'primary',
@@ -15,28 +37,11 @@ export function Button({
   type = 'button',
   ...props
 }) {
-  const base =
-    'inline-flex items-center justify-center gap-2 font-sans font-medium tracking-[0.06em] uppercase transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
-  const variants = {
-    primary: 'bg-ink text-canvas hover:bg-neutral-800 border border-ink',
-    secondary: 'bg-canvas text-ink border border-ink hover:bg-cream',
-    ghost: 'bg-transparent text-ink border border-transparent hover:bg-cream',
-    bronze: 'bg-bronze text-ink border border-bronze hover:bg-bronze-text hover:text-canvas',
-    danger: 'bg-red-700 text-canvas border border-red-700 hover:bg-red-800',
-    subtle: 'bg-cream text-ink border border-border hover:border-ink',
-  };
-  const sizes = {
-    xs: 'min-h-[32px] px-2.5 py-1 text-[11px]',
-    sm: 'min-h-[38px] px-3.5 py-2 text-xs',
-    md: 'min-h-[42px] px-5 py-2.5 text-xs',
-    lg: 'min-h-[48px] px-7 py-3 text-xs',
-  };
-
   return (
     <button
       type={type}
       disabled={disabled || loading}
-      className={`${base} ${variants[variant] || variants.primary} ${sizes[size] || sizes.md} ${className}`}
+      className={buttonClasses({ variant, size, className })}
       {...props}
     >
       {loading && (
@@ -50,10 +55,19 @@ export function Button({
   );
 }
 
+export function ButtonLink({ children, to, variant = 'primary', size = 'md', className = '', ...props }) {
+  return (
+    <Link to={to} className={buttonClasses({ variant, size, className })} {...props}>
+      {children}
+    </Link>
+  );
+}
+
 export function Input({ label, error, hint, id, className = '', ...props }) {
   if (props.type === 'password' && props.maxLength === undefined) props.maxLength = 128;
   const generatedId = useId();
   const inputId = id || generatedId;
+  const descId = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined;
   return (
     <div className="space-y-1.5">
       {label && (
@@ -64,13 +78,23 @@ export function Input({ label, error, hint, id, className = '', ...props }) {
       )}
       <input
         id={inputId}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={descId}
         className={`w-full min-h-[42px] border bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none ${
           error ? 'border-red-600' : 'border-border'
         } ${className}`}
         {...props}
       />
-      {error && <p className="text-xs text-red-700">{error}</p>}
-      {!error && hint && <p className="text-xs text-muted-strong">{hint}</p>}
+      {error && (
+        <p id={`${inputId}-error`} className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
+      {!error && hint && (
+        <p id={`${inputId}-hint`} className="text-xs text-muted-strong">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
@@ -88,6 +112,8 @@ export function Select({ label, error, id, children, className = '', ...props })
       )}
       <select
         id={selectId}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? `${selectId}-error` : undefined}
         className={`w-full min-h-[42px] border bg-canvas px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none ${
           error ? 'border-red-600' : 'border-border'
         } ${className}`}
@@ -95,7 +121,11 @@ export function Select({ label, error, id, children, className = '', ...props })
       >
         {children}
       </select>
-      {error && <p className="text-xs text-red-700">{error}</p>}
+      {error && (
+        <p id={`${selectId}-error`} className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -113,12 +143,18 @@ export function Textarea({ label, error, id, className = '', ...props }) {
       )}
       <textarea
         id={textareaId}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? `${textareaId}-error` : undefined}
         className={`w-full border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none ${
           error ? 'border-red-600' : 'border-border'
         } ${className}`}
         {...props}
       />
-      {error && <p className="text-xs text-red-700">{error}</p>}
+      {error && (
+        <p id={`${textareaId}-error`} className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -226,6 +262,97 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md' })
   );
 }
 
+export function Drawer({ open, onClose, title, side = 'left', className = '', children }) {
+  const panelRef = useRef(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const trigger = document.activeElement;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const panel = panelRef.current;
+    if (panel) {
+      const focusables = Array.from(panel.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+        (el) => el.offsetParent !== null
+      );
+      if (focusables.length > 0) focusables[0].focus();
+      else panel.focus();
+    }
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose?.();
+        return;
+      }
+      if (e.key === 'Tab' && panel) {
+        const focusables = Array.from(panel.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+          (el) => el.offsetParent !== null
+        );
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !panel.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !panel.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return createPortal(
+    <div
+      className={`fixed inset-0 z-50 flex bg-black/50 ${side === 'right' ? 'justify-end' : 'justify-start'}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={title ? undefined : 'Ngăn điều hướng'}
+        tabIndex={-1}
+        className={`flex h-full w-full max-w-xs flex-col overflow-y-auto bg-canvas shadow-2xl outline-none ${className}`}
+      >
+        {title && (
+          <div className="flex items-center justify-between border-b border-border px-5 py-4">
+            <h2 id={titleId} className="font-serif text-xl font-semibold text-ink">
+              {title}
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng ngăn"
+              className="flex h-10 w-10 items-center justify-center text-muted hover:text-ink"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        <div className="flex-1 overflow-y-auto">{children}</div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 export function ConfirmDialog({
   open,
   onClose,
@@ -242,7 +369,15 @@ export function ConfirmDialog({
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!open) {
+      setReason('');
+      setError('');
+    }
+  }, [open]);
+
   const handleClose = () => {
+    if (loading) return;
     setReason('');
     setError('');
     onClose?.();
@@ -250,13 +385,13 @@ export function ConfirmDialog({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     if (requireReason && reason.trim().length < 3) {
       setError('Vui lòng nhập lý do tối thiểu 3 ký tự.');
       return;
     }
     setError('');
     await onConfirm(reason.trim());
-    setReason('');
   };
 
   return (

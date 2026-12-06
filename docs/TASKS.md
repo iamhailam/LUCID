@@ -1,9 +1,10 @@
 # TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T48`)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03.
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06.
 > - **Giai đoạn chính `T00–T31` (`32 / 32`) & 6 Gates**: Hoàn tất `DONE`.
 > - **Giai đoạn hậu kiểm & hoàn thiện sản phẩm `T32–T41` (`10 / 10`)**: Hoàn tất `DONE` từ checkpoint `checkpoint/pre-remediation-f962ae0`.
-> - **Giai đoạn khắc phục hậu kiểm toán độc lập & phát hành production `T43–T48` (`6 / 6`)**: Hoàn tất **`DONE`** — đã xử lý toàn bộ 2 lỗi Medium & 4 lỗi Low từ kiểm toán độc lập commit `349bc64`, gia cố bảo mật, hoàn thiện chức năng Admin SRS còn thiếu, mở rộng hồi quy (`85` Backend + `20` Frontend + `22` Playwright E2E = `127/127 PASS`), áp dụng `011_product_image_primary` trên Supabase `pedlnlxjntiyilhfaium`, đẩy `main` lên GitHub và triển khai live thành công trên Vercel **`https://lucid-fashion-boutique.vercel.app`** (`dpl_8p2kbmeY4xf8Nh3qWzeWX4gwGknH`, `READY`, `0` runtime errors). Giữ nguyên `AGENTS.md`, `prompts/`, `.agents/` (không thực hiện `T42`).
+> - **Giai đoạn khắc phục hậu kiểm toán độc lập & phát hành production `T43–T48` (`6 / 6`)**: Hoàn tất `DONE`.
+> - **Giai đoạn Khắc phục Kiểm toán Cuối cùng & Gia cố Bảo mật `v1.0.0` (`2026-12-06`)**: Hoàn tất **`DONE`** — đẩy lớp bảo vệ secret Git (`d7c565b`, GitHub Actions PASS), khắc phục triệt để `C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08` (migration `013_audit_remediation.sql`, Backend, Frontend, `vercel.json` CSP/Permissions-Policy), áp dụng `013a..013e` lên Supabase `pedlnlxjntiyilhfaium` (`0` security lints), vượt qua **`105/105` Backend + `22/22` Frontend + `29/29` Chromium E2E + `7/7` Firefox + `7/7` WebKit + `10/10` 6-Actor UAT**. Giữ nguyên `AGENTS.md`, `prompts/`, `.agents/`.
 > **Quy ước trạng thái**:
 > - `TODO`: Chưa bắt đầu (chờ hoàn tất phụ thuộc và được Project Owner giao task).
 > - `IN_PROGRESS`: Đang triển khai.
@@ -381,3 +382,23 @@
 - [x] Đăng ký tạo đúng một giỏ `ACTIVE` trống cùng giao dịch với tài khoản khách hàng.
 - [x] Khách xóa toàn bộ giỏ trong một thao tác qua nút trên Storefront và `DELETE /cart`.
 - [x] Khôi phục luồng đơn COD và lịch sử đơn của `69d752f`. Dọn đối tượng SQL của bản thử nghiệm bằng migration `012` trên các DB đã cài.
+
+---
+
+### Giai đoạn 8 — Khắc phục Kiểm toán Cuối cùng & Gia cố Bảo mật `v1.0.0` (`2026-12-06` — `DONE`)
+
+> **Nguồn yêu cầu**: `FINAL_AUDIT_UAT_REPORT.md` (kiểm toán độc lập commit `aa4dd1b`) và chỉ đạo *Final Audit Remediation & Security Hardening*. Giữ nguyên `AGENTS.md`, `prompts/`, `.agents/`.
+
+#### `P0` — Toàn vẹn Tài chính Đổi trả, Quà tặng & Tín dụng Đổi hàng (`C-01..C-03` — `DONE`)
+- [x] `C-01`: Hợp nhất thuật toán tính hoàn tiền lũy kế tại `fn_calculate_refund` (sắp theo `(inspected_at, return_id)`) loại bỏ hoàn vượt `line_total` khi trả nhiều đợt.
+- [x] `C-02`: Bổ sung `fn_calculate_return_gift_deduction` tự động khấu trừ giá trị tham chiếu quà `BUY_X_GET_Y` theo `DEC-15` khi khách không trả đủ quà mất quyền hưởng.
+- [x] `C-03`: Chặn đổi trả khi COD chưa thu (`fn_check_return_eligibility` + `orders.routes`), khóa hoàn phí vận chuyển trong `sp_process_refund`, phân bổ hoàn tiền ngược chuỗi đơn gốc (`cancelled_replacement_order_id`), tự động hoàn tín dụng đổi hàng khi nhân viên hủy đơn thay thế (`sp_cancel_order`), chặn khách tự hủy đơn thay thế và đồng nhất `vw_monthly_profit` / `vw_customer_statistics`.
+
+#### `P1` — Bảo mật, Concurrency, PostgreSQL & UI/Accessibility (`H-01..H-18` — `DONE`)
+- [x] `H-01..H-09`: Sửa `sort=name_asc/name_desc`; đồng bộ thứ tự khóa chuẩn `inventory -> promotions -> promotion_products -> vouchers` (`H-02`); tách `paid_qty`/`gift_qty` & `expectedGiftCount` (`H-04`); thay direct inventory update bằng `sp_reconcile_failed_delivery` hỗ trợ `restockQty`/`damagedQty` (`H-05`); khóa nguyên tử quota/vouchers (`H-03`, `H-06`, `H-07`); chống HTTP Parameter Pollution & kiểm tra trạng thái active product/category/brand (`H-08`, `H-09`).
+- [x] `H-10..H-12`: 6 trigger bất biến chứng từ kho đã chốt, kiểm khớp 1-1 `stock_issue_items` vs `order_items`, siết quyền `lucid_app`/`lucid_vercel`/`lucid_report_reader` & thu hồi `EXECUTE` của `anon`/`authenticated` trên Supabase.
+- [x] `H-13..H-18`: Nâng `ToastContext` lên Top Layer `popover="manual"` trên `<dialog>`; tự động đăng xuất khi `401`/`403 ACCOUNT_LOCKED`; xóa giỏ cục bộ ngay khi đổi tài khoản; loại bỏ 100% `<Link><Button>` bằng `ButtonLink`; lưu `skuCache` trên phiếu kho; bổ sung `aria-label` icon mobile.
+
+#### `P2 & P3` — Gia cố Phụ trợ, Migration `013`, Kiểm thử Đa trình duyệt & Tài liệu (`M-01..M-16`, `L-01..L-08` — `DONE`)
+- [x] `M-01..M-16` & `L-01..L-08`: Gỡ `accessToken` khỏi `AuthContext`; gắn `checkoutLimiter`; bảo vệ Admin cuối cùng (`LAST_ADMIN_PROTECTED`); căn chỉnh RBAC báo cáo; `security_invoker = true` cho 10/10 views & `search_path` cho 22 functions + 9 procedures; +8 FK indexes (`108` indexes); `Content-Security-Policy` & `Permissions-Policy` trong `vercel.json`; `Drawer` bẫy focus & `ConfirmDialog` cho thao tác phá hủy; `ON DELETE SET NULL (variant_id)`, ẩn `database.name` ở `/ready` khi production, lọc `product_status = ACTIVE` ở `vw_low_stock`, đồng bộ OpenAPI & toàn bộ tài liệu.
+- [x] **Xác minh thực tế**: `npm run security:scan` (`0` secrets), `npm run lint` (`0` lỗi), `npm run build` (`1.10s`), `npm audit --omit=dev` (`0` vuln), Backend `105/105 PASS`, Frontend `22/22 PASS`, Playwright Chromium `29/29 PASS` + Firefox `7/7 PASS` + WebKit `7/7 PASS`, `db_audit.mjs` (`13/13` role checks, `16/16` invariants, `39/39` backup/restore), `10/10` 6-actor real-browser UAT và Supabase production `013a..013e` (`0` security advisors).

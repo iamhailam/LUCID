@@ -2,6 +2,7 @@ import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { formatPaginated } from '../../utils/pagination.js';
 import { toVndString } from '../../utils/money.js';
+import { escapeLike } from '../../utils/sql.js';
 import { removeLocalImageIfOwned, saveProductImage } from '../../services/storage.service.js';
 
 const PUBLIC_SORT_WHITELIST = {
@@ -70,17 +71,17 @@ export async function listPublicProducts({
   const params = [];
   const conds = [`p.status = 'ACTIVE'`, `c.status = 'ACTIVE'`, `b.status = 'ACTIVE'`];
 
-  if (search) {
+  if (search && search.trim()) {
     const cleaned = search.trim().toLowerCase();
     const isAsciiOnly = /^[\x20-\x7e]+$/.test(cleaned);
-    params.push(`%${cleaned}%`);
+    params.push(`%${escapeLike(cleaned)}%`);
     if (isAsciiOnly) {
       conds.push(
-        `(${sqlViFold('p.name')} LIKE $${params.length} OR ${sqlViFold('b.name')} LIKE $${params.length})`
+        `(${sqlViFold('p.name')} LIKE $${params.length} ESCAPE '\\' OR ${sqlViFold('b.name')} LIKE $${params.length} ESCAPE '\\')`
       );
     } else {
       conds.push(
-        `(${sqlViLower('p.name')} LIKE $${params.length} OR ${sqlViLower('b.name')} LIKE $${params.length})`
+        `(${sqlViLower('p.name')} LIKE $${params.length} ESCAPE '\\' OR ${sqlViLower('b.name')} LIKE $${params.length} ESCAPE '\\')`
       );
     }
   }
@@ -104,13 +105,17 @@ export async function listPublicProducts({
     params.push(sizeId);
     conds.push(`EXISTS (SELECT 1 FROM product_variants pv2 WHERE pv2.product_id = p.product_id AND pv2.status = 'ACTIVE' AND pv2.size_id = $${params.length})`);
   }
-  if (minPrice !== undefined) {
-    params.push(minPrice);
-    conds.push(`vs.min_price >= $${params.length}`);
-  }
-  if (maxPrice !== undefined) {
-    params.push(maxPrice);
-    conds.push(`vs.min_price <= $${params.length}`);
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    const priceConds = [`pv3.product_id = p.product_id`, `pv3.status = 'ACTIVE'`];
+    if (minPrice !== undefined) {
+      params.push(minPrice);
+      priceConds.push(`pv3.selling_price >= $${params.length}`);
+    }
+    if (maxPrice !== undefined) {
+      params.push(maxPrice);
+      priceConds.push(`pv3.selling_price <= $${params.length}`);
+    }
+    conds.push(`EXISTS (SELECT 1 FROM product_variants pv3 WHERE ${priceConds.join(' AND ')})`);
   }
 
   const orderBy = PUBLIC_SORT_WHITELIST[sort] || PUBLIC_SORT_WHITELIST.newest;
@@ -232,25 +237,31 @@ export async function getPublicProductBySlug(slug) {
       [p.product_id]
     ),
     pool.query(
-      `SELECT pr.promotion_id, pr.name, pr.type, pr.discount_type, pr.discount_value, pr.max_discount,
-              pr.start_at, pr.end_at, pp.variant_id, pp.quantity_limit, pp.quantity_used
-       FROM promotions pr
-       JOIN promotion_products pp ON pp.promotion_id = pr.promotion_id
-       JOIN product_variants pv ON pv.variant_id = pp.variant_id
-       WHERE pv.product_id = $1
-         AND pr.status = 'ACTIVE'
-         AND pr.type IN ('PERCENTAGE', 'FLASH_SALE')
-         AND NOW() BETWEEN pr.start_at AND pr.end_at
-       UNION ALL
-       SELECT pr.promotion_id, pr.name, pr.type, pr.discount_type, pr.discount_value, pr.max_discount,
-              pr.start_at, pr.end_at, pg.buy_variant_id AS variant_id, NULL::int AS quantity_limit, 0 AS quantity_used
-       FROM promotions pr
-       JOIN promotion_gifts pg ON pg.promotion_id = pr.promotion_id
-       JOIN product_variants pv ON pv.variant_id = pg.buy_variant_id
-       WHERE pv.product_id = $1
-         AND pr.status = 'ACTIVE'
-         AND pr.type = 'BUY_X_GET_Y'
-         AND NOW() BETWEEN pr.start_at AND pr.end_at`,
+      `SELECT * FROM (
+         SELECT pr.promotion_id, pr.name, pr.type, pr.discount_type, pr.discount_value, pr.max_discount,
+                pr.priority, pr.start_at, pr.end_at, pp.variant_id, pp.quantity_limit, pp.quantity_used
+         FROM promotions pr
+         JOIN promotion_products pp ON pp.promotion_id = pr.promotion_id
+         JOIN product_variants pv ON pv.variant_id = pp.variant_id AND pv.status = 'ACTIVE'
+         WHERE pv.product_id = $1
+           AND pr.status = 'ACTIVE'
+           AND pr.type IN ('PERCENTAGE', 'FLASH_SALE')
+           AND NOW() BETWEEN pr.start_at AND pr.end_at
+           AND (pr.usage_limit IS NULL OR pr.usage_count < pr.usage_limit)
+           AND (pp.quantity_limit IS NULL OR pp.quantity_used < pp.quantity_limit)
+         UNION ALL
+         SELECT pr.promotion_id, pr.name, pr.type, pr.discount_type, pr.discount_value, pr.max_discount,
+                pr.priority, pr.start_at, pr.end_at, pg.buy_variant_id AS variant_id, NULL::int AS quantity_limit, 0 AS quantity_used
+         FROM promotions pr
+         JOIN promotion_gifts pg ON pg.promotion_id = pr.promotion_id
+         JOIN product_variants pv ON pv.variant_id = pg.buy_variant_id AND pv.status = 'ACTIVE'
+         WHERE pv.product_id = $1
+           AND pr.status = 'ACTIVE'
+           AND pr.type = 'BUY_X_GET_Y'
+           AND NOW() BETWEEN pr.start_at AND pr.end_at
+           AND (pr.usage_limit IS NULL OR pr.usage_count < pr.usage_limit)
+       ) active_promos
+       ORDER BY priority ASC, promotion_id ASC`,
       [p.product_id]
     ),
   ]);
@@ -328,9 +339,11 @@ export async function listActiveFlashSales() {
      JOIN promotion_products pp ON pp.promotion_id = pr.promotion_id
      JOIN product_variants pv ON pv.variant_id = pp.variant_id AND pv.status = 'ACTIVE'
      JOIN products p ON p.product_id = pv.product_id AND p.status = 'ACTIVE'
+     JOIN categories c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
      JOIN brands b ON b.brand_id = p.brand_id AND b.status = 'ACTIVE'
      JOIN inventory inv ON inv.variant_id = pv.variant_id
      WHERE pr.type = 'FLASH_SALE' AND pr.status = 'ACTIVE' AND NOW() BETWEEN pr.start_at AND pr.end_at
+       AND (pr.usage_limit IS NULL OR pr.usage_count < pr.usage_limit)
      GROUP BY pr.promotion_id, pr.name, pr.discount_type, pr.discount_value, pr.max_discount,
               pr.start_at, pr.end_at, p.product_id, p.name, p.slug, b.name
      ORDER BY pr.end_at ASC, p.product_id DESC`
@@ -383,6 +396,25 @@ export async function createCategory({ name, slug, parentId = null, sortOrder = 
 }
 
 export async function updateCategory(categoryId, input) {
+  if (input.parentId !== undefined && input.parentId !== null) {
+    if (String(input.parentId) === String(categoryId)) {
+      throw AppError.badRequest('CATEGORY_CYCLE', 'Danh mục không thể chọn chính mình làm danh mục cha.');
+    }
+    const cycleRes = await pool.query(
+      `WITH RECURSIVE anc AS (
+         SELECT category_id, parent_id, 1 AS depth FROM categories WHERE category_id = $1
+         UNION ALL
+         SELECT c.category_id, c.parent_id, a.depth + 1
+         FROM categories c JOIN anc a ON c.category_id = a.parent_id
+         WHERE a.depth < 20
+       )
+       SELECT 1 FROM anc WHERE category_id = $2 LIMIT 1`,
+      [input.parentId, categoryId]
+    );
+    if (cycleRes.rowCount > 0) {
+      throw AppError.badRequest('CATEGORY_CYCLE', 'Không thể tạo vòng lặp danh mục cha - con.');
+    }
+  }
   const res = await pool.query(
     `UPDATE categories
      SET name = COALESCE($1, name),
@@ -472,17 +504,17 @@ export async function createSize({ sizeCode, sizeType, sortOrder = 0 }) {
 export async function listAdminProducts({ search, status, page, limit, offset }) {
   const params = [];
   const conds = [];
-  if (search) {
+  if (search && search.trim()) {
     const cleaned = search.trim().toLowerCase();
     const isAsciiOnly = /^[\x20-\x7e]+$/.test(cleaned);
-    params.push(`%${cleaned}%`);
+    params.push(`%${escapeLike(cleaned)}%`);
     if (isAsciiOnly) {
       conds.push(
-        `(${sqlViFold('p.name')} LIKE $${params.length} OR LOWER(p.slug) LIKE $${params.length} OR ${sqlViFold('b.name')} LIKE $${params.length})`
+        `(${sqlViFold('p.name')} LIKE $${params.length} ESCAPE '\\' OR LOWER(p.slug) LIKE $${params.length} ESCAPE '\\' OR ${sqlViFold('b.name')} LIKE $${params.length} ESCAPE '\\')`
       );
     } else {
       conds.push(
-        `(${sqlViLower('p.name')} LIKE $${params.length} OR LOWER(p.slug) LIKE $${params.length} OR ${sqlViLower('b.name')} LIKE $${params.length})`
+        `(${sqlViLower('p.name')} LIKE $${params.length} ESCAPE '\\' OR LOWER(p.slug) LIKE $${params.length} ESCAPE '\\' OR ${sqlViLower('b.name')} LIKE $${params.length} ESCAPE '\\')`
       );
     }
   }
@@ -712,6 +744,21 @@ export async function updateVariant(variantId, { sellingPrice, status }) {
 }
 
 export async function uploadProductImage(productId, file, { variantId = null, altText = null, sortOrder = 0, isPrimary = false }) {
+  // M-06: Verify product (and optional variant ownership) BEFORE uploading to external storage
+  const preCheck = await pool.query('SELECT product_id FROM products WHERE product_id = $1', [productId]);
+  if (preCheck.rowCount === 0) {
+    throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
+  }
+  if (variantId) {
+    const varCheck = await pool.query(
+      'SELECT variant_id FROM product_variants WHERE variant_id = $1 AND product_id = $2',
+      [variantId, productId]
+    );
+    if (varCheck.rowCount === 0) {
+      throw AppError.badRequest('VARIANT_NOT_IN_PRODUCT', 'Biến thể không thuộc sản phẩm này.');
+    }
+  }
+
   const saved = await saveProductImage(file);
   try {
     return await withTransaction(async (client) => {
