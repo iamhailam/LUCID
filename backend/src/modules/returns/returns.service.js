@@ -2,7 +2,7 @@ import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { Decimal, toVndString } from '../../utils/money.js';
 import { formatPaginated } from '../../utils/pagination.js';
-import { generateDocCode } from '../../utils/sql.js';
+import { DOC_CODE_CONSTRAINTS, generateDocCode, insertWithDocCodeRetry } from '../../utils/sql.js';
 import { DEFAULT_SHIPPING_FEE } from '../shopping/pricing.service.js';
 
 function generateReturnCode() {
@@ -213,13 +213,17 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
         'Đơn hàng có quà tặng khuyến mãi đi kèm. Vui lòng gửi trả kèm quà tặng nguyên vẹn, nếu không giá trị tham chiếu quà tặng sẽ được khấu trừ khi kiểm định.';
     }
 
-    const returnCode = generateReturnCode();
-    const insRet = await client.query(
-      `INSERT INTO returns (return_code, order_id, requested_by, type, status, reason)
-       VALUES ($1, $2, $3, $4, 'REQUESTED', $5)
-       RETURNING return_id`,
-      [returnCode, orderId, userId, type, reason]
-    );
+    const { result: insRet } = await insertWithDocCodeRetry(client, {
+      constraintName: DOC_CODE_CONSTRAINTS.RETURN,
+      generateCode: () => generateReturnCode(),
+      insertFn: (returnCode) =>
+        client.query(
+          `INSERT INTO returns (return_code, order_id, requested_by, type, status, reason)
+           VALUES ($1, $2, $3, $4, 'REQUESTED', $5)
+           RETURNING return_id`,
+          [returnCode, orderId, userId, type, reason]
+        ),
+    });
     const newReturnId = insRet.rows[0].return_id;
 
     for (const item of items) {
@@ -689,29 +693,33 @@ export async function resolveReturn(returnId, actorId, actorRoles, { note = null
       const shippingFee = ret.is_store_fault ? new Decimal(0) : DEFAULT_SHIPPING_FEE;
       const replacementTotal = Decimal.max(0, replacementSubtotal.minus(appliedCredit).plus(shippingFee));
 
-      const replCode = generateReplacementOrderCode();
-      const replInsert = await client.query(
-        `INSERT INTO orders (
-           order_code, user_id, replacement_for_order_id, source_return_id,
-           recipient_name, recipient_phone, shipping_address_snapshot,
-           subtotal, direct_discount_amount, voucher_discount_amount,
-           shipping_fee, shipping_discount, exchange_credit_amount, total_amount, status
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0.00, 0.00, $9, 0.00, $10, $11, 'PENDING')
-         RETURNING order_id`,
-        [
-          replCode,
-          origOrder.user_id,
-          origOrder.order_id,
-          returnId,
-          origOrder.recipient_name,
-          origOrder.recipient_phone,
-          origOrder.shipping_address_snapshot,
-          toVndString(replacementSubtotal),
-          toVndString(shippingFee),
-          toVndString(appliedCredit),
-          toVndString(replacementTotal),
-        ]
-      );
+      const { result: replInsert, code: replCode } = await insertWithDocCodeRetry(client, {
+        constraintName: DOC_CODE_CONSTRAINTS.ORDER,
+        generateCode: () => generateReplacementOrderCode(),
+        insertFn: (candidateCode) =>
+          client.query(
+            `INSERT INTO orders (
+               order_code, user_id, replacement_for_order_id, source_return_id,
+               recipient_name, recipient_phone, shipping_address_snapshot,
+               subtotal, direct_discount_amount, voucher_discount_amount,
+               shipping_fee, shipping_discount, exchange_credit_amount, total_amount, status
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0.00, 0.00, $9, 0.00, $10, $11, 'PENDING')
+             RETURNING order_id`,
+            [
+              candidateCode,
+              origOrder.user_id,
+              origOrder.order_id,
+              returnId,
+              origOrder.recipient_name,
+              origOrder.recipient_phone,
+              origOrder.shipping_address_snapshot,
+              toVndString(replacementSubtotal),
+              toVndString(shippingFee),
+              toVndString(appliedCredit),
+              toVndString(replacementTotal),
+            ]
+          ),
+      });
       const replacementOrderId = replInsert.rows[0].order_id;
 
       for (const row of riRes.rows) {

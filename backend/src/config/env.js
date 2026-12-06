@@ -33,6 +33,20 @@ if (isProduction) {
   }
 }
 
+function sanitizeConnectionStringForExplicitSsl(urlString, sslEnabled) {
+  if (!urlString || !sslEnabled) return urlString;
+  try {
+    const parsed = new URL(urlString);
+    parsed.searchParams.delete('sslmode');
+    parsed.searchParams.delete('sslrootcert');
+    parsed.searchParams.delete('sslcert');
+    parsed.searchParams.delete('sslkey');
+    return parsed.toString();
+  } catch {
+    return urlString;
+  }
+}
+
 const isServerless = Boolean(
   process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL
 );
@@ -75,7 +89,9 @@ export const env = {
     sameSite: cookieSameSite,
   },
   db: {
-    connectionString: isTest ? null : process.env.DATABASE_URL || null,
+    connectionString: isTest
+      ? null
+      : sanitizeConnectionStringForExplicitSsl(process.env.DATABASE_URL || null, dbSslEnabled),
     host: isTest ? process.env.TEST_DB_HOST || 'localhost' : process.env.DB_HOST || 'localhost',
     port: parseIntOrDefault(isTest ? process.env.TEST_DB_PORT : process.env.DB_PORT, 5432),
     database: isTest

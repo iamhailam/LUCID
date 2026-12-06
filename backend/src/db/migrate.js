@@ -27,8 +27,21 @@ export function getMigrationDbConfig(target = 'dev') {
         }
       : false;
   if (!isTest && process.env.DATABASE_URL) {
+    let connectionString = process.env.DATABASE_URL;
+    if (ssl) {
+      try {
+        const parsed = new URL(connectionString);
+        parsed.searchParams.delete('sslmode');
+        parsed.searchParams.delete('sslrootcert');
+        parsed.searchParams.delete('sslcert');
+        parsed.searchParams.delete('sslkey');
+        connectionString = parsed.toString();
+      } catch {
+        // Keep raw string if unparseable
+      }
+    }
     return {
-      connectionString: process.env.DATABASE_URL,
+      connectionString,
       ssl,
     };
   }

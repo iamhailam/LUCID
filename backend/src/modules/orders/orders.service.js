@@ -2,7 +2,13 @@ import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { Decimal, toVndString } from '../../utils/money.js';
 import { formatPaginated } from '../../utils/pagination.js';
-import { compareBigIntAsc, escapeLike, generateDocCode } from '../../utils/sql.js';
+import {
+  DOC_CODE_CONSTRAINTS,
+  compareBigIntAsc,
+  escapeLike,
+  generateDocCode,
+  insertWithDocCodeRetry,
+} from '../../utils/sql.js';
 import { calculateCartPricing } from '../shopping/pricing.service.js';
 
 function generateOrderCode() {
@@ -334,31 +340,35 @@ export async function createOrder(
           }
         }
 
-        // 5. Tạo đơn hàng (trg_order_status_history tự động ghi mốc PENDING)
-        const orderCode = generateOrderCode();
-        const orderInsert = await client.query(
-          `INSERT INTO orders (
-             order_code, user_id, idempotency_key,
-             recipient_name, recipient_phone, shipping_address_snapshot,
-             subtotal, direct_discount_amount, voucher_discount_amount,
-             shipping_fee, shipping_discount, exchange_credit_amount, total_amount, status
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0.00, $12, 'PENDING')
-           RETURNING order_id`,
-          [
-            orderCode,
-            userId,
-            cleanIdem,
-            addr.recipient_name,
-            addr.phone,
-            addressSnapshot,
-            pricing.subtotal,
-            pricing.directDiscountAmount,
-            pricing.voucherDiscountAmount,
-            pricing.shippingFee,
-            pricing.shippingDiscount,
-            pricing.totalAmount,
-          ]
-        );
+        // 5. Tạo đơn hàng (trg_order_status_history tự động ghi mốc PENDING; retry bounded nếu trùng order_code)
+        const { result: orderInsert } = await insertWithDocCodeRetry(client, {
+          constraintName: DOC_CODE_CONSTRAINTS.ORDER,
+          generateCode: () => generateOrderCode(),
+          insertFn: (orderCode) =>
+            client.query(
+              `INSERT INTO orders (
+                 order_code, user_id, idempotency_key,
+                 recipient_name, recipient_phone, shipping_address_snapshot,
+                 subtotal, direct_discount_amount, voucher_discount_amount,
+                 shipping_fee, shipping_discount, exchange_credit_amount, total_amount, status
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0.00, $12, 'PENDING')
+               RETURNING order_id`,
+              [
+                orderCode,
+                userId,
+                cleanIdem,
+                addr.recipient_name,
+                addr.phone,
+                addressSnapshot,
+                pricing.subtotal,
+                pricing.directDiscountAmount,
+                pricing.voucherDiscountAmount,
+                pricing.shippingFee,
+                pricing.shippingDiscount,
+                pricing.totalAmount,
+              ]
+            ),
+        });
         const newOrderId = orderInsert.rows[0].order_id;
 
         // 6. Lưu snapshot chi tiết hàng bán (unit_cost để NULL cho tới khi xuất kho!)
@@ -656,13 +666,17 @@ export async function issueStockForOrder(orderId, actorId, actorRoles, { note = 
         throw AppError.badRequest('EMPTY_ORDER', 'Đơn hàng không có chi tiết sản phẩm để xuất kho.');
       }
 
-      const issueCode = generateIssueCode();
-      const issRes = await client.query(
-        `INSERT INTO stock_issues (order_id, created_by, issue_code, issue_type, status, reason)
-         VALUES ($1, $2, $3, 'ORDER_FULFILLMENT', 'DRAFT', $4)
-         RETURNING issue_id`,
-        [orderId, actorId, issueCode, note || `Xuất kho thực hiện đơn ${order.order_code}`]
-      );
+      const { result: issRes } = await insertWithDocCodeRetry(client, {
+        constraintName: DOC_CODE_CONSTRAINTS.STOCK_ISSUE,
+        generateCode: () => generateIssueCode(),
+        insertFn: (issueCode) =>
+          client.query(
+            `INSERT INTO stock_issues (order_id, created_by, issue_code, issue_type, status, reason)
+             VALUES ($1, $2, $3, 'ORDER_FULFILLMENT', 'DRAFT', $4)
+             RETURNING issue_id`,
+            [orderId, actorId, issueCode, note || `Xuất kho thực hiện đơn ${order.order_code}`]
+          ),
+      });
       const issueId = issRes.rows[0].issue_id;
 
       for (const it of itemsRes.rows) {

@@ -2,7 +2,7 @@ import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { formatPaginated } from '../../utils/pagination.js';
 import { toCostString } from '../../utils/money.js';
-import { escapeLike, generateDocCode } from '../../utils/sql.js';
+import { DOC_CODE_CONSTRAINTS, escapeLike, generateDocCode, insertWithDocCodeRetry } from '../../utils/sql.js';
 
 function genDocCode(prefix) {
   return generateDocCode(prefix);
@@ -301,12 +301,16 @@ export async function createStockReceipt(actorId, { supplierId, note = null, ite
       throw AppError.conflict('SUPPLIER_INACTIVE', 'Nhà cung cấp đã ngừng hoạt động, không thể tạo phiếu nhập.');
     }
 
-    const code = genDocCode('PN');
-    const hRes = await client.query(
-      `INSERT INTO stock_receipts (supplier_id, created_by, receipt_code, status, note)
-       VALUES ($1, $2, $3, 'DRAFT', $4) RETURNING receipt_id`,
-      [supplierId, actorId, code, note]
-    );
+    const { result: hRes } = await insertWithDocCodeRetry(client, {
+      constraintName: DOC_CODE_CONSTRAINTS.STOCK_RECEIPT,
+      generateCode: () => genDocCode('PN'),
+      insertFn: (code) =>
+        client.query(
+          `INSERT INTO stock_receipts (supplier_id, created_by, receipt_code, status, note)
+           VALUES ($1, $2, $3, 'DRAFT', $4) RETURNING receipt_id`,
+          [supplierId, actorId, code, note]
+        ),
+    });
     const id = hRes.rows[0].receipt_id;
     for (const item of items) {
       await client.query(
@@ -445,12 +449,16 @@ export async function getStockIssueDetail(issueId) {
 
 export async function createManualStockIssue(actorId, { reason, items }) {
   const issueId = await withTransaction(async (client) => {
-    const code = genDocCode('PX');
-    const hRes = await client.query(
-      `INSERT INTO stock_issues (order_id, created_by, issue_code, issue_type, status, reason)
-       VALUES (NULL, $1, $2, 'MANUAL_OUT', 'DRAFT', $3) RETURNING issue_id`,
-      [actorId, code, reason.trim()]
-    );
+    const { result: hRes } = await insertWithDocCodeRetry(client, {
+      constraintName: DOC_CODE_CONSTRAINTS.STOCK_ISSUE,
+      generateCode: () => genDocCode('PX'),
+      insertFn: (code) =>
+        client.query(
+          `INSERT INTO stock_issues (order_id, created_by, issue_code, issue_type, status, reason)
+           VALUES (NULL, $1, $2, 'MANUAL_OUT', 'DRAFT', $3) RETURNING issue_id`,
+          [actorId, code, reason.trim()]
+        ),
+    });
     const id = hRes.rows[0].issue_id;
     for (const item of items) {
       await client.query(
@@ -548,12 +556,16 @@ export async function getStockCheckDetail(checkId) {
 
 export async function createStockCheck(actorId, { reason, items }) {
   const checkId = await withTransaction(async (client) => {
-    const code = genDocCode('KK');
-    const hRes = await client.query(
-      `INSERT INTO stock_checks (check_code, created_by, status, reason)
-       VALUES ($1, $2, 'DRAFT', $3) RETURNING check_id`,
-      [code, actorId, reason.trim()]
-    );
+    const { result: hRes } = await insertWithDocCodeRetry(client, {
+      constraintName: DOC_CODE_CONSTRAINTS.STOCK_CHECK,
+      generateCode: () => genDocCode('KK'),
+      insertFn: (code) =>
+        client.query(
+          `INSERT INTO stock_checks (check_code, created_by, status, reason)
+           VALUES ($1, $2, 'DRAFT', $3) RETURNING check_id`,
+          [code, actorId, reason.trim()]
+        ),
+    });
     const id = hRes.rows[0].check_id;
     for (const item of items) {
       const invRes = await client.query('SELECT quantity_on_hand FROM inventory WHERE variant_id = $1', [
