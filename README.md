@@ -126,10 +126,10 @@ npm run security:scan          # Quét secret toàn bộ repository (scanner đ�
 
 ## v1.1.0 development ? catalog, membership and R2 (2026-12-10)
 
-Branch: `feature/v1.1.0-catalog-membership-r2`. Production remains v1.0.1. This is an unreleased implementation; production reset and v1.1.0 acceptance have not been authorized or completed.
+Branch `feature/v1.1.0-catalog-membership-r2`. The Vercel deployment still serves the v1.0.1 API. Following explicit owner approval, the Supabase production database was backed up, restored for verification, and reseeded with 5,077 synthetic benchmark rows on 2026-12-10. See the [performance and verification report](docs/PERFORMANCE_REPORT.md#4-kiểm-thử-v110-trên-supabase-production--2026-12-10).
 
 - Four centralized membership tiers; default limits: 30/40/50/60 distinct SKUs, order payment limits 30/40/50/70 million VND, maximum five pending orders. Spending uses completed, collected COD merchandise after merchandise refunds and exchange-credit deduplication. SQL locks and guards enforce limits alongside API checks.
-- Migrations `015` and `016` add membership, provenance and durable storage cleanup. Apply only to an isolated local/staging database until release gates are satisfied. Existing migrations and release tags are retained.
+- Migrations `015`–`018` add membership, provenance, durable storage cleanup and grants. Validate new migrations locally or in staging before production use.
 - `STORAGE_DRIVER=r2` uses backend-only AWS SDK v3 credentials from `backend/.env.example`. Legacy adapters remain for rollback. No R2 bucket was provisioned, billed, uploaded or cut over in this development pass.
 - Catalog collection requires an authorized product feed and image rights; there are currently **0 accepted pilot products**. Never use the legacy seed as the real catalog.
 

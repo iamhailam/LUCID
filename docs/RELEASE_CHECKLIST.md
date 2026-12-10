@@ -58,8 +58,8 @@ Môi trường đo: Windows local, PostgreSQL 16.16 (`lucid_dev`, 24 sản phẩ
 - [ ] Full 2,000-product collection, licensed image processing/R2 upload and staging import completed.
 - [ ] Full catalog integrity, inventory ledger, source/image provenance and KPI audit passed.
 - [ ] R2 buckets, credentials, custom domain, live upload/download/cache/cost checks verified.
-- [ ] Production backup and independent restore verified; production account checksums captured privately.
-- [ ] Production target/reset scope/downtime/rollback reviewed and explicit owner reset approval received.
+- [x] Production backup, independent restore, and checksums verified for the 2026-12-10 benchmark reset.
+- [x] Owner approved the Supabase production benchmark reset including application accounts. Reset and reseed completed, and [measurement results were recorded](PERFORMANCE_REPORT.md#4-kiểm-thử-v110-trên-supabase-production--2026-12-10).
 - [ ] Staging UAT for six actors on accepted catalog and final independent audit completed.
 - [ ] Final regression, cross-browser and security evidence reviewed with no blocking findings.
 - [ ] Production cutover, account preservation and read-only smoke tests completed.

@@ -13,9 +13,12 @@ test('public storefront routes, search, filters and sort use real API',async({pa
 for(const role of ['customer1','admin','warehouse','orders','promo'])test(`five-role UI login/session recovery/API and UI denial: ${role}`,async({page})=>{
   await login(page,role);
   await page.goto(role==='customer1'?'/account':'/admin');
-  await expect(page).not.toHaveURL(/\/login/);
+  await expect(page.locator('h1').first()).toBeVisible();
   let refreshes=0;page.on('request',r=>{if(r.url().endsWith('/auth/refresh'))refreshes++;});
-  await page.context().clearCookies({name:'lucid_access_token'});
+  const accessCookie=(await page.context().cookies()).find(cookie=>cookie.name==='lucid_access_token');
+  expect(accessCookie).toBeDefined();
+  await page.context().addCookies([{...accessCookie,value:'expired',expires:1}]);
+  expect((await page.context().cookies()).some(cookie=>cookie.name==='lucid_access_token')).toBe(false);
   await page.reload();
   await expect(page.locator('h1').first()).toBeVisible();
   await expect(page).not.toHaveURL(/\/login/);
