@@ -17,6 +17,7 @@ import {
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { MembershipSummary, useMembership } from '../../components/MembershipSummary.jsx';
 import {
   Button,
   ButtonLink,
@@ -41,6 +42,7 @@ const RETURN_CONDITION_LABELS = {
 
 const ACCOUNT_LINKS = [
   { to: '/account', label: 'Hồ sơ & Mật khẩu', icon: User, end: true },
+  { to: '/account/membership', label: 'Hạng thành viên', icon: Star },
   { to: '/account/addresses', label: 'Sổ địa chỉ', icon: MapPin },
   { to: '/account/vouchers', label: 'Voucher đã lưu', icon: Ticket },
   { to: '/account/orders', label: 'Đơn hàng của tôi', icon: ShoppingBag },
@@ -96,6 +98,7 @@ export function AccountProfilePage() {
   const { user, refreshUser } = useAuth();
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
+  const { membership } = useMembership(!isAdminRoute);
   const toast = useToast();
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -150,6 +153,7 @@ export function AccountProfilePage() {
 
   return (
     <div className="space-y-8">
+      {!isAdminRoute && <MembershipSummary membership={membership} />}
       {isAdminRoute && (
         <div className="border-b border-border pb-4">
           <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Tài khoản nội bộ</p>
@@ -439,6 +443,7 @@ export function AccountAddressesPage() {
 
 // ==================== SF-14: ORDER HISTORY ====================
 export function AccountOrdersPage() {
+  const { membership } = useMembership();
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [orders, setOrders] = useState([]);
@@ -478,6 +483,7 @@ export function AccountOrdersPage() {
   return (
     <div>
       <h2 className="font-serif text-2xl font-semibold text-ink">Lịch sử đơn hàng</h2>
+      {membership?.tier && <p className="mt-3 text-sm text-muted-strong">Đang có {membership.pendingCount}/{membership.tier.pendingOrderLimit} đơn hàng chờ xác nhận.</p>}
 
       <div className="mt-4 flex flex-wrap gap-2 border-b border-border pb-4">
         {STATUS_TABS.map((t) => (

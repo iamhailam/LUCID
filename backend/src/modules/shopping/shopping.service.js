@@ -1,6 +1,7 @@
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { calculateCartPricing } from './pricing.service.js';
+import { lockCustomer, getMembership, assertCheckoutLimits } from '../membership/membership.service.js';
 
 // ==================== WISHLISTS ====================
 export async function listWishlist(userId) {
@@ -88,7 +89,9 @@ export async function getCart(userId) {
      ORDER BY ci.cart_item_id ASC`,
     [userId]
   );
+  const membership = await getMembership(userId, pool, { includeHistory: false });
   return {
+    membership, skuCount: res.rowCount, overSkuLimit: res.rowCount > membership.tier.cartSkuLimit,
     items: res.rows.map((r) => ({
       cartItemId: r.cart_item_id,
       variantId: r.variant_id,
@@ -113,6 +116,7 @@ export async function getCart(userId) {
 
 export async function addCartItem(userId, { variantId, quantity }) {
   await withTransaction(async (client) => {
+    await lockCustomer(client, userId);
     const vRes = await client.query(
       `SELECT pv.variant_id, pv.status AS v_status, p.status AS p_status,
               cat.status AS c_status, b.status AS b_status, inv.quantity_available
@@ -166,6 +170,7 @@ export async function addCartItem(userId, { variantId, quantity }) {
 
 export async function updateCartItem(userId, cartItemId, { quantity }) {
   await withTransaction(async (client) => {
+    await lockCustomer(client, userId);
     const ciRes = await client.query(
       `SELECT ci.cart_item_id, c.user_id, c.status AS cart_status,
               pv.status AS v_status, p.status AS p_status, cat.status AS c_status, b.status AS b_status,
@@ -216,6 +221,7 @@ export async function deleteCartItem(userId, cartItemId) {
 
 export async function clearCart(userId) {
   await withTransaction(async (client) => {
+    await lockCustomer(client, userId);
     const { rows: [cart] } = await client.query(
       "SELECT cart_id FROM carts WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE",
       [userId]
@@ -238,7 +244,9 @@ export async function previewCheckout(userId, { addressId = null, voucherCode = 
     }
   }
   const result = await calculateCartPricing(pool, { userId, voucherCode });
-  const publicPreview = { ...result };
+  const membership = await getMembership(userId, pool, { includeHistory: false });
+  assertCheckoutLimits(membership, result);
+  const publicPreview = { ...result, membership };
   delete publicPreview._meta;
   return publicPreview;
 }

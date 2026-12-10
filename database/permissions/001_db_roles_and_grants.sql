@@ -79,6 +79,12 @@ GRANT SELECT, INSERT, UPDATE ON
   returns, return_items, reviews
 TO lucid_app;
 
+-- v1.1 membership policy and derived-tier projection; history is append-only.
+GRANT SELECT, INSERT, UPDATE ON membership_tiers, customer_memberships TO lucid_app;
+GRANT SELECT, INSERT ON membership_history TO lucid_app;
+GRANT SELECT, INSERT, UPDATE ON storage_cleanup_jobs TO lucid_app;
+GRANT SELECT ON catalog_sources, product_provenance, image_provenance TO lucid_app;
+
 -- Bảng danh mục tĩnh (roles): chỉ đọc
 GRANT SELECT ON roles TO lucid_app;
 
@@ -124,6 +130,35 @@ GRANT SELECT ON
   promotions, promotion_products, vouchers, promotion_gifts, promotion_usages, user_saved_vouchers,
   returns, return_items, refunds, reviews, return_status_history
 TO lucid_report_reader;
+GRANT SELECT ON membership_tiers, customer_memberships, membership_history, catalog_sources, product_provenance, image_provenance TO lucid_report_reader;
+
+-- Đảm bảo RLS policies trên các bảng mới v1.1.0 khi chạy setupRoles sau migrate
+DO $$
+DECLARE
+  tbl TEXT;
+  app_tables TEXT[] := ARRAY[
+    'membership_tiers', 'customer_memberships', 'membership_history',
+    'catalog_sources', 'product_provenance', 'image_provenance', 'storage_cleanup_jobs'
+  ];
+  report_tables TEXT[] := ARRAY[
+    'membership_tiers', 'customer_memberships', 'membership_history',
+    'catalog_sources', 'product_provenance', 'image_provenance'
+  ];
+BEGIN
+  FOREACH tbl IN ARRAY app_tables LOOP
+    IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS lucid_app_access ON public.%I;', tbl);
+      EXECUTE format('CREATE POLICY lucid_app_access ON public.%I FOR ALL TO lucid_app USING (true) WITH CHECK (true);', tbl);
+    END IF;
+  END LOOP;
+  FOREACH tbl IN ARRAY report_tables LOOP
+    IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS lucid_report_read ON public.%I;', tbl);
+      EXECUTE format('CREATE POLICY lucid_report_read ON public.%I FOR SELECT TO lucid_report_reader USING (true);', tbl);
+    END IF;
+  END LOOP;
+END;
+$$;
 
 -- Đặc biệt cấm đọc toàn bảng users (password_hash, token_version, phone); chỉ cấp cột định danh báo cáo cho security_invoker views
 REVOKE ALL ON TABLE users FROM lucid_report_reader;

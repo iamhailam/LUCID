@@ -48,7 +48,7 @@ export function optimizeImageUrl(rawUrl, { width = 540, quality = 75 } = {}) {
 
 export function isStudioCutoutUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
-  return rawUrl.includes('cdn.dummyjson.com/');
+  return rawUrl.includes('cdn.dummyjson.com/') || /\/products\/[a-f0-9-]{36}\.(webp|png|jpg)$/i.test(rawUrl);
 }
 
 export function handleOptimizedImageError(rawUrl) {

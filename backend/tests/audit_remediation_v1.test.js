@@ -1,3 +1,6 @@
+import { beforeEach } from 'vitest';
+import { releaseSeedCustomerPendingSlots } from './support/pendingOrderFixtures.js';
+beforeEach(releaseSeedCustomerPendingSlots);
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import pg from 'pg';

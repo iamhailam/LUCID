@@ -37,3 +37,7 @@
    - Mở `/admin/staff`: minh họa gán 5 vai trò RBAC & thu hồi phiên JWT tức thì qua `token_version`.
 2. **Chứng minh kiểm thử tự động (Terminal)**:
    - Chạy `npm --prefix backend test` để trình diễn trực tiếp **24/24 test cases PASS** (bao gồm bài test concurrency `TC-05` & `TC-22` chạy song song thật trên PostgreSQL 16).
+
+## v1.1 local membership demonstration (unreleased)
+
+Use only an isolated seeded test database. Sign in as a demo customer, open T?i kho?n ? Th?nh vi?n, inspect tier, spending, next-tier progress and history. Open Gi? h?ng and Thanh to?n to inspect distinct-SKU/order/pending limits. Sign in as ADMIN, open Th?nh vi?n to inspect policies, customer filtering, statistics and history. Tier upgrades/refunds and concurrency are tested through isolated PostgreSQL fixtures, not through fabricated purchases under real accounts. The real product catalog and R2 cutover cannot be demonstrated until source rights, the pilot and live storage configuration are available.

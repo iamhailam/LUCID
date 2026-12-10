@@ -1,5 +1,19 @@
 # TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T48`)
 
+## Công việc v1.1.0 — 2026-12-10
+
+Các task DONE cũ bên dưới thuộc v1.0.1. Trạng thái nâng cấp hiện tại:
+
+| Task | Trạng thái | Bằng chứng / điều kiện còn thiếu |
+| --- | --- | --- |
+| Audit và nhánh nâng cấp | `DONE` | Local baseline 39 bảng/14 migrations + Supabase production `v1.0.1` kiểm kê read-only (609 users, 2.730 products, 1.807 orders, chưa chạm ghi); nhánh `feature/v1.1.0-catalog-membership-r2` tại mốc `3f64baf` |
+| Công cụ audit/reset an toàn | `DONE` (local tooling) | `backend/src/db/safety-cli.js`, `8/8` tests PASS; dry-run mặc định, từ chối production, unclassified tables và dependency xâm phạm bảng giữ |
+| Local backup/restore/reset rehearsal | `DONE` (local only) | Dump + restore độc lập (`C:/ProjectGit/LUCID-private-backups/`); reset 34 bảng/62.649 dòng trên bản restore, checksum 4 bảng tài khoản trùng khớp 100% |
+| R2 live (`lucid01`), Membership 4 hạng, Provenance & RLS Hardening (`018`) | `DONE` (local & R2 live verified) | Live R2 6/6 ops PASS; cô lập `TEST_STORAGE_DRIVER` trong `env.js`; Migration `015`–`018` (RLS + policies cho đủ 7 bảng mới); `148/148` Backend + `26/26` Frontend + `2/2` Playwright Membership E2E (`0` WCAG) + OpenAPI 103 paths + lint/build/secret-scan PASS |
+| Nghiên cứu nguồn 1–10 & Pilot 50 sản phẩm thật | `DONE` | Đã xác minh `CC BY 4.0` (ABO), hoàn tất Pilot `50/50 VERIFIED` & kiểm duyệt trực quan `50/50`, được Project Owner phê duyệt phương án A & xác nhận thu hồi token R2 cũ |
+| Mở rộng 2.000 sản phẩm, R2 bulk upload & staging ~12.000 bản ghi + UAT | `DONE` | `2.000` SP thật (`2.329` SKU, `100` thương hiệu, lọc `452` dHash dup), upload `2.000/2.000` WebP lên R2 `lucid01` (`0` lỗi), rebuild `lucid_staging` (`13.517` dòng nghiệp vụ cốt lõi / `17.518` gồm provenance, bảo toàn 100% SHA-256 tài khoản), Chromium `31/31` + Firefox `2/2` + WebKit `2/2` + Staging UAT & Browser QA `PASS` |
+| Production backup/restore, migrations `015–018`, reset/cutover & release `v1.1.0` | `WAITING_APPROVAL` | Toàn bộ cổng trước cutover đã `PASS`; chờ Project Owner xác nhận cuối cùng cho thao tác backup/reset dữ liệu nghiệp vụ trên Supabase `pedlnlxjntiyilhfaium`, chuyển Vercel Production sang R2 và phát hành tag `v1.1.0` |
+
 > **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06.
 > - **Giai đoạn chính `T00–T31` (`32 / 32`) & 6 Gates**: Hoàn tất `DONE`.
 > - **Giai đoạn hậu kiểm & hoàn thiện sản phẩm `T32–T41` (`10 / 10`)**: Hoàn tất `DONE` từ checkpoint `checkpoint/pre-remediation-f962ae0`.

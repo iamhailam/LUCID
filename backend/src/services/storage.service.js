@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/errors.js';
+import { uploadR2Image, deleteR2Image } from './r2.service.js';
 
 /** Kiểm tra magic bytes thực tế (không tin phần mở rộng hay header client gửi lên) */
 function detectImageType(buffer) {
@@ -230,6 +231,9 @@ export async function saveProductImage(file) {
     throw AppError.badRequest('FILE_TOO_LARGE', 'Ảnh sau xử lý vượt giới hạn dung lượng.');
   }
 
+  if (env.storage.driver === 'r2') {
+    return uploadR2Image(decodedBuffer, detected);
+  }
   if (env.storage.driver === 'cloudinary') {
     return uploadToCloudinary(decodedBuffer, detected);
   }
@@ -255,6 +259,9 @@ export async function saveProductImage(file) {
 
 export async function removeLocalImageIfOwned(imageUrl) {
   if (!imageUrl) return;
+  if (env.storage.driver === 'r2') {
+    return deleteR2Image(imageUrl);
+  }
   if (env.storage.driver === 'vercel-blob') {
     try {
       const parsed = new URL(imageUrl);

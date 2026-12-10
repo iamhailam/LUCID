@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { StorefrontLayout } from '../layouts/StorefrontLayout.jsx';
 import { ProtectedRoute } from '../components/ProtectedRoute.jsx';
 import { LoadingSkeleton } from '../components/ui/UIKit.jsx';
+import { AccountMembershipPage } from '../components/MembershipSummary.jsx';
 
 import { HomePage } from '../pages/storefront/HomePage.jsx';
 import { CatalogPage } from '../pages/storefront/CatalogPage.jsx';
@@ -44,6 +45,7 @@ const AdminVouchersPage = lazyNamed(() => import('../pages/admin/AdminPromotions
 const AdminCustomersPage = lazyNamed(() => import('../pages/admin/AdminPromotionsAndUsersPages.jsx'), 'AdminCustomersPage');
 const AdminStaffPage = lazyNamed(() => import('../pages/admin/AdminPromotionsAndUsersPages.jsx'), 'AdminStaffPage');
 const SystemStatusPage = lazyNamed(() => import('../pages/SystemStatusPage.jsx'), 'SystemStatusPage');
+const AdminMembershipPage = lazyNamed(() => import('../pages/admin/AdminMembershipPage.jsx'), 'AdminMembershipPage');
 
 function RouteFallback() {
   return (
@@ -115,6 +117,7 @@ export function AppRoutes() {
         >
           <Route index element={<AccountProfilePage />} />
           <Route path="addresses" element={<AccountAddressesPage />} />
+          <Route path="membership" element={<AccountMembershipPage />} />
           <Route path="vouchers" element={<AccountVouchersPage />} />
           <Route path="orders" element={<AccountOrdersPage />} />
           <Route path="orders/:orderId" element={<AccountOrderDetailPage />} />
@@ -135,6 +138,7 @@ export function AppRoutes() {
         <Route index element={<AdminDashboardPage />} />
         <Route path="reports" element={<AdminReportsPage />} />
         <Route path="profile" element={<AccountProfilePage />} />
+        <Route path="membership" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminMembershipPage /></ProtectedRoute>} />
 
         <Route
           path="orders"

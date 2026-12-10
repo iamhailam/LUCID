@@ -4,6 +4,8 @@ import { formatPaginated } from '../../utils/pagination.js';
 import { toVndString } from '../../utils/money.js';
 import { escapeLike } from '../../utils/sql.js';
 import { removeLocalImageIfOwned, saveProductImage } from '../../services/storage.service.js';
+import { queueStorageCleanup, runStorageCleanup } from '../../services/storageCleanup.service.js';
+import { env } from '../../config/env.js';
 
 const PUBLIC_SORT_WHITELIST = {
   newest: 'p.created_at DESC, p.product_id DESC',
@@ -775,6 +777,9 @@ export async function uploadProductImage(productId, file, { variantId = null, al
         [productId, variantId || null, saved.url, altText, sortOrder, isPrimary]
       );
       const im = res.rows[0];
+      if (env.storage.driver === 'r2') {
+        await client.query('UPDATE storage_cleanup_jobs SET completed_at=NOW() WHERE image_url=$1', [saved.url]);
+      }
       return {
         imageId: im.image_id,
         productId: im.product_id,
@@ -786,7 +791,8 @@ export async function uploadProductImage(productId, file, { variantId = null, al
       };
     });
   } catch (err) {
-    await removeLocalImageIfOwned(saved.url);
+    try { await removeLocalImageIfOwned(saved.url); }
+    catch { await queueStorageCleanup(pool, saved.url); }
     throw err;
   }
 }
@@ -813,7 +819,12 @@ export async function deleteProductImage(imageId) {
     const removed=await client.query('DELETE FROM product_images WHERE image_id=$1 RETURNING image_url,is_primary',[imageId]);
     if(!removed.rowCount)throw AppError.notFound('IMAGE_NOT_FOUND','Hình ảnh không tồn tại.');
     if(removed.rows[0].is_primary)await client.query('UPDATE product_images SET is_primary=TRUE WHERE image_id=(SELECT image_id FROM product_images WHERE product_id=$1 ORDER BY sort_order,image_id LIMIT 1)',[productId]);
+    if (env.storage.driver === 'r2') await queueStorageCleanup(client, removed.rows[0].image_url);
     return removed.rows[0].image_url;
   });
-  await removeLocalImageIfOwned(url);
+  if (env.storage.driver === 'r2') {
+    // The committed outbox is the durable result; transient worker failure must not turn a successful delete into a failed API call.
+    await runStorageCleanup({ limit: 10 }).catch(() => console.error('[storage] Cleanup worker unavailable; durable jobs retained.'));
+  }
+  else await removeLocalImageIfOwned(url);
 }

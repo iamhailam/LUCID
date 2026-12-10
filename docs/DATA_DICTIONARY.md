@@ -1,5 +1,21 @@
 # DATA_DICTIONARY.md — LUCID | Từ Điển Dữ Liệu Vật Lý PostgreSQL (39 Bảng — 36 Bảng Nền + 3 Bảng Mở Rộng)
 
+## Bảng bổ sung v1.1.0 — 2026-12-10
+
+Baseline 39 bảng bên dưới là lịch sử. Hai migration mới 015/016 bổ sung:
+
+| Bảng | Khóa và thuộc tính chính | Toàn vẹn / ý nghĩa |
+| --- | --- | --- |
+| membership_tiers | tier_id SMALLINT PK 1..4; code UNIQUE; name; minimum_spend NUMERIC(15,2) UNIQUE DEFERRABLE; cart_sku_limit; order_value_limit; pending_order_limit | 4 hạng, ngưỡng tăng dần, Member=0; SKU 30..60; đơn 30..70 triệu; PENDING=5; constraint trigger kiểm tra bộ chính sách cuối transaction |
+| customer_memberships | user_id BIGINT PK/FK users; tier_id FK tiers; updated_at TIMESTAMPTZ | Projection hạng hiện tại, không nhân bản chi tiêu; index (tier_id,user_id) |
+| membership_history | history_id BIGINT IDENTITY PK; user_id FK; old_tier_id nullable/new_tier_id FK; spending NUMERIC(15,2); actor_id nullable FK; reason; created_at | Snapshot chuyển hạng; spend không âm; index (user_id,history_id DESC) |
+| catalog_sources | source_id BIGINT IDENTITY PK; website_url UNIQUE; terms_url; rights_status; rights_evidence; checked_at | HTTPS; VERIFIED yêu cầu evidence không rỗng và checked_at |
+| product_provenance | product_id BIGINT PK/FK products; source_id FK; source_product_id; source_product_url UNIQUE; model nullable; collected_at; reference_price/currency nullable; verification_status/evidence | UNIQUE(source_id,source_product_id); giá không âm; currency 3 chữ hoa; VERIFIED cần evidence; reference price tách giá bán LUCID |
+| image_provenance | image_id BIGINT PK/FK product_images; original_image_url/source_product_url; r2_object_key UNIQUE; sha256; perceptual_hash nullable; mime_type; width/height; verification_status/evidence; rights_status/evidence; uploaded_at | MIME JPEG/PNG/WebP; SHA256 64 hex; tối đa 8192 mỗi chiều và 16 triệu pixel; VERIFIED cần evidence; key products/UUID.ext |
+| storage_cleanup_jobs | cleanup_id BIGINT IDENTITY PK; image_url UNIQUE; attempts >=0; created_at; last_attempt_at/completed_at nullable | Queue kỹ thuật retry cleanup; partial index completed_at IS NULL; giữ khi reset |
+
+Các status provenance dùng VERIFIED/NEEDS_REVIEW/REJECTED và mặc định NEEDS_REVIEW. Một CHECK chỉ xác nhận evidence tồn tại, không thể tự chứng minh nội dung evidence chính xác; pipeline và kiểm duyệt phải kiểm tra thực tế. BIGINT truyền string qua JSON, số tiền pg giữ string, timestamp dùng TIMESTAMPTZ. Bảng provenance có quyền tham chiếu và không chứa credentials/PII. Không công khai raw dataset/backup qua Git hay R2 public.
+
 > **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (Đồng bộ sau kiểm toán `v1.0.0` theo **14 migrations `001–014`**, **39 bảng**, **108 indexes**, **259 constraints** thực tế trên PostgreSQL).
 > **Chuẩn toàn cục**:
 > - Khóa chính tự tăng: `BIGINT GENERATED ALWAYS AS IDENTITY` (truyền ra API JSON dạng `string`).

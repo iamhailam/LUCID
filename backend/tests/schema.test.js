@@ -39,6 +39,30 @@ describe('T04 PostgreSQL Schema, Constraints & Idempotent Migration Tests (lucid
     expect(actual.length).toBeGreaterThanOrEqual(38);
   });
 
+  it('v1.1.0 RLS hardening (Migration 018): toàn bộ 7 bảng mới đều bật ROW LEVEL SECURITY', async () => {
+    const v110Tables = [
+      'membership_tiers',
+      'customer_memberships',
+      'membership_history',
+      'catalog_sources',
+      'product_provenance',
+      'image_provenance',
+      'storage_cleanup_jobs',
+    ];
+    const res = await client.query(
+      `SELECT c.relname, c.relrowsecurity
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public' AND c.relname = ANY($1::text[])
+       ORDER BY c.relname`,
+      [v110Tables]
+    );
+    expect(res.rows.length).toBe(v110Tables.length);
+    for (const row of res.rows) {
+      expect(row.relrowsecurity, `RLS must be enabled on ${row.relname}`).toBe(true);
+    }
+  });
+
   it('Chạy migration lần thứ 2 là idempotent (0 file lỗi, không phá dữ liệu)', async () => {
     const secondRun = await runMigrations({ target: 'test' });
     expect(secondRun.appliedNow.length).toBe(0);

@@ -339,3 +339,15 @@ Phạm vi hiện hành lấy nghiệp vụ từ `69d752f` và thêm hai thao tá
   - Bổ sung `DOC_CODE_CONSTRAINTS` và `insertWithDocCodeRetry(client, { constraintName, generateCode, insertFn, maxAttempts = 5 })` trong `backend/src/utils/sql.js`, bọc mỗi lần `INSERT` trong `SAVEPOINT sp_doc_code_<n>` / `ROLLBACK TO SAVEPOINT` / `RELEASE SAVEPOINT`.
   - Chỉ thực hiện retry khi PostgreSQL trả chính xác mã `23505` và `err.constraint === constraintName` (`orders_order_code_key`, `returns_return_code_key`, `stock_receipts_receipt_code_key`, `stock_issues_issue_code_key`, `stock_checks_check_code_key`). Mọi xung đột `UNIQUE` khác (như `uq_orders_user_idempotency`, `uq_orders_source_return`, `uq_stock_issues_order_posted`) hoặc lỗi khác lan truyền ngay lập tức mà không retry; vượt quá số lần thử trả `HTTP 409 DOC_CODE_GENERATION_FAILED`.
   - Áp dụng đồng nhất tại toàn bộ 7 điểm `INSERT` mã chứng từ (`orders`, `orders` thay thế `EXC`, `returns`, `stock_receipts`, `stock_issues` thủ công, `stock_issues` xuất đơn, `stock_checks`), đảm bảo không lặp lại bất kỳ hiệu ứng phụ nào (giữ tồn, thanh toán, lịch sử trạng thái) trong cùng transaction.
+# Quyết định mở rộng v1.1.0 — 2026-12-10
+
+Các quyết định lịch sử phía dưới vẫn giữ trừ phần phạm vi membership/R2 đã được chủ sở hữu mở rộng trong yêu cầu v1.1.0.
+
+- Dùng 3 bảng membership; derive chi tiêu qua SQL từ đơn/thu COD/refund, chỉ materialize tier và lịch sử để lọc/quản trị. Không thêm spend cache cần đồng bộ kép.
+- Giới hạn tổng đơn dùng total_amount sau ưu đãi/credit đổi cộng ship, phù hợp số tiền khách phải thanh toán; đơn thay thế tiêu thụ một slot PENDING và áp dụng hạn mức trên phần phải trả thêm. Tổng SKU checkout bao gồm quà tặng distinct.
+- Customer row làm mutex cho mọi luồng ứng dụng ảnh hưởng tier/cart/đơn/tiền; shared policy advisory để phối hợp policy admin exclusive; khóa trước order/cart/financial/inventory. Giữ checks SQL làm backstop. Idempotency replay phải chạy trước từ chối pending queue.
+- Lưu nguồn vào catalog_sources/product_provenance/image_provenance; VERIFIED cần evidence và quyền sử dụng được kiểm tra ngoài DB. Giữ legacy chưa có provenance ở trạng thái chưa kiểm chứng, không tự phong VERIFIED.
+- Outbox storage_cleanup_jobs giữ intent xóa object sau commit và retry khi storage lỗi; không dùng object queue làm KPI nghiệp vụ. Không xóa storage cũ phục vụ rollback khi chưa được cho phép.
+- Không ép tổng dòng về 12.000: 2.000 product provenance + khoảng 3.000 image provenance là dữ liệu bắt buộc bổ sung; tách KPI business/reference/provenance/membership và loại accounts/migrations/technical queue.
+- Công cụ reset mặc định dry-run, chỉ execute local được định danh rõ, backup proof có checksum và restore_verified. Dùng transaction + explicit TRUNCATE RESTRICT không CASCADE; bảo toàn checksum tài khoản và history migrations. Production cutover riêng, chờ gates và xác nhận cuối.
+

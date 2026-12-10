@@ -55,6 +55,7 @@ test('H-14: Mid-session account lock automatically clears auth state and redirec
     await user.goto('/account/orders');
     await expect(user.getByRole('heading', { name: 'Lịch sử đơn hàng' })).toBeVisible();
     await expect(user.getByRole('heading', { name: 'Chưa có đơn hàng nào' })).toBeVisible();
+    await expect(user.getByText(/đơn hàng chờ xác nhận/i)).toBeVisible();
 
     // Admin locks account mid-session
     await api(admin, 'patch', `/admin/users/${created.userId}/status`, { status: 'LOCKED' });

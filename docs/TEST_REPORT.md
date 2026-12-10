@@ -256,3 +256,22 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 | **Frontend Unit Tests (Full)** | `npm --prefix frontend test` | **PASS (`22 / 22`)** | **`5` suites, `22` passed, `0` failed, `0` skipped** (`328ms`). |
 | **TLS 1.3 Direct Handshake (Supabase CA)** | Node `tls.connect` (`rejectUnauthorized: true`, `ca: prod-ca-2021.crt`) | **PASS** | Xác thực thành công `TLSv1.3`, `authorizationError: null` tới cả `aws-0` và `aws-1-ap-southeast-1.pooler.supabase.com:6543`. |
 | **Vercel Preview Verified TLS Smoke** | Deploy Preview `dpl_HbNtLrbk9MKv59xuBUr4Xcv6B9y5` (`DB_SSL_REJECT_UNAUTHORIZED=true` + `DB_SSL_CA_BASE64`) | **PASS** | `GET /api/v1/ready` = **`200 OK`** (`database.status: connected`, `latencyMs: 47`); `GET /api/v1/products?sort=name_asc&limit=3` = **`200 OK`** (`total: 121`); xác nhận an toàn trước khi bật trên Production. |
+# Kiểm thử nâng cấp v1.1.0 — 2026-12-10 (Pre-Release / Pilot Gate)
+
+Các kết quả bên trên mục này là lịch sử `v1.0.1` và không thay thế kết quả chạy lại cho `v1.1.0`.
+
+| Kiểm tra chạy mới (`feature/v1.1.0-catalog-membership-r2`) | Kết quả | Bằng chứng đo thực tế |
+| --- | :---: | --- |
+| ESLint (Backend + Frontend) | **PASS** | `npm run lint`: `0` lỗi, `0` cảnh báo |
+| Frontend Production Build | **PASS** | `npm run build`: `2.840` modules trong `1.67s`, `0` cảnh báo chunk |
+| Git Secret Scanning & Dependency Audit | **PASS** | `npm run security:scan` (`202` files + `gitleaks`: `0` secrets); `npm audit --omit=dev` (`0` lỗ hổng Backend & Frontend) |
+| OpenAPI 3.0.3 Validation | **PASS** | `@apidevtools/swagger-parser`: `LUCID E-Commerce & Warehouse API 1.1.0-dev`, **`103` paths**, `0` lỗi schema |
+| Migration `018` RLS & Least-Privilege Roles (`lucid_test`) | **PASS** | `db:migrate:test` (`18/18`) + `db:roles:test`; `schema.test.js` xác nhận đủ 7 bảng mới `v1.1.0` đều bật `ROW LEVEL SECURITY` |
+| Backend Full Vitest Suite (`lucid_test`) | **PASS (`148 / 148`)** | **`20 / 20` suites, `148` passed, `0` failed, `0` skipped** (`76.20s`), gồm `membership_limits.test.js` (`13`), `database_safety.test.js` (`8`), `catalog_pipeline.test.js` (`4`), `r2_storage.test.js` (`4`), `storage_cleanup.test.js` (`5`), `deployment_config.test.js` (`6`, cô lập `TEST_STORAGE_DRIVER`) |
+| Frontend Unit Tests | **PASS (`26 / 26`)** | **`6 / 6` suites, `26` passed, `0` failed** (`851ms`), gồm `membership.test.js` (`4/4`) |
+| Playwright E2E Chromium (Full) + Firefox + WebKit | **PASS (`31/31` + `2/2` + `2/2`)** | Chromium `31/31` PASS (`30/31` + `audit_remediation.spec.js` `7/7` sau sửa race chờ `/membership/me` ở `H-14`); Firefox `2/2` (`30.7s`) & WebKit `2/2` (`23.3s`) trên `e2e/membership.spec.js`, `axe-core` **`0` vi phạm WCAG 2.1 AA** |
+| Cloudflare R2 Live Bulk Upload (`lucid01`) | **PASS (`2.000 / 2.000`)** | Upload toàn bộ `2.000` ảnh WebP (`161,06 MB`, `0` lỗi) trong `2m46s`, `10/10` spot-check S3 SHA-256 + HTTPS công khai `200 OK (image/webp)` PASS; manifest tại `C:/ProjectGit/LUCID-HANDOVER/R2_UPLOAD_MANIFEST.csv` |
+| Pilot 50 & Scale 2.000 Sản phẩm Thật (`CC BY 4.0` — ABO) | **PASS (`2.000 / 2.000`)** | Pilot `50/50 VERIFIED` đã được duyệt & kiểm duyệt trực quan `50/50`; mở rộng đạt chính xác **`2.000` sản phẩm thật** (`775` Giày dép, `232` Túi xách, `993` Phụ kiện, `100` thương hiệu, `2.329` SKU), lọc `452` ảnh trùng/gần trùng dHash, kiểm tra trực quan ngẫu nhiên `25/25` khớp 100%, xuất `C:/ProjectGit/LUCID-DATA-AUDIT/catalog-review.html` |
+| Staging Rebuild (`lucid_staging`) & Live UAT + Chromium Browser QA | **PASS** | Bảo toàn **100% SHA-256** 4 bảng tài khoản (`users`, `roles`, `user_roles`, `addresses`) & `18` migrations; **`13.517` bản ghi nghiệp vụ cốt lõi** (`17.518` gồm provenance), `2.329` SKU nhập qua `sp_receive_stock`, `0` vi phạm tồn kho, `0` ảnh ngoài R2, `0` đơn/đánh giá giả. Live UAT xác nhận `2.000` SP, `409 ORDER_VALUE_LIMIT_EXCEEDED`, `409 PENDING_ORDER_LIMIT_EXCEEDED`, `0` `reserved` sau hủy; Chromium live trên `lucid_staging` đạt `12/12` ảnh R2 WebP đóng khung studio (`isStudioCutoutUrl`), `0` ảnh vỡ, `0` console/network error |
+| Production Backup, Reset & Cutover `v1.1.0` | **WAITING_CONFIRMATION** | Toàn bộ pre-cutover gates đã `PASS`; chờ Project Owner xác nhận riêng trước khi áp migrations `015`–`018`, reset dữ liệu nghiệp vụ cũ và chuyển Vercel Production sang R2 |
+

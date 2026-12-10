@@ -1,5 +1,23 @@
 # NORMALIZATION.md — LUCID | Chứng Minh Chuẩn Hóa 3NF & Giải Trình Snapshot Có Chủ Đích
 
+## Phân tích mở rộng v1.1.0 — 2026-12-10
+
+Phần lịch sử dưới đây không chứng minh tự động cho schema mở rộng. Các FD và candidate keys mới:
+
+| Quan hệ | Candidate keys / FD | Nhận xét chuẩn hóa |
+| --- | --- | --- |
+| membership_tiers | tier_id, code, minimum_spend đều candidate keys; mỗi khóa → name và limits | Thuộc tính nguyên tử; không có FD nonkey→nonkey được mô hình hóa; đạt BCNF theo các FD đã nêu. Khả năng tăng ngưỡng là constraint liên bộ, không phải FD |
+| customer_memberships | user_id → tier_id,updated_at | BCNF theo FD nội bảng; tier là projection dẫn xuất có chủ đích, đồng bộ qua trigger tài chính/policy refresh, không lưu thêm spend cache |
+| membership_history | history_id → user_id,old_tier_id,new_tier_id,spending,actor_id,reason,created_at | Spending là snapshot theo sự kiện, không có FD user_id→spending; không suy ra tên/quyền hạng bằng cách lặp cột |
+| catalog_sources | source_id và website_url là candidate keys → terms/rights/evidence/time | BCNF theo FD đã nêu; evidence là tham chiếu kiểm duyệt, không lặp toàn bộ sản phẩm |
+| product_provenance | product_id, source_product_url, (source_id,source_product_id) là candidate keys → các thuộc tính còn lại | 3NF theo FD nội bảng; nhãn brand/category ở products, không lưu bản sao tại đây |
+| image_provenance | image_id, r2_object_key là candidate keys → hash/dimensions/source/evidence | SHA256 không UNIQUE vì SKU cùng sản phẩm có thể dùng chung ảnh hợp lệ. source_product_url là snapshot chứng cứ, có thể trùng với product_provenance qua image→product; đây là trùng lặp có chủ đích cần pipeline đối chiếu, không khẳng định BCNF toàn hệ |
+| storage_cleanup_jobs | cleanup_id và image_url là candidate keys → attempts/times | Queue kỹ thuật; không đưa vào KPI dòng nghiệp vụ |
+
+Chi tiêu tổng hợp tính trực tiếp từ financial facts tránh anomaly cập nhật cache spend; tier projection và history được ghi cùng transaction tài chính. Sửa policy phải refresh projection, ghi lịch sử khi hạng đổi và không xóa giỏ vượt hạn mức sau giảm hạng. Referential constraints không chứng minh sản phẩm/ảnh đúng thực tế; quyền nguồn, semantic matching và kiểm duyệt nằm ở quality gates.
+
+KPI 12.000 chỉ là xấp xỉ. Nếu giữ cơ cấu 3.000 ảnh/SKU, bốn bảng catalog/inventory + hai provenance đã >=16.000 dòng, chưa tính receipt items/movements/membership. Không bỏ chuẩn hóa, chứng từ hoặc provenance để hạ tổng dòng. Bảng accounts/roles/addresses/migrations và queue kỹ thuật bị loại khỏi KPI; bảng nguồn/provenance/membership/reference và nghiệp vụ được thống kê riêng theo snapshot import thực tế.
+
 > **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Đồng bộ `T40` theo schema thực tế **39 bảng**: 36 bảng nền SRS + `#37 schema_migrations`, `#38 return_status_history`, `#39 user_saved_vouchers`)
 > **Nguồn sự thật**: [SRS.md](SRS.md) §1.1 & §8.2, [ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
 

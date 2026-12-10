@@ -419,3 +419,9 @@ flowchart LR
 - **Actor**: `PROMOTION_STAFF`, `ADMIN`.
 - **Màn hình liên quan**: `AD-13`, `AD-14`, `AD-17` (tab Khuyến mãi).
 - **Luồng chính**: Truy vấn `vw_promotion_performance` hiển thị lượt dùng hợp lệ, tổng số tiền giảm, số đơn liên quan và doanh thu liên quan (chỉ báo cáo số liệu mô tả, **không suy diễn nhân quả** theo SRS §5.3). Không thấy giá vốn hay lợi nhuận gộp.
+
+## v1.1 membership use cases
+
+Customer views current tier, accumulated eligible merchandise spending, next-tier gap and history. A new customer starts at Th?nh vi?n. Adding a new distinct SKU checks the current tier limit; updating quantity of an existing SKU remains possible. A downgraded customer can remove items and checkout only after the basket satisfies the new limit. Checkout recomputes prices, checks the final payable amount including shipping after discounts/exchange credit, and refuses a sixth PENDING order before inventory/promotion side effects. Idempotent order replay returns the existing order.
+
+ADMIN updates the complete four-tier policy atomically and inspects customer tier/history. Unauthorized roles cannot change policies or manually award spending. Completed/collected COD and merchandise refunds automatically refresh the tier in the same financial transaction. Replacement exchange credit is excluded from duplicated spend. Dataset owner separately accepts the 50-product pilot; production reset remains a separate explicit approval after restore/staging acceptance.

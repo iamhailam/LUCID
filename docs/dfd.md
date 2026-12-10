@@ -216,3 +216,9 @@ flowchart LR
 | `DF-06` | Đối soát hàng hoàn giao thất bại | `WAREHOUSE_STAFF` → `P6` → `D3/D5` | `order_id`, `items[{order_item_id, restock_qty, damaged_qty}]` → `stock_movements`, `orders.return_reconciled_at` | Bắt buộc trước khi `ORDER_STAFF` hủy `DELIVERY_FAILED → CANCELLED` (`DEC-18`) |
 | `DF-07` | Kiểm tra & giải quyết đổi trả | `WAREHOUSE_STAFF` + `ORDER_STAFF` → `P7` → `D3/D5/D6` | `return_id`, `condition`, `accepted_qty`, `restock_qty`, `is_store_fault` → `refunds` / `replacement_order` | `restock_qty = 0` nếu không đạt (`TC-13`), tổng hoàn `<= payments.amount` (`TC-21`), trừ `exchange_credit` (`DEC-17`) |
 | `DF-08` | Dữ liệu báo cáo tài chính | `D2..D6` → `P8` → `ADMIN/Staff` | Khoảng thời gian `from..to` (`Asia/Ho_Chi_Minh`) → Doanh thu thuần, phí ship, hoàn tiền, COGS ròng, lợi nhuận gộp | Pre-aggregation bằng CTE tránh JOIN double count, dùng `order_items.unit_cost` snapshot (`TC-17`, `TC-18`) |
+
+## v1.1 data flows
+
+Authorized catalog provider ? local feed + licensed image files outside Git ? source/rights/schema gates ? Sharp decode/SHA-256/dHash ? duplicate/quarantine CSV + HTML review ? owner pilot approval. R2 upload and PostgreSQL full-catalog import remain gated on approved source data.
+
+Customer cart/checkout ? authenticated API ? policy shared lock + customer row mutex ? pricing/stock/promotion locks ? order/payment/stock reservations in one transaction. Collected COD/completed order/refund ? financial trigger ? derived spending ? membership projection/history. ADMIN policy edit ? exclusive policy lock ? update four tiers ? refresh customer projections. Browser receives policy/spending DTOs without storage or database secrets.

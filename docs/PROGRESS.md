@@ -1,5 +1,23 @@
 # PROGRESS.md — LUCID | Nhật Ký Tiến Độ Dự Án
 
+## v1.1.0 — 2026-12-10: đang triển khai
+
+Trạng thái v1.0.1 và các PASS bên dưới là lịch sử, không được dùng làm kết quả chạy lại cho v1.1.0.
+
+- Git sạch tại `3f64baf`; đã tạo `feature/v1.1.0-catalog-membership-r2`, giữ tag v1.0.0/v1.0.1.
+- Khởi động PostgreSQL local 16.16 và audit **lucid_dev**: 39 bảng, 10 views, 22 functions, 9 procedures, 31 triggers, 108 indexes, 259 constraints, 14 migrations; không có constraint chưa validate hoặc vi phạm tồn kho âm/reserved.
+- Local có 611 users, 5 roles, 611 user_roles, 725 addresses; 2.729 products, 5.981 variants, 4.109 images. Tổng business/reference hiện tại 62.649 dòng. Các số này không phải production snapshot.
+- Local có 62 PENDING và các đơn đang xử lý khác; chưa xác minh nguồn gốc thực hay mô phỏng. Không xóa dữ liệu nguồn trong đợt audit.
+- Đã backup custom-format ngoài Git và restore sang database độc lập, so sánh số dòng toàn bộ bảng, schema object counts, checksum migration và checksum toàn bộ 4 bảng tài khoản. Diễn tập reset trên bản restore thành công: 34 bảng/62.649 dòng bị xóa; 4 bảng tài khoản và migration giữ nguyên. Database nguồn lucid_dev không reset.
+- Bằng chứng riêng tư: `C:/ProjectGit/LUCID-private-backups/local-pre-v1.1.0.dump`, `local-pre-v1.1.0-restore-proof.json`; `C:/ProjectGit/LUCID-DATA-AUDIT/db-local-baseline.json`, `local-reset-rehearsal.json`. NTFS ACL của các file này chỉ cấp người dùng hiện tại.
+- Chạy mới sau tiếp quản Agent (`2026-12-10`):
+  - Kiểm kê read-only Supabase Production `pedlnlxjntiyilhfaium`: xác nhận nguyên trạng `v1.0.1` (`39` bảng bật RLS, `609` users, `2.730` products, `1.807` orders, role `lucid_vercel` kế thừa `lucid_app`, `rolbypassrls = false`).
+  - Xác minh live Cloudflare R2 (`lucid01`): `6/6` thao tác S3 + HTTPS (`HeadBucket`, `PutObject`, `HeadObject`, `GetObject`, `GET 200`, `DeleteObject`) đạt `PASS`; sửa lỗi cô lập `STORAGE_DRIVER` trong `backend/src/config/env.js` cho `NODE_ENV=test` và dọn sạch 7 object test khỏi `lucid01`.
+  - Bổ sung Migration `018_v110_rls_and_grants_hardening.sql` (bật `ROW LEVEL SECURITY`, thu hồi `PUBLIC`/`anon`/`authenticated`, cấp quyền + policy `lucid_app_access`/`lucid_report_read` cho đủ 7 bảng mới của `015`/`016`) và đồng bộ `database/permissions/001_db_roles_and_grants.sql`.
+  - Kiểm thử sau chỉnh sửa: `npm run lint` (`0` lỗi), `npm run build` (`2.840` modules, `1.67s`), `npm run security:scan` (`202` files + `gitleaks`, `0` secrets), `npm audit --omit=dev` (`0` lỗ hổng Backend & Frontend), `docs/openapi.yaml` (`103` paths VALID), `npm --prefix backend test` (**`20/20` suites, `148/148` PASS**), `npm --prefix frontend test` (**`6/6` suites, `26/26` PASS**), Playwright E2E `e2e/membership.spec.js` (**`2/2` PASS**, `0` vi phạm `axe-core` WCAG 2.1 AA, responsive `375px` & `1440px`).
+  - Nghiên cứu pháp lý nguồn 1–10: xác minh trực tiếp giấy phép **`CC BY 4.0`** của **Amazon Berkeley Objects (ABO)** và **Wargön Innovation / RISE** (`doi:10.5281/zenodo.13788681`); xuất **Pilot 50 sản phẩm thật** từ ABO vào `C:/ProjectGit/LUCID-DATA-AUDIT/` kèm `pilot-review.html` và 7 file kiểm định CSV/MD, đồng thời khởi tạo đủ 12 file checkpoint ngoài repository tại `C:/ProjectGit/LUCID-HANDOVER/`.
+- Chưa thực hiện backup/reset/migration production, chưa mở rộng lên 2.000 sản phẩm (đang dừng tại cổng duyệt Pilot 50), chưa cutover R2 production và chưa tạo tag `v1.1.0`.
+
 > **Quy tắc cập nhật**: Ghi trung thực ngày, mã task, file đã tạo/sửa, lệnh đã chạy, kết quả (`PASS` / `FAIL` / `NOT RUN`), blocker hiện tại và bước tiếp theo sau mỗi task. Không đánh dấu `PASS` nếu chưa thực sự chạy kiểm tra.
 
 ---

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: LUCID E-Commerce & Warehouse API
-  version: 1.0.0
+  version: 1.1.0-dev
   description: >-
     Hợp đồng REST API v1 cho website thương mại điện tử thời trang LUCID (1 cửa hàng,
     1 kho, COD, phí ship mặc định 30.000 VND, 5 vai trò RBAC, PostgreSQL + Express).
@@ -3558,3 +3558,147 @@ paths:
           description: Thống kê đơn hàng theo trạng thái
         '400':
           $ref: '#/components/responses/BadRequest'
+
+  /membership/tiers:
+    get:
+      tags: [Users]
+      summary: Public membership policies
+      responses:
+        '200':
+          description: Membership response (VND values are decimal strings)
+
+  /membership/me:
+    get:
+      tags: [Users]
+      summary: Current tier, derived net merchandise spending, pending count, next tier and history
+      x-roles: [CUSTOMER]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Membership response (VND values are decimal strings)
+        '401':
+          description: Authentication required
+        '403':
+          description: Role not permitted
+
+  /admin/membership/tiers:
+    get:
+      tags: [Users]
+      summary: Read membership policies
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Membership response (VND values are decimal strings)
+        '401':
+          description: Authentication required
+        '403':
+          description: Role not permitted
+
+    put:
+      tags: [Users]
+      summary: Atomically update all four membership policies and recalculate customer tiers
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tiers]
+              additionalProperties: false
+              properties:
+                tiers:
+                  type: array
+                  minItems: 4
+                  maxItems: 4
+                  items:
+                    type: object
+                    required: [tierId, minimumSpend, cartSkuLimit, orderValueLimit]
+                    additionalProperties: false
+                    properties:
+                      tierId:
+                        type: string
+                        enum: ['1', '2', '3', '4']
+                      minimumSpend:
+                        type: string
+                        description: Decimal VND; member=0; strictly increasing thresholds
+                      cartSkuLimit:
+                        type: integer
+                        minimum: 30
+                        maximum: 60
+                      orderValueLimit:
+                        type: string
+                        description: Decimal VND between 30000000 and 70000000
+      responses:
+        '200':
+          description: Updated policy and recomputed memberships
+        '400':
+          description: Invalid policy
+        '401':
+          description: Authentication required
+        '403':
+          description: ADMIN required
+
+  /admin/membership/customers:
+    get:
+      tags: [Users]
+      summary: Paginated membership customers; search and tier filters
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Membership response (VND values are decimal strings)
+        '401':
+          description: Authentication required
+        '403':
+          description: Role not permitted
+
+  /admin/membership/statistics:
+    get:
+      tags: [Users]
+      summary: Customer count by tier
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Membership response (VND values are decimal strings)
+        '401':
+          description: Authentication required
+        '403':
+          description: Role not permitted
+
+  /admin/membership/customers/{userId}/history:
+    get:
+      tags: [Users]
+      summary: Customer membership and tier history
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]*$"
+      responses:
+        '200':
+          description: Membership response (VND values are decimal strings)
+        '401':
+          description: Authentication required
+        '403':
+          description: Role not permitted

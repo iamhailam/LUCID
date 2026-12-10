@@ -46,3 +46,23 @@ Môi trường đo: Windows local, PostgreSQL 16.16 (`lucid_dev`, 24 sản phẩ
 - [x] Diễn tập `pg_dump` / `pg_restore` — **PASS**
 - [x] Cấu hình phát hành và smoke test HTTPS local. [TEST_REPORT.md](TEST_REPORT.md#3-kiểm-thử-chuẩn-bị-triển-khai-t30)
 - [x] Gate 5 trên URL HTTPS công khai (`https://lucid-fashion-boutique.netlify.app`), Supabase `LUCID`, Netlify Blobs & Image CDN. [TEST_REPORT.md](TEST_REPORT.md#5-triển-khai-production-https--smoke-test-trực-tiếp-t30--gate-5-pass)
+
+## v1.1.0 release gates ? NOT RELEASED (2026-12-10)
+
+- [x] Feature branch created from `3f64baf`; v1.0.0 and v1.0.1 tags preserved.
+- [x] Local database baseline, private backup, independent restore and account-preserving reset rehearsal.
+- [x] Membership policies, database guards, API and account/cart/checkout/admin UI implemented.
+- [x] R2 adapter and durable cleanup journal implemented; mocked protocol tests are not live R2 acceptance.
+- [ ] Authorized source/feed and image redistribution evidence received.
+- [ ] Exactly 50 real pilot products source-checked and visually reviewed; owner acceptance received.
+- [ ] Full 2,000-product collection, licensed image processing/R2 upload and staging import completed.
+- [ ] Full catalog integrity, inventory ledger, source/image provenance and KPI audit passed.
+- [ ] R2 buckets, credentials, custom domain, live upload/download/cache/cost checks verified.
+- [ ] Production backup and independent restore verified; production account checksums captured privately.
+- [ ] Production target/reset scope/downtime/rollback reviewed and explicit owner reset approval received.
+- [ ] Staging UAT for six actors on accepted catalog and final independent audit completed.
+- [ ] Final regression, cross-browser and security evidence reviewed with no blocking findings.
+- [ ] Production cutover, account preservation and read-only smoke tests completed.
+- [ ] GitHub Actions verified; main synchronized and clean; v1.1.0 tag created after acceptance.
+
+Do not merge/deploy this branch, reset production or create v1.1.0 merely because local tests pass. The prior release checklist above is historical v1.0.x evidence.

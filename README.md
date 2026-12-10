@@ -123,3 +123,22 @@ npm run security:scan          # Quét secret toàn bộ repository (scanner đ�
 - **Giai đoạn Khắc phục Kiểm toán Cuối cùng, Gia cố Bảo mật & Phát hành `v1.0.0` → `v1.0.1` (`2026-12-06`, `DONE` — Feature Freeze)**: Khắc phục toàn bộ `45 / 45` lỗi (`C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08`, gồm xác minh chứng chỉ CA TLS Supabase `DB_SSL_REJECT_UNAUTHORIZED=true` + `DB_SSL_CA_BASE64` và `SAVEPOINT` bounded retry chống trùng mã chứng từ ở `v1.0.1`), migrations `013_audit_remediation.sql` & `014_audit_final_hardening.sql` trên local + Supabase (`0` security lints), thiết lập vĩnh viễn lớp bảo vệ secret Git, bổ sung `Content-Security-Policy` & `Permissions-Policy` trong `vercel.json`, đạt **`112/112` Backend + `22/22` Frontend + `29/29` Chromium + `7/7` Firefox + `7/7` WebKit E2E + `10/10` 6-Actor UAT**, lưu trữ riêng tài liệu điều phối nội bộ và chốt bản phát hành **`v1.0.1`**.
 - **Theo dõi tiến độ chi tiết**: Xem [docs/TASKS.md](docs/TASKS.md), [docs/PROGRESS.md](docs/PROGRESS.md), [docs/REMEDIATION.md](docs/REMEDIATION.md), [docs/TEST_REPORT.md](docs/TEST_REPORT.md), [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) và [docs/GIT_SECURITY.md](docs/GIT_SECURITY.md).
 - **Quy tắc vận hành**: Không tự ý thay đổi phạm vi/stack, không lưu secret vào Git, mỗi task hoàn thành đều cần bằng chứng kiểm thử thực tế.
+
+## v1.1.0 development ? catalog, membership and R2 (2026-12-10)
+
+Branch: `feature/v1.1.0-catalog-membership-r2`. Production remains v1.0.1. This is an unreleased implementation; production reset and v1.1.0 acceptance have not been authorized or completed.
+
+- Four centralized membership tiers; default limits: 30/40/50/60 distinct SKUs, order payment limits 30/40/50/70 million VND, maximum five pending orders. Spending uses completed, collected COD merchandise after merchandise refunds and exchange-credit deduplication. SQL locks and guards enforce limits alongside API checks.
+- Migrations `015` and `016` add membership, provenance and durable storage cleanup. Apply only to an isolated local/staging database until release gates are satisfied. Existing migrations and release tags are retained.
+- `STORAGE_DRIVER=r2` uses backend-only AWS SDK v3 credentials from `backend/.env.example`. Legacy adapters remain for rollback. No R2 bucket was provisioned, billed, uploaded or cut over in this development pass.
+- Catalog collection requires an authorized product feed and image rights; there are currently **0 accepted pilot products**. Never use the legacy seed as the real catalog.
+
+Local catalog pilot (licensed JSON feed plus local image files):
+
+```powershell
+node backend/src/db/catalogPipeline.js --feed=C:/ProjectGit/LUCID-DATA-AUDIT/pilot-feed.json --output=C:/ProjectGit/LUCID-DATA-AUDIT
+node backend/src/db/storage-cli.js status
+node backend/src/db/storage-cli.js cleanup
+```
+
+The pilot command creates CSV manifests, duplicate/quarantine reports and `pilot-review.html` outside Git. It refuses more than 50 records. Source/rights/human visual evidence is mandatory; image decoding and dHash do not establish brand/model identity. The current review page explicitly shows the missing-feed blocker. See [deployment](docs/DEPLOYMENT.md), [test evidence](docs/TEST_REPORT.md), [limitations](docs/KNOWN_LIMITATIONS.md) and [release gates](docs/RELEASE_CHECKLIST.md).

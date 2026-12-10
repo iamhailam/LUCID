@@ -1,3 +1,4 @@
+import { lockReturnCustomer, getMembership, assertCheckoutLimits } from '../membership/membership.service.js';
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { Decimal, toVndString } from '../../utils/money.js';
@@ -561,6 +562,7 @@ export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
 export async function resolveReturn(returnId, actorId, actorRoles, { note = null } = {}) {
   await withTransaction(
     async (client) => {
+      await lockReturnCustomer(client, returnId);
       const retRes = await client.query('SELECT * FROM returns WHERE return_id = $1 FOR UPDATE', [returnId]);
       if (retRes.rowCount === 0) throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
       const ret = retRes.rows[0];
@@ -692,6 +694,9 @@ export async function resolveReturn(returnId, actorId, actorRoles, { note = null
       const surplusRefund = merchRefund.minus(appliedCredit);
       const shippingFee = ret.is_store_fault ? new Decimal(0) : DEFAULT_SHIPPING_FEE;
       const replacementTotal = Decimal.max(0, replacementSubtotal.minus(appliedCredit).plus(shippingFee));
+
+      const membership = await getMembership(origOrder.user_id, client, { includeHistory: false });
+      assertCheckoutLimits(membership, { items: riRes.rows.map((row) => ({ variantId: row.exchange_variant_id })), gifts: [], totalAmount: toVndString(replacementTotal) });
 
       const { result: replInsert, code: replCode } = await insertWithDocCodeRetry(client, {
         constraintName: DOC_CODE_CONSTRAINTS.ORDER,

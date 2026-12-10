@@ -77,6 +77,23 @@ describe('T39.2 Deployment & Runtime Configuration Verification', () => {
     );
   });
 
+  it('backend env.js isolates test runs to local storage unless TEST_STORAGE_DRIVER is explicitly set', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('STORAGE_DRIVER', 'r2');
+    vi.stubEnv('TEST_STORAGE_DRIVER', '');
+
+    const { env: isolatedEnv } = await import('../src/config/env.js');
+    expect(isolatedEnv.storage.driver).toBe('local');
+
+    vi.resetModules();
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('STORAGE_DRIVER', 'r2');
+    vi.stubEnv('TEST_STORAGE_DRIVER', 'r2');
+
+    const { env: explicitEnv } = await import('../src/config/env.js');
+    expect(explicitEnv.storage.driver).toBe('r2');
+  });
+
   it('secondary Netlify fallback config keeps /api redirect ahead of SPA fallback', () => {
     const netlifyToml = fs.readFileSync(path.join(repoRoot, 'netlify.toml'), 'utf8');
     const apiIdx = netlifyToml.indexOf('from = "/api/*"');

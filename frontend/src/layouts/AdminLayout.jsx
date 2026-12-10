@@ -95,6 +95,7 @@ const ADMIN_NAV_GROUPS = [
     title: 'Người dùng & Phân quyền',
     items: [
       { to: '/admin/customers', label: 'Khách hàng', icon: Users, roles: ['ADMIN'] },
+      { to: '/admin/membership', label: 'Hạng thành viên', icon: Award, roles: ['ADMIN'] },
       { to: '/admin/staff', label: 'Nhân viên & Vai trò', icon: UserCog, roles: ['ADMIN'] },
     ],
   },

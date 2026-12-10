@@ -182,3 +182,11 @@ sequenceDiagram
   OS->>SYS: POST /admin/orders/:id/cancel (DELIVERY_FAILED -> CANCELLED)
   SYS-->>OS: Kiểm return_reconciled_at IS NOT NULL -> OK, giải phóng lượt KM 1 lần
 ```
+
+## v1.1 membership and storage states
+
+Membership tier is selected from derived eligible spending: MEMBER ? SILVER ? GOLD ? DIAMOND. Upgrades and downgrades use the same ordered threshold lookup; history is appended only when tier changes. Policy edits recalculate membership within the policy transaction. No fabricated spending is inserted at initialization.
+
+R2 lifecycle: cleanup-intent pending ? PUT ? HEAD verification ? gallery attachment + intent completed. Failure attempts compensating delete; crash/failure keeps pending intent for a worker after one hour. Gallery deletion creates/reopens pending cleanup intent in the gallery transaction. Cleanup success completes the intent; failures increment attempts and remain inspectable, stopping automatic retries at 10. Legacy storage remains intact for rollback.
+
+Catalog: external authorized feed ? validation ? image decode/hash/review ? VERIFIED or quarantine/rejected ? owner pilot acceptance ? future bulk import. Automated visual hashes cannot promote unverified products by themselves.
