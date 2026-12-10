@@ -21,6 +21,8 @@
     "db:roles:test": "node backend/src/db/setupRoles.js --target=test",
     "db:seed:dev": "node backend/src/db/seed.js --target=dev",
     "db:seed:test": "node backend/src/db/seed.js --target=test",
+    "db:reset:perf": "node backend/src/db/seedPerformance.js",
+    "test:perf": "node backend/src/db/benchmarkPerformance.js",
     "test:e2e": "npm --prefix frontend run test:e2e",
     "security:scan": "node scripts/secret-scan.mjs --repo",
     "security:scan:staged": "node scripts/secret-scan.mjs --staged",

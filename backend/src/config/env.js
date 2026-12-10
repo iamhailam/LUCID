@@ -117,7 +117,7 @@ export const env = {
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   },
   storage: {
-    driver: process.env.STORAGE_DRIVER || 'local',
+    driver: isTest ? process.env.TEST_STORAGE_DRIVER || 'local' : process.env.STORAGE_DRIVER || 'local',
     maxSizeBytes: parseIntOrDefault(process.env.UPLOAD_MAX_SIZE_MB, 5) * 1024 * 1024,
     uploadDir: path.join(backendRoot, 'uploads'),
   },

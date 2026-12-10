@@ -1,5 +1,17 @@
 # PLAN.md — LUCID | Kế Hoạch Tổng Thể & Phân Tích Hệ Thống (`T00–T41`)
 
+> **v1.1.0 đang triển khai — 2026-12-10:** các kết quả DONE bên dưới là lịch sử v1.0.1, không phải nghiệm thu v1.1.0. Yêu cầu mới cho phép membership và R2, thay thế giới hạn phạm vi cũ tương ứng.
+
+## Lộ trình v1.1.0
+
+1. Kiểm kê Git, mã nguồn, schema, quyền và dữ liệu; tạo nhánh `feature/v1.1.0-catalog-membership-r2`.
+2. Backup production và restore độc lập trước mọi thao tác phá hủy. Đã diễn tập trên **local**; production chưa được backup/restore trong đợt này.
+3. Xác minh quyền tái sử dụng nguồn, xây pipeline source-first và bộ pilot 50 sản phẩm bên ngoài Git. Chờ chủ sở hữu nghiệm thu pilot trước khi mở rộng lên 2.000 sản phẩm.
+4. Song song triển khai migration mới, membership, giới hạn SKU/tổng đơn/5 đơn PENDING, R2, truy vết sản phẩm và kiểm thử concurrency. Không sửa migration đã áp dụng.
+5. Import staging, kiểm định nguồn/ảnh/dữ liệu, kiểm thử toàn bộ 6 tác nhân và kiểm toán độc lập; báo cáo các phần chưa xác minh.
+6. Chỉ xin xác nhận reset production khi backup/restore, dữ liệu thay thế, R2 và staging đều đạt. Trình bày rõ database đích, số dòng xóa, tài khoản giữ, downtime và rollback. Công cụ reset hiện tại chỉ hỗ trợ database local được định danh rõ.
+7. Cutover có bảo toàn tài khoản, production smoke chỉ đọc; chỉ phát hành/tag v1.1.0 khi toàn bộ yêu cầu bắt buộc có bằng chứng.
+
 > **Dự án**: Website thương mại điện tử thời trang **LUCID** tích hợp Quản lý Kho, Khuyến mãi và Xử lý Đơn hàng sử dụng PostgreSQL và Node.js.
 > **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (`T00–T48` + Final Audit Remediation & Release `v1.0.0`) | **Phiên bản**: `1.0.0`
 > **Tài liệu nguồn**: [docs/SRS.md](SRS.md), [README.md](../README.md).

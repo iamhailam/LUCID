@@ -1,5 +1,28 @@
 # ERD.md — LUCID | Thiết Kế ERD Vật Lý (39 Bảng), Index, Locking & Ma Trận SQL
 
+## Mở rộng v1.1.0 — 2026-12-10
+
+Phần bên dưới mục mở rộng này mô tả baseline v1.0.1. Migration mới `015_membership_and_purchase_limits.sql` và `016_catalog_provenance_storage.sql` thêm 7 bảng; không sửa 001–014. Số object sau nâng cấp cần kiểm kê trên database độc lập sau khi migrations ổn định; không coi thiết kế là bằng chứng production.
+
+```mermaid
+erDiagram
+  users ||--o| customer_memberships : projection
+  membership_tiers ||--o{ customer_memberships : current_tier
+  users ||--o{ membership_history : history
+  membership_tiers ||--o{ membership_history : old_and_new_tiers
+  products ||--o| product_provenance : source_evidence
+  catalog_sources ||--o{ product_provenance : source
+  product_images ||--o| image_provenance : image_evidence
+```
+
+`customer_memberships.user_id` là PK/FK; `tier_id` trỏ chính sách chuẩn hóa. Chi tiêu không lưu cache: hàm `fn_membership_spending` lấy đơn COMPLETED đã thu COD, trừ giảm giá, credit đổi hàng và hoàn tiền hàng hóa COMPLETED; không tính ship. Projection tier được refresh trong transaction tài chính; `membership_history` lưu chuyển hạng, spend tại thời điểm thay đổi, actor/reason. Khi reset nghiệp vụ, giữ tài khoản/chính sách rồi khởi tạo membership từ số liệu mới (0).
+
+Service khóa shared advisory policy → users theo khách → cart/order/financial rows → SKU tăng dần. Policy update lấy exclusive advisory trước khi cập nhật. Database triggers bổ trợ giới hạn distinct cart SKU, tổng thanh toán đơn INSERT và 5 đơn PENDING; kiểm tra checkout tính cả SKU quà tặng. Giảm hạng giữ nguyên giỏ, trả cảnh báo và chặn checkout vượt hạn mức. Index mới hỗ trợ customer tier, history theo user/id giảm dần và PENDING theo user.
+
+`product_provenance` có PK product_id, FK source_id, candidate keys source_product_url và (source_id,source_product_id). `image_provenance` PK image_id, unique r2_object_key; lưu SHA-256, MIME, kích thước và evidence; không tự tạo metadata VERIFIED cho dữ liệu cũ. `storage_cleanup_jobs` độc lập, unique image_url, partial index pending; là outbox kỹ thuật để retry xóa sau commit, không cộng KPI nghiệp vụ.
+
+Với cơ cấu tham khảo 2.000 sản phẩm/3.000 SKU/3.000 ảnh/3.000 inventory, riêng bốn bảng đã 11.000 dòng. Bắt buộc thêm 2.000 product_provenance và 3.000 image_provenance thành ít nhất 16.000; còn source/reference, chứng từ nhập, movements, membership và promotion. Ưu tiên quan hệ đúng và khả năng truy vết, không ép 12.000 bằng cách bỏ chứng từ hoặc gộp trường lặp.
+
 > **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (Đồng bộ sau `013_audit_remediation.sql` theo schema PostgreSQL thực tế: **39 bảng**, **13 migrations `001–013`**, **10 views** [`security_invoker = true`], **22 functions** [9 hàm nghiệp vụ + 13 trigger functions, đều gắn `SET search_path = public, pg_temp`], **9 procedures**, **31 triggers**, **108 indexes**, **259 constraints**).
 > **Nguồn sự thật**: [SRS.md](SRS.md) §6–§8, [DECISIONS.md](DECISIONS.md) (`DEC-01..DEC-28`), [state-machines.md](state-machines.md), [ACCESS_MATRIX.md](ACCESS_MATRIX.md).
 > **Tài liệu đi kèm**: [DATA_DICTIONARY.md](DATA_DICTIONARY.md) · [NORMALIZATION.md](NORMALIZATION.md) · [openapi.yaml](openapi.yaml) · [database/README.md](../database/README.md).

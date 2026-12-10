@@ -1,5 +1,21 @@
 # ACCESS_MATRIX.md — LUCID | Ma Trận Phân Quyền RBAC, Ownership & Quyền CSDL
 
+## Endpoint và vận hành bổ sung v1.1.0 — 2026-12-10
+
+| Endpoint/thao tác | Guest | CUSTOMER | ADMIN | Các vai trò staff |
+| --- | --- | --- | --- | --- |
+| GET /membership/tiers | Cho phép | Cho phép | Cho phép | Cho phép |
+| GET /membership/me | 401 | Chỉ membership của chính user trong cookie JWT | Không trừ khi cũng có CUSTOMER | Không trừ khi cũng có CUSTOMER |
+| GET/PUT /admin/membership/tiers | 401 | 403 | Cho phép; PUT cần CSRF và validation | 403 |
+| GET /admin/membership/customers, /statistics | 401 | 403 | Cho phép | 403 |
+| GET /admin/membership/customers/:userId/history | 401 | 403 | Cho phép | 403 |
+| Cart/checkout/order limits | Không đặt đơn | Enforce ở backend và SQL; bỏ qua giá client | Không bỏ qua quy tắc khi staff tạo đơn thay thế | Staff chỉ thao tác theo quyền đơn/đổi trả hiện có |
+| Audit/backup/reset CLI | Không phải API | Không | Không cấp quyền qua tài khoản ứng dụng | Chỉ operator riêng có kết nối DB; reset CLI từ chối production |
+
+Không có endpoint tự sửa tier/spending của khách. ADMIN chỉnh chính sách 4 hạng, không cộng chi tiêu tùy ý. DB role lucid_app được DML cần cho service/triggers trên bảng membership; quyền này thuộc tài khoản máy chủ dùng chung, không tương đương phân quyền người dùng cuối. RBAC bắt buộc ở Express. Report role chỉ SELECT bảng membership; không được execute routines hay đọc password_hash. Migration cấp quyền trên object mới nếu role đã tồn tại; các DB role/security grants cần kiểm tra lại trên môi trường staging thật trước release.
+
+R2 access key/secret chỉ ở backend, quyền theo bucket, không trả client. Prove quyền sử dụng nguồn/ảnh riêng; quyền quản trị LUCID không tự cấp phép tái sử dụng tài sản bên ngoài. Backup/account checksums lưu riêng tư ngoài repository; bucket ảnh public không chứa backup, keys hay dữ liệu tài khoản.
+
 > **Ngày lập**: 2026-12-02 | **Task nguồn**: `T01`
 > **Nguồn sự thật**: [SRS.md](SRS.md) §2.1 & §9.3, [DECISIONS.md](DECISIONS.md) (`DEC-06`, `DEC-20`).
 > **Nguyên tắc vàng**: Mọi kiểm tra xác thực, vai trò (`RBAC`) và quyền sở hữu (`Ownership`) bắt buộc thực thi **tại Backend Express** và bổ trợ bởi **3 DB roles** ở PostgreSQL. Việc ẩn/hiện menu ở Frontend chỉ mang tính trải nghiệm người dùng, **không thay thế bảo vệ ở Server**.

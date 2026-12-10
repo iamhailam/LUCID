@@ -13,6 +13,7 @@ import {
 import { api } from '../../services/apiClient.js';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { MembershipSummary, useMembership } from '../../components/MembershipSummary.jsx';
 import { Button, ButtonLink, ErrorState, Input, LoadingSkeleton, Select, StatusBadge } from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd } from '../../utils/format.js';
 
@@ -28,6 +29,7 @@ export function CheckoutPage() {
   const [searchParams] = useSearchParams();
   const { refreshCart } = useCart();
   const toast = useToast();
+  const { membership: latestMembership, refresh: refreshMembership } = useMembership();
 
   const [addresses, setAddresses] = useState([]);
   const [savedVouchers, setSavedVouchers] = useState([]);
@@ -212,6 +214,7 @@ function formatSavedVoucherOption(v) {
       toast.success(`Đặt hàng thành công! Mã đơn ${order.order_code}.`);
       navigate(`/order-success/${order.order_id}`);
     } catch (err) {
+      refreshMembership();
       const refreshableCodes = [
         'PRICE_CHANGED',
         'GIFT_OUT_OF_STOCK',
@@ -266,6 +269,7 @@ function formatSavedVoucherOption(v) {
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left: Shipping Address + Voucher + Payment */}
         <div className="space-y-8 lg:col-span-7">
+          <MembershipSummary membership={latestMembership || preview?.membership} skuCount={preview ? new Set([...(preview.items || []), ...(preview.gifts || [])].map((item) => String(item.variantId))).size : undefined} />
           {/* Shipping Address */}
           <section className="border border-border bg-canvas p-6">
             <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
@@ -552,7 +556,7 @@ function formatSavedVoucherOption(v) {
               size="lg"
               className="mt-6 w-full"
               loading={submitting}
-              disabled={!selectedAddressId || !preview || previewing}
+              disabled={!selectedAddressId || !preview || previewing || Boolean(latestMembership?.tier && latestMembership.pendingCount >= latestMembership.tier.pendingOrderLimit)}
               onClick={handlePlaceOrder}
             >
               Xác nhận đặt hàng COD

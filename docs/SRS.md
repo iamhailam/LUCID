@@ -1,5 +1,19 @@
 # LUCID — SRS v1.0 (chuyển từ tài liệu Word đã cung cấp)
 
+## Bổ sung yêu cầu v1.1.0 — 2026-12-10
+
+Yêu cầu nâng cấp mới mở rộng phạm vi membership và R2; các đoạn cũ ghi hai phần này ngoài phạm vi được thay thế trong phiên bản nâng cấp. Bảo toàn một kho, COD, SQL trực tiếp, kiến trúc và nghiệp vụ v1.0.1.
+
+- Catalog phải có đúng 2.000 sản phẩm thực khác nhau, nguồn/ảnh hợp lệ truy vết được; chỉ mở rộng sau khi chủ sở hữu nghiệm thu pilot 50. Không tự tạo model/brand/description/variant không có căn cứ; không dùng ảnh stock/AI/placeholder làm ảnh thật.
+- Thu thập source-first; quyền sử dụng dữ liệu/ảnh phải có chứng cứ. Metadata sản phẩm/ảnh và provenance bắt buộc; bản ghi chưa xác minh vào quarantine, không import production. Hình hiển thị sau cutover từ R2; giữ URL nguồn để kiểm toán.
+- Membership mặc định: Member 0đ/30 SKU/30 triệu; Silver 10 triệu/40 SKU/40 triệu; Gold 30 triệu/50 SKU/50 triệu; Diamond 70 triệu/60 SKU/70 triệu. Mọi hạng tối đa 5 PENDING. Chính sách tập trung có API ADMIN; CUSTOMER chỉ đọc của mình.
+- Spend = hàng hóa sau giảm giá, loại credit đổi đã tính ở đơn gốc, từ đơn COMPLETED và COD đã thu, trừ hoàn tiền hàng hóa COMPLETED; bỏ ship và đơn chưa hoàn thành/chưa thu/hủy. Tự nâng/giảm hạng trong transaction có lịch sử.
+- SKU distinct, quantity của SKU hiện có không thêm slot. Checkout tính cả SKU quà tặng. Tổng giới hạn là total_amount khách phải trả sau ưu đãi/credit cộng ship; kiểm tra lại server. Pending count phải chịu được requests đồng thời và replay idempotency không tạo thêm đơn hoặc giữ kho/quota.
+- Không âm thầm xóa giỏ sau giảm hạng. Cảnh báo và chặn checkout khi vượt hạn mức; cho khách sửa giỏ. Chính sách thay đổi không sửa giá trị đơn đã tồn tại.
+- Reset giữ nguyên users/roles/user_roles/addresses và migration/system bắt buộc; không thay ID/password. Khởi tạo membership sau reset từ spend 0. Không tạo lịch sử mua/review/spend giả dưới tài khoản thật.
+- Production reset cần backup và restore đã kiểm chứng, dữ liệu thay thế/ảnh/staging/tests đạt và xác nhận riêng của chủ sở hữu. Target ~12.000 dòng là định hướng; provenance/chứng từ bắt buộc có thể làm vượt, phải thống kê và giải thích.
+- Chưa nghiệm thu/phát hành khi còn gates chưa xác minh. Kết quả test v1.0.1 không tự thành PASS v1.1.0.
+
 Nội dung chữ và bảng được giữ theo thứ tự tài liệu gốc. Bản này không thay thế các quyết định nghiệp vụ cần phê duyệt.
 
 L U C I D

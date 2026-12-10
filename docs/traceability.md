@@ -1,5 +1,21 @@
 # traceability.md — LUCID | Ma Trận Truy Vết Yêu Cầu (`FR / BR / NFR / TC / T32–T41`)
 
+## Truy vết v1.1.0 — 2026-12-10
+
+Các VERIFIED cũ phía dưới thuộc v1.0.1, không thay thế test nâng cấp.
+
+| Yêu cầu | Thiết kế / implementation | Bằng chứng hiện tại |
+| --- | --- | --- |
+| 4 tiers / spend chính xác / downgrade | migration015, modules/membership; ERD/NORMALIZATION | Tests membership do nhóm backend cập nhật; chưa coi production đã xác minh |
+| Cart distinct SKU / final order cap / max 5 PENDING | migration015 guards, shopping/orders/returns service | Cần boundary + concurrency + idempotency thực; xem TEST_REPORT kết quả chạy mới |
+| 2.000 real products / source-image rights | migration016, catalog pipeline | BLOCKED về quyền nguồn/pilot; chưa nhập production |
+| Source/image traceability | catalog_sources/product_provenance/image_provenance | Schema/constraints có sẵn; dữ liệu thực và semantic image matching chưa nghiệm thu |
+| R2 storage consistency | R2 adapter, catalog transaction cleanup outbox | Local tests do nhóm storage cập nhật; live credentials/domain/upload chưa xác minh |
+| Preserve accounts / safe reset | db/safety.js + safety-cli.js | 6/6 tests mới PASS, full local backup/restore/reset rehearsal; production NOT RUN |
+| Backup privacy / no secret in Git | outside-repo output guard; NTFS current-user ACL / Unix 0600; security hooks giữ nguyên | Local backup/report đã cấp ACL riêng tư; secret scan toàn repo do root chạy trước commit |
+| ~12.000 business rows | ERD/NORMALIZATION/KPI breakdown | Mandatory provenance làm reference structure >=16.000 trước chứng từ; tổng chính thức sau import, không bịa số |
+| Staging six actors / final audit / release | PLAN/TASKS/RELEASE_CHECKLIST | Chưa đủ gates; không tạo tag v1.1.0 hoặc production reset |
+
 > **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Chốt **T41 Independent Final Audit** trên tập mã nguồn cuối sau sửa `H-01`, `M-01..M-03`, `L-01..L-05`).
 > **Quy ước trạng thái bằng chứng**:
 > - `VERIFIED`: Đã xác minh trực tiếp bằng kiểm thử thực tế (PostgreSQL thật `lucid_test`/`lucid_e2e`, Supertest, Vitest, Playwright Chromium, `pg_dump`/`pg_restore`, `EXPLAIN ANALYZE` hoặc kiểm toán mã nguồn độc lập) sau lần chỉnh sửa cuối.

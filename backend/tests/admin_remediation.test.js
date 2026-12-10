@@ -1,3 +1,6 @@
+import { beforeEach } from 'vitest';
+import { releaseSeedCustomerPendingSlots } from './support/pendingOrderFixtures.js';
+beforeEach(releaseSeedCustomerPendingSlots);
 import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';

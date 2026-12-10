@@ -104,3 +104,31 @@ Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` 
 - [x] Xác minh toàn bộ **6/6 tài khoản mẫu đủ 5 vai trò** đăng nhập `HTTP 200` với 3 cookie (`HttpOnly; Secure; SameSite=Lax`) + CSRF.
 - [x] Xác minh `ADMIN` truy cập Dashboard (`totalOnHand = 3,122`, `lowStock = 3`), Báo cáo kho (`200 OK`) và tải ảnh PNG lên **Netlify Blobs** (`POST 201` → `GET 200 image/png` → `DELETE 204`).
 - [x] Cập nhật [TASKS.md](TASKS.md), [PROGRESS.md](PROGRESS.md) và [BLOCKERS.md](BLOCKERS.md) chốt **Gate 5 = PASS** (`T30 = DONE`).
+# v1.1.0 — database audit, backup và rehearsal (2026-12-10)
+
+Nâng cấp đang phát triển trên `feature/v1.1.0-catalog-membership-r2`. Production vẫn ở v1.0.1; chưa có cutover hoặc tag v1.1.0. Các hướng dẫn triển khai cũ bên dưới không tự cấp phép reset production.
+
+Các lệnh chạy từ repository root; cấu hình kết nối lấy từ `backend/.env` đã ignore, không đưa connection string vào argv/log. Audit/reset mặc định chỉ đọc. Các file báo cáo và backup phải nằm ngoài repository và dùng tên mới (không ghi đè). File mới được cấp quyền riêng tư `0600` trên Unix hoặc NTFS ACL chỉ người dùng hiện tại trên Windows.
+
+```powershell
+node backend/src/db/safety-cli.js audit --target=dev --out=C:/ProjectGit/LUCID-DATA-AUDIT/db-audit-new.json
+node backend/src/db/safety-cli.js reset --target=dev --out=C:/ProjectGit/LUCID-DATA-AUDIT/reset-dry-run-new.json
+
+$taskPgBin = Join-Path $env:LOCALAPPDATA 'Programs/PostgreSQL/16/pgsql/bin'
+node backend/src/db/safety-cli.js backup --target=dev --out=C:/ProjectGit/LUCID-private-backups/pre-cutover-new.dump "--pg-bin=$taskPgBin"
+node backend/src/db/safety-cli.js rehearse --target=dev --backup=C:/ProjectGit/LUCID-private-backups/pre-cutover-new.dump.json --out=C:/ProjectGit/LUCID-private-backups/restore-proof-new.json "--pg-bin=$taskPgBin"
+```
+
+`backup` dùng snapshot PostgreSQL được export từ transaction `REPEATABLE READ READ ONLY`, để audit và `pg_dump` thấy cùng trạng thái. Với remote TLS, công cụ PostgreSQL cần `PGSSLROOTCERT` trỏ tới CA file riêng tư; không hạ kiểm tra TLS. `rehearse` chỉ tạo database mới tên ngẫu nhiên `lucid_restore_*` trên localhost bằng `template0`, không ghi lên database nguồn; giữ bản restore để kiểm tra thủ công. So sánh số dòng mọi bảng, schema counts, migration checksum, account checksum, constraint validation và invariant tồn kho. Backup không chứa mật khẩu/global roles và không được công khai qua bucket ảnh.
+
+`reset --execute` chỉ chấp nhận database local `lucid_dev`, `lucid_test`, `lucid_staging` hoặc `lucid_restore_*`, có `--expected-database` trùng tuyệt đối và `--proof` là báo cáo restore thành công với SHA-256 backup vẫn khớp. Production, Vercel runtime, database/địa chỉ khác đều bị từ chối. Không đổi tên một database production hoặc dùng tunnel để vượt guard. Không dùng lệnh này làm production cutover.
+
+Reset local chạy trong một transaction `SERIALIZABLE`, timeout khóa 5 giây, statement timeout 60 giây, phân loại mọi bảng và kiểm tra FK đi vào bảng reset. `TRUNCATE` liệt kê toàn bộ nhóm đã phân tích với `CONTINUE IDENTITY RESTRICT`; không dùng CASCADE, không tắt trigger/constraint, không reset sequence. Giữ nguyên users/roles/user_roles/addresses/schema_migrations và chính sách membership; khi có module mới, tái tính membership về chi tiêu thực tế sau reset. Bảng mới chưa phân loại làm thao tác thất bại. Checksum toàn bộ bốn bảng tài khoản trước/sau phải trùng thì mới COMMIT. Lỗi trước commit ROLLBACK; sau commit cần restore backup đã kiểm chứng, khôi phục cấu hình ứng dụng/storage đi kèm. Không xóa storage cũ khi còn thời hạn rollback.
+
+**Cloudflare R2 (`v1.1.0` — đã xác minh live trên bucket `lucid01`, chưa bật trên Production):**
+- `backend/.env` cục bộ (đã gitignore) đã cấu hình `STORAGE_DRIVER=r2`, `R2_BUCKET_NAME=lucid01`, `R2_ACCOUNT_ID`, `R2_ENDPOINT`, `R2_PUBLIC_BASE_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Đã vượt qua 6/6 thao tác S3 + HTTPS (`HeadBucket`, `PutObject`, `HeadObject`, `GetObject`, public `GET 200`, `DeleteObject`).
+- `backend/src/config/env.js` tự động cô lập `NODE_ENV=test` về `TEST_STORAGE_DRIVER || 'local'` để bộ test tự động không ghi đối tượng thử nghiệm lên bucket R2 thật.
+- **Lưu ý bảo mật & vận hành trước khi cắt chuyển Production**: (1) Xác nhận đã thu hồi/rotate bộ R2 token từng lộ qua ảnh chụp màn hình trước đó; (2) Subdomain công khai `*.r2.dev` mang tính phát triển và có giới hạn tốc độ của Cloudflare — khuyến nghị gắn Custom Domain cho production; (3) Chỉ chuyển biến môi trường Vercel Production sang `STORAGE_DRIVER=r2` và giữ nguyên Vercel Blob cũ cho cửa sổ rollback sau khi hoàn tất toàn bộ gates.
+
+**Production gate:** cần backup và restore thực tế của production; nhận diện giao dịch thật/đang xử lý; dữ liệu thay thế 2.000 sản phẩm đã xác minh, pilot 50 được duyệt, ảnh R2 sẵn sàng, migrations `015`–`018` (đã có RLS hardening) kiểm chứng trên staging/UAT; sau đó trình database đích, các bảng/số dòng xóa, tài khoản bảo toàn, downtime dự kiến và rollback để chủ sở hữu xác nhận riêng. Chưa được đáp ứng trong mốc này.
+

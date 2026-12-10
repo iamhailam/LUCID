@@ -21,3 +21,12 @@ Các hạng mục sau đây **không nằm trong phạm vi phiên bản hiện t
 1. **Thông báo Email giao dịch & Quên mật khẩu**: Tích hợp SMTP / Resend gửi email xác nhận đơn hàng COD, cập nhật trạng thái đổi trả và quy trình đặt lại mật khẩu có token hết hạn ngắn.
 2. **Tích hợp vận chuyển & thanh toán mở rộng**: Mở rộng bảng `payments.method` và adapter giao vận khi nâng cấp sang phiên bản 2.0.
 3. **Rate limiting phân tán**: Di chuyển bộ đếm rate-limit đăng nhập/refresh sang Upstash Redis hoặc Vercel Firewall khi vận hành nhiều instance serverless song song.
+# Trạng thái bổ sung v1.1.0 — 2026-12-10
+
+Phiên bản nâng cấp đang ở trạng thái **Pre-Release / Pilot Review Gate** (chưa nghiệm thu cuối và chưa phát hành lên production). Các kết quả phát hành `v1.0.1` bên trên là lịch sử.
+
+- **Đã xác minh cục bộ & R2 live (`2026-12-10`)**: Cloudflare R2 bucket `lucid01` đã vượt qua kiểm chứng live 6/6 thao tác S3 + HTTPS (`HeadBucket`, `PutObject`, `HeadObject`, `GetObject`, `GET 200`, `DeleteObject`); `env.js` đã cô lập `TEST_STORAGE_DRIVER` cho `NODE_ENV=test`; Migration `018_v110_rls_and_grants_hardening.sql` đã bật RLS & quyền tối thiểu khớp Supabase cho 7 bảng mới; bộ kiểm thử đạt `148/148` Backend, `26/26` Frontend, `2/2` Playwright Membership E2E (`0` WCAG), OpenAPI `103` paths, `0` lỗ hổng dependency, `0` secrets.
+- **Lưu ý domain công khai R2 (`*.r2.dev`)**: Biến `R2_PUBLIC_BASE_URL` hiện trỏ tới subdomain phát triển `*.r2.dev` (Cloudflare giới hạn lưu lượng/rate-limit cho workload production). Khuyến nghị gắn Custom Domain (ví dụ `cdn.<domain>`) trước khi vận hành lưu lượng thực tế lớn.
+- **Pilot 50 & Giới hạn nguồn miễn phí**: Đã tạo Pilot 50 sản phẩm thật từ **Amazon Berkeley Objects (`CC BY 4.0`)** tại `C:/ProjectGit/LUCID-DATA-AUDIT/pilot-review.html` (chờ Project Owner duyệt). ABO có >2.800 sản phẩm studio độ phân giải cao tập trung ở 3 nhóm **Giày dép, Túi xách, Phụ kiện**; nhóm quần áo có thể bổ sung từ nguồn mở `CC BY 4.0` như Wargön/RISE (chất lượng ảnh secondhand 224×224) hoặc từ Product Feed có văn bản cấp phép.
+- **An toàn Backup/Reset**: Công cụ reset cố ý từ chối production và database không khớp định danh local; mặc định chỉ xuất kế hoạch dry-run. `pg_dump` chỉ backup một database, không chứa global role definitions/role passwords. Production cutover/reset chỉ thực hiện sau khi hoàn tất 2.000 sản phẩm, staging UAT 6 tác nhân, backup/restore rehearsal production và có xác nhận riêng từ Project Owner.
+

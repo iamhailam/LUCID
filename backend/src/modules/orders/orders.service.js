@@ -10,6 +10,7 @@ import {
   insertWithDocCodeRetry,
 } from '../../utils/sql.js';
 import { calculateCartPricing } from '../shopping/pricing.service.js';
+import { lockCustomer, lockOrderCustomer, getMembership, assertCheckoutLimits } from '../membership/membership.service.js';
 
 function generateOrderCode() {
   return generateDocCode('ORD');
@@ -134,6 +135,7 @@ export async function createOrder(
         }
 
         // 1. Kiểm tra & snapshot địa chỉ giao hàng của chính khách hàng
+        await lockCustomer(client, userId);
         const addrRes = await client.query(
           `SELECT recipient_name, phone, province, district, ward, street_address
            FROM addresses
@@ -197,6 +199,8 @@ export async function createOrder(
 
         // 4. Tính lại toàn bộ giá & ưu đãi ở server dưới khóa tồn kho mới nhất
         const pricing = await calculateCartPricing(client, { userId, voucherCode });
+        const membership = await getMembership(userId, client, { includeHistory: false });
+        assertCheckoutLimits(membership, pricing);
 
         if (voucherCode && voucherCode.trim() && (!pricing.voucherStatus || !pricing.voucherStatus.applied)) {
           const reasonCode = pricing.voucherStatus?.reason || 'VOUCHER_INVALID';
@@ -526,6 +530,7 @@ export async function getCustomerOrderDetail(userId, orderId) {
 export async function cancelCustomerOrder(userId, orderId, { reason }) {
   await withTransaction(
     async (client) => {
+      await lockOrderCustomer(client, orderId);
       const check = await client.query('SELECT user_id FROM orders WHERE order_id = $1', [orderId]);
       if (check.rowCount === 0) {
         throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại.');
@@ -593,6 +598,7 @@ export async function updateAdminOrderStatus(orderId, actorId, actorRoles, { sta
 
   await withTransaction(
     async (client) => {
+      await lockOrderCustomer(client, orderId);
       const ordRes = await client.query(
         'SELECT order_id, status, return_reconciled_at FROM orders WHERE order_id = $1 FOR UPDATE',
         [orderId]
@@ -636,6 +642,7 @@ export async function updateAdminOrderStatus(orderId, actorId, actorRoles, { sta
 export async function issueStockForOrder(orderId, actorId, actorRoles, { note = null } = {}) {
   await withTransaction(
     async (client) => {
+      await lockOrderCustomer(client, orderId);
       const ordRes = await client.query('SELECT order_id, order_code, status FROM orders WHERE order_id = $1 FOR UPDATE', [
         orderId,
       ]);
@@ -698,6 +705,7 @@ export async function issueStockForOrder(orderId, actorId, actorRoles, { note = 
 export async function confirmCodPayment(orderId, actorId, actorRoles) {
   await withTransaction(
     async (client) => {
+      await lockOrderCustomer(client, orderId);
       await client.query('CALL sp_confirm_delivery($1, $2)', [orderId, actorId]);
     },
     { actorId, reason: 'Xác nhận đã thu tiền COD và hoàn thành đơn' }
@@ -708,6 +716,7 @@ export async function confirmCodPayment(orderId, actorId, actorRoles) {
 export async function reconcileFailedDeliveryReturn(orderId, actorId, actorRoles, { items = undefined, note = null } = {}) {
   await withTransaction(
     async (client) => {
+      await lockOrderCustomer(client, orderId);
       let spItemsJson = null;
 
       if (items !== undefined && items !== null) {
@@ -784,6 +793,7 @@ export async function cancelAdminOrder(orderId, actorId, actorRoles, { reason })
   }
   await withTransaction(
     async (client) => {
+      await lockOrderCustomer(client, orderId);
       await client.query('CALL sp_cancel_order($1, $2, $3, false)', [orderId, actorId, reason.trim()]);
     },
     { actorId, reason: reason.trim() }

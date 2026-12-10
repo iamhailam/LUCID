@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MembershipSummary } from '../../components/MembershipSummary.jsx';
 import { Link } from 'react-router-dom';
 import { Trash2, ArrowRight, AlertTriangle } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
@@ -130,6 +131,9 @@ export function CartPage() {
 
   const items = cart?.items || [];
   const hasStockIssue = items.some((it) => !it.isActive || it.quantity > it.availableQuantity);
+  const membership = cart?.membership;
+  const overSkuLimit = cart?.overSkuLimit || (membership?.tier && items.length > membership.tier.cartSkuLimit);
+  const pendingFull = membership?.tier && membership.pendingCount >= membership.tier.pendingOrderLimit;
   const estimatedSubtotal = items.reduce((sum, it) => sum + Number(it.sellingPrice) * Number(it.quantity), 0);
 
   const updateQty = async (cartItemId, newQty) => {
@@ -188,6 +192,7 @@ export function CartPage() {
       </div>
 
       <div className="mt-8">
+        <div className="mb-6"><MembershipSummary membership={membership} skuCount={cart?.skuCount ?? items.length} /></div>
         {loadingCart && items.length === 0 ? (
           <LoadingSkeleton rows={4} />
         ) : cartError && items.length === 0 ? (
@@ -313,7 +318,7 @@ export function CartPage() {
                   Ưu đãi trực tiếp, quà tặng kèm và mã giảm giá sẽ được tự động áp dụng ở bước thanh toán.
                 </p>
 
-                {hasStockIssue ? (
+                {hasStockIssue || overSkuLimit || pendingFull ? (
                   <Button size="lg" className="mt-6 w-full" disabled>
                     Tiến hành thanh toán COD
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />

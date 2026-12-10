@@ -1,5 +1,17 @@
 # LUCID — Nhật ký Trở ngại Ngoại vi (Blockers)
 
+## v1.1.0 — 2026-12-10 (cập nhật sau tiếp quản Agent & xác minh R2/Pilot)
+
+| Hạng mục | Tình trạng | Cần bổ sung / Xác nhận |
+| --- | --- | --- |
+| Cloudflare R2 live (`lucid01`) | **RESOLVED (Local Live Verified)** · Chờ xác nhận thu hồi token cũ | Đã xác minh live 6/6 thao tác S3 + HTTPS (`HeadBucket`, `PutObject`, `HeadObject`, `GetObject`, `GET 200`, `DeleteObject`) trên bucket `lucid01`. Cần Project Owner xác nhận đã thu hồi token từng lộ qua ảnh chụp màn hình trước khi upload hàng loạt/production; khuyến nghị gắn Custom Domain thay vì `*.r2.dev` cho production. |
+| Nguồn catalog & ảnh (`CC BY 4.0` vs Luxury thương mại) | **RESOLVED cho Pilot 50 (CC BY 4.0)** · Chờ duyệt chiến lược nguồn | Đã xác minh trực tiếp giấy phép **`CC BY 4.0`** của **Amazon Berkeley Objects (ABO)** (2.814+ SP studio độ phân giải cao: Giày dép, Túi xách, Phụ kiện) và **Wargön Innovation / RISE** (`doi:10.5281/zenodo.13788681`, 43.132 mẫu quần áo nhiều thương hiệu nhưng ảnh HF là 224×224 đồ secondhand). Các nguồn thương mại/affiliate 1–8 không cho phép tải hàng loạt & lưu R2 vĩnh viễn khi chưa có gói trả phí hoặc văn bản đồng ý học thuật. |
+| Pilot 50 sản phẩm | **WAITING_APPROVAL** | Đã xuất đủ 50 sản phẩm thật ABO (`CC BY 4.0`) tại `C:/ProjectGit/LUCID-DATA-AUDIT/pilot-review.html` + 7 file CSV/MD kiểm định; chờ Project Owner kiểm duyệt 1 lần trước khi mở rộng lên 2.000 sản phẩm. |
+| Production PostgreSQL backup & reset để đo tải | **DONE** | Project Owner duyệt reset toàn bộ dữ liệu nghiệp vụ. Đã xác minh restore và nạp 5.077 dòng thử nghiệm trên Supabase. [Kết quả đo](PERFORMANCE_REPORT.md#4-kiểm-thử-v110-trên-supabase-production--2026-12-10) |
+| Cutover `v1.1.0` | **GATED** | Vercel đang phục vụ API v1.0.1. Các điều kiện phát hành gồm duyệt Pilot 50, catalog 2.000 sản phẩm, staging khoảng 12.000 dòng, UAT 6 tác nhân và xác nhận phát hành của Project Owner. |
+
+Các cổng phê duyệt trên không cản việc hoàn thiện migration, RLS hardening, membership, R2 adapter và kiểm thử cục bộ. Không dùng kết quả local để tuyên bố production PASS.
+
 Theo quy tắc làm việc (`AGENTS.md` §2 & §3), hệ thống chỉ ghi nhận `BLOCKED` đối với các hạng mục đòi hỏi thông tin đăng nhập tài khoản dịch vụ bên ngoài hoặc quyền hệ điều hành ngoài phạm vi Agent — tuyệt đối không giả lập kết quả hoặc bịa URL triển khai.
 
 ## Danh sách Trở ngại
